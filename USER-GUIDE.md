@@ -1,125 +1,725 @@
-# Galactic Exploration Archive
+# Galactic Exploration Archive user guide
 
-## Install and launch
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.5.0 interface.
 
-For a new installation, download the full Windows x64 ZIP from [latest release](https://github.com/feygan/galactic-exploration-archive/releases/latest). Extract it and open **Galactic Exploration Archive.exe** from the extracted **Galactic Exploration Archive** folder. The ZIP includes the Electron and Python runtimes and the report viewer. Keep the extracted files beside the executable. You can place the folder inside your Aurora installation.
+## Contents
 
-The application uses **ArchiveData** beside the executable when that folder is writable. New installations in a protected directory use **%LOCALAPPDATA%\GalacticExplorationArchive\ArchiveData**. Keep your existing ArchiveData folder when updating. To make a manual backup, close the application and copy ArchiveData to another location.
+- [Installation and updates](#installation-and-updates)
+- [Campaign setup and sync](#campaign-setup-and-sync)
+- [Dashboard and navigation](#dashboard-and-navigation)
+- [Galaxy map](#galaxy-map)
+- [Route planner](#route-planner)
+- [System Explorer](#system-explorer)
+- [Notes and map markers](#notes-and-map-markers)
+- [Reports and dossiers](#reports-and-dossiers)
+- [Artwork](#artwork)
+- [Events](#events)
+- [Historical Archive](#historical-archive)
+- [Search](#search)
+- [Notifications](#notifications)
+- [Settings](#settings)
+- [Backups and moving to another PC](#backups-and-moving-to-another-pc)
+- [Troubleshooting](#troubleshooting)
+- [Design inspiration](#design-inspiration)
+
+<details>
+<summary>Show all subsections</summary>
+
+- [Installation and updates](#installation-and-updates)
+  - [Install for Windows](#install-for-windows)
+  - [Update an existing installation](#update-an-existing-installation)
+  - [Where your archive lives](#where-your-archive-lives)
+- [Campaign setup and sync](#campaign-setup-and-sync)
+  - [Connect your Aurora save](#connect-your-aurora-save)
+  - [Sync after playing Aurora](#sync-after-playing-aurora)
+  - [Read the sync summary](#read-the-sync-summary)
+  - [Move or replace the database file](#move-or-replace-the-database-file)
+- [Dashboard and navigation](#dashboard-and-navigation)
+  - [Move around the Archive](#move-around-the-archive)
+  - [Read the campaign snapshot](#read-the-campaign-snapshot)
+  - [Customise the dashboard](#customise-the-dashboard)
+  - [Review the latest sync](#review-the-latest-sync)
+- [Galaxy map](#galaxy-map)
+  - [Read and navigate the jump network](#read-and-navigate-the-jump-network)
+  - [Find and inspect a system or world](#find-and-inspect-a-system-or-world)
+  - [Use map layers](#use-map-layers)
+  - [Arrange systems on the chart](#arrange-systems-on-the-chart)
+- [Route planner](#route-planner)
+  - [Choose departure and arrival points](#choose-departure-and-arrival-points)
+  - [Understand the route result](#understand-the-route-result)
+- [System Explorer](#system-explorer)
+  - [Open a system and read its summary](#open-a-system-and-read-its-summary)
+  - [Read the stellar and satellite diagrams](#read-the-stellar-and-satellite-diagrams)
+  - [Filter the body catalogue](#filter-the-body-catalogue)
+  - [Inspect a star](#inspect-a-star)
+  - [Inspect a planet, moon, or minor body](#inspect-a-planet-moon-or-minor-body)
+  - [Inspect jump points and colonies](#inspect-jump-points-and-colonies)
+- [Notes and map markers](#notes-and-map-markers)
+  - [Create or edit a system note](#create-or-edit-a-system-note)
+  - [Keep a note on a specific world](#keep-a-note-on-a-specific-world)
+  - [Mark a system on the map](#mark-a-system-on-the-map)
+- [Reports and dossiers](#reports-and-dossiers)
+  - [Generate a report and choose a writing method](#generate-a-report-and-choose-a-writing-method)
+  - [Initial planetary surveys and resurveys](#initial-planetary-surveys-and-resurveys)
+  - [Link an existing survey](#link-an-existing-survey)
+  - [System and star reports](#system-and-star-reports)
+  - [Event reports and their evidence](#event-reports-and-their-evidence)
+  - [Read, print and export reports](#read-print-and-export-reports)
+  - [Find, rename and delete report revisions](#find-rename-and-delete-report-revisions)
+  - [Report presentation and numbering](#report-presentation-and-numbering)
+- [Artwork](#artwork)
+  - [Open the right gallery](#open-the-right-gallery)
+  - [Import and preview an image](#import-and-preview-an-image)
+  - [Prepare an illustration prompt](#prepare-an-illustration-prompt)
+  - [Generate an image with OpenAI](#generate-an-image-with-openai)
+  - [Include an image in a report](#include-an-image-in-a-report)
+  - [Rename, reuse, or delete artwork](#rename-reuse-or-delete-artwork)
+- [Events](#events)
+  - [Inbox and Reviewed](#inbox-and-reviewed)
+  - [Where events come from](#where-events-come-from)
+  - [Read the record and its evidence](#read-the-record-and-its-evidence)
+  - [Dismiss, restore and ignore suggestions](#dismiss-restore-and-ignore-suggestions)
+  - [Pin an event and save a personal note](#pin-an-event-and-save-a-personal-note)
+- [Historical Archive](#historical-archive)
+  - [Filter history and open linked records](#filter-history-and-open-linked-records)
+  - [Read a saved galaxy map](#read-a-saved-galaxy-map)
+  - [Add a player milestone](#add-a-player-milestone)
+- [Search](#search)
+  - [What Search can find](#what-search-can-find)
+  - [Narrow the search and read results](#narrow-the-search-and-read-results)
+- [Notifications](#notifications)
+  - [Read and manage alerts](#read-and-manage-alerts)
+  - [Control sync alerts](#control-sync-alerts)
+- [Settings](#settings)
+  - [Database and event suggestions](#database-and-event-suggestions)
+  - [AI and artwork](#ai-and-artwork)
+  - [API credit estimate](#api-credit-estimate)
+  - [Civilisation identity](#civilisation-identity)
+  - [Report defaults](#report-defaults)
+  - [Appearance and notification preferences](#appearance-and-notification-preferences)
+- [Backups and moving to another PC](#backups-and-moving-to-another-pc)
+  - [Create, retain and export backups](#create-retain-and-export-backups)
+  - [Review and restore a backup](#review-and-restore-a-backup)
+  - [Transfer to another PC](#transfer-to-another-pc)
+- [Troubleshooting](#troubleshooting)
+  - [The app starts with an empty archive](#the-app-starts-with-an-empty-archive)
+  - [The database will not validate or sync](#the-database-will-not-validate-or-sync)
+  - [A system, body or event is missing](#a-system-body-or-event-is-missing)
+  - [OpenAI generation is unavailable](#openai-generation-is-unavailable)
+  - [A report or image is missing after an update](#a-report-or-image-is-missing-after-an-update)
+  - [Report an issue](#report-an-issue)
+- [Design inspiration](#design-inspiration)
+
+</details>
+
+## Installation and updates
+
+### Install for Windows
+
+1. Open [GitHub Releases](https://github.com/feygan/galactic-exploration-archive/releases/latest) and choose the **full Windows x64 package**.
+2. Extract the ZIP to a folder where you can write files. You can put it inside the Aurora installation or keep it elsewhere.
+3. Open **Galactic Exploration Archive.exe** from the extracted **Galactic Exploration Archive** folder. Keep the rest of the extracted files next to the executable.
+
+The full download includes the Electron and Python runtimes and the PDF viewer. A first launch opens the setup wizard.
 
 ### Update an existing installation
 
-Download the update ZIP from the release you want to install. Updates are cumulative from v1.0.0. Close the archive and extract the ZIP into the folder **containing** your existing Galactic Exploration Archive folder. Allow Windows to replace the application files. Keep your **ArchiveData** folder.
+1. Close the Archive.
+2. Download the **Update** ZIP for the release you want. The updates are cumulative from v1.0.0.
+3. Extract the ZIP into the folder **containing** your existing **Galactic Exploration Archive** folder. Let Windows replace the application files.
+4. Reopen the existing executable. Keep your **ArchiveData** folder with the installation.
 
-### Archive data and configuration
+For example, if the executable is in `D:\Games\Galactic Exploration Archive`, extract the update into `D:\Games`. The update ZIP already contains a **Galactic Exploration Archive** folder.
 
-| Location | What it contains |
+### Where your archive lives
+
+Aurora and the Archive use separate databases. Aurora’s `AuroraDB.db` is the source for each import. The Archive opens it read-only and saves its own reports, notes and history separately.
+
+The portable app uses **ArchiveData** beside the executable when it can write there. A fresh installation in a protected folder uses `%LOCALAPPDATA%\GalacticExplorationArchive\ArchiveData`. The app reuses an existing archive it finds in that fallback location.
+
+| File or folder | What it contains |
 | --- | --- |
-| `resources/app` | Application code, bundled report libraries and the viewer |
-| `resources/python` | Embedded Python runtime supplied by the full Windows package |
-| `ArchiveData/archive.sqlite3` | Imported campaign data, configuration, notes, markers, report and artwork files, and history |
-| `ArchiveData/api-credits.sqlite3` | Saved API credit balance and locally tracked usage for the estimate |
+| `resources/app` | Application code, report libraries and the PDF viewer |
+| `resources/python` | Bundled Python runtime |
+| `ArchiveData/archive.sqlite3` | Campaign data, settings, reports, artwork, notes, map markers and history |
+| `ArchiveData/api-credits.sqlite3` | The saved USD credit balance and locally recorded usage used for the estimate |
 | `ArchiveData/backups` | Manual, automatic and pre-restore `.gea-backup` files |
-| `ArchiveData/dossier-files` | Regenerated preview and export copies |
-| `ArchiveData/diagnostics.log` | Recent archive worker errors |
+| `ArchiveData/dossier-files` | Managed copies used for previews and exports |
+| `ArchiveData/diagnostics.log` | Recent errors from the Archive’s background worker |
 
-The archive remembers the source database path in **Settings → Database**. Use the backups screen to move an archive to another PC. After restore, update the Aurora database path if the save lives somewhere different. The same campaign and civilisation must be present in that save before syncing.
+## Campaign setup and sync
 
-## Set up your archive
+### Connect your Aurora save
 
-1. Choose your Aurora save database, typically **AuroraDB.db**.
-2. Validate the file and review the campaign and player civilisation detected in the save.
-3. Review the imported civilisation identity and add any optional branding.
-4. Start the initial import to open the Exploration Dashboard.
+1. On **Connect your Aurora save**, use **Browse** or enter the path to `AuroraDB.db`.
+2. Select **Validate database**. The Archive checks that the file is readable and displays the **Saved game**, **Player civilisation**, and in-game date when available.
+3. If the database contains several games, choose the game first. Then choose the civilisation whose discoveries, surveys and records the Archive should use.
+4. Select **Continue**. On **Confirm civilisation identity**, review the imported name and species, and fill in the optional branding fields you want to appear in the Archive or on reports. You can edit these later under [Civilisation identity](#civilisation-identity).
+5. Select **Import campaign** to create the initial archive and open the dashboard. Use **Back** before importing if you need to correct the source or selection.
 
-## Update the archive
+### Sync after playing Aurora
 
-Save your progress in Aurora, then choose **Sync** in the archive. The dashboard reflects the last successful import. It opens from saved archive data at startup. If Aurora is busy saving, let it finish and retry. Use **Settings** to select a relocated database for the same campaign and civilisation.
+1. Save your campaign in Aurora and let the save finish.
+2. In the Archive choose **Sync** in the page header.
+3. Open **Latest sync summary** in the sidebar to review the results.
 
-The archive reads the Aurora database in read-only mode. An unsuccessful import leaves the last successful archive data and sync summary available.
+Sync imports the latest state available to your selected civilisation. It checks newly known systems and routes, geological and colony changes, imported events, milestones, and whether planetary dossiers need attention. The dashboard opens from the last successful import when you start the Archive. You choose when to sync.
 
-## Use the dashboard
+The first import provides a baseline for detecting subsequent changes. An unsuccessful sync leaves the previous archive and summary available. The Archive refuses a source save older than its last successful sync so your history does not silently rewind.
 
-The dashboard shows discovered systems, known planets and moons, survey progress, recent discoveries, and supported campaign events. Use the dashboard customisation controls to show or hide widgets, change their order, or restore the default layout. Your changes are remembered.
+### Read the sync summary
 
-## Explore the galaxy
+The summary shows the time of import, Aurora’s in-game date, and whether it was the initial import. Each heading shows the number of entries. Select it to see the details.
 
-Open **Galaxy Map** and search for a discovered system or a known planet or moon. Select a system to see its information or open the **System Explorer**. Pan the map by dragging its background, and use the zoom controls or mouse wheel. Select **Move systems**, then drag a system or nudge it with the arrow keys. The archive saves the position. Select **Reset layout** to restore automatic placement.
+| Summary section | How to use it |
+| --- | --- |
+| **Newly discovered systems** and **New jump connections** | Review newly known locations and route links, then find them in the Galaxy Map. |
+| **Survey changes** | See which systems have newly surveyed bodies. Open the system to inspect individual results. |
+| **Colony changes** | See the settlements or population changes detected by the Archive. |
+| **Civilisation identity changes** | Review differences and accept or reject proposed changes in Settings. |
+| **Newly detected events** | Click an event title to open its details when the summary provides a link. |
+| **Reports needing attention** | Open the affected planetary dossier from its title when linked. The summary lists the recorded reasons. |
+| **Historical milestones** | See the new milestones recorded for the campaign. |
+| **Warnings and incomplete data** | Check what could not be read or established in the sync. |
 
-The map layers show colonies, geological survey progress, known mineral resources, strategic markers, and annotations. You can turn them on or off independently. Select a system to add a marker or an annotation. The archive keeps those edits across manual syncs.
+**Latest sync summary** always refers to the last successful sync. Use the [Historical Archive](#historical-archive) for earlier in-game records.
 
-## Plan a route
+### Move or replace the database file
 
-Choose a departure system and a destination in the route planner. Select specific known objects or jump points if you want those in-system legs included. With an endpoint left blank, the total omits travel within that endpoint's system. The route result explains which legs it could measure.
+Use **Settings → Database**, change **Database file**, and select **Save database location**. Then select **Sync** to import from the new path. The replacement must represent the same campaign and player civilisation. If you have moved to a different PC, restore your Archive backup first and then repair the source path.
 
-The planner uses kilometres of in-system transit between the actual jump points in the save. It minimises physical distance over explored connections. If missing coordinates could change the answer, the result identifies that limitation. The route highlight follows the selected jump connections and the result gives the jump count separately.
+## Dashboard and navigation
 
-## Explore a system
+### Move around the Archive
 
-Open **System Explorer** from the sidebar or from a system on the map. Click a star in the diagram or on the star selector to open its measurements and relationships in the details panel. Click a planet or moon to show its characteristics and geological survey status. The orbital diagram is schematic. Charted-only jump points appear locally and explored connections can open the destination system. Mineral deposits appear when the player's civilisation has surveyed the body. Use the separate note editors to record information about the system or a selected body.
+Use the sidebar to switch between the main views. **Sync** is available at the top of each view. The campaign name, **Latest sync summary**, and estimated API credit balance appear at the bottom of the sidebar. The estimate comes from the starting balance and archive usage recorded in **Settings → API credits**.
 
-The bundled graphics show the recorded stellar and body types. Each body type has four illustrations, with a consistent choice for each world. Surface colours and textures are representative illustrations.
+| Sidebar item | What it opens |
+| --- | --- |
+| **Dashboard** | The current campaign snapshot and widgets that summarise exploration, surveys, events, and work needing attention. |
+| **Galaxy Map** | The explored jump network, system summaries, map notes and markers, and the route planner. |
+| **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
+| **Events** | Imported event records and report suggestions. |
+| **Historical Archive** | The campaign timeline, dated archives, and milestones. |
+| **Search** | Search across the archived records and saved reports. |
+| **Notifications** | The Notification Centre. The number on this item is the unread count. |
+| **Settings** | Campaign settings, reports, OpenAI, API credits, backups, and appearance. |
 
-## Planetary dossiers and artwork
+### Read the campaign snapshot
 
-Select a body in System Explorer and choose **Open dossier**. Generate an initial survey using the offline template or import a PDF or JSON export from Surveyor. Review the body and host star before confirming the link for an older file. Reports and images remain attached to the selected body.
+The banner shows the civilisation name, current in-game date, and branding details such as species or motto when configured. **Last synced** gives the date and time when the Archive last read the save. The in-game date and sync time answer different questions. You can make several successful imports on the same in-game date.
 
-Use a report's controls to view, zoom, navigate pages, print or export the PDF, or open it in your Windows PDF viewer. The data export preserves the structured survey record. A follow-up survey uses the available earlier survey baseline and records environmental changes. Review the specific changes flagged after Sync before choosing to update a dossier. Earlier files remain available.
+| Widget | What it tells you |
+| --- | --- |
+| **Exploration overview** | The number of discovered systems, known planets and moons, known connections, and own colonies in the imported snapshot. |
+| **Survey progress** | The percentage and exact number of known bodies with geological surveys. The tally covers all known bodies across the campaign, including minor bodies where present. |
+| **Recent discoveries** | Up to four recently discovered systems and their in-game discovery dates. |
+| **Significant events** | Up to five significant events retained from the imported campaign log, with their in-game dates. |
+| **Outstanding event suggestions** | The number of event suggestions awaiting attention. Select **Open Event Inbox** to review them. |
+| **Reports requiring updates** | The number of existing planetary dossiers flagged for review against the latest imported survey data. Open **Latest sync summary** to read the reasons and follow available dossier links. |
+| **Archive alerts** | The unread notification count. Select **Open Notification Centre** to see the individual alerts. |
 
-Use the artwork controls to import your own image or prepare an editable prompt from known data. Choose the style and review the prompt before using a hosted provider. You can attach saved artwork to a newly generated survey.
+### Customise the dashboard
 
-Optional hosted text and image generation uses the explicit model IDs entered in **Settings → AI and artwork**. Set the Windows environment variable `OPENAI_API_KEY`, restart the archive, and enable OpenAI there. The archive sends the approved report facts or the prompt only when you choose the hosted action. Offline generation needs no credentials.
+1. Select **Customise dashboard** beside **Last synced**, or open it through **Settings → Appearance**.
+2. Tick the widgets to show. Use the up and down buttons beside a widget to move it within the list.
+3. Select **Save layout** to apply and remember your choices. Select **Restore defaults** to restore the original widget list and order in the editor, then save it.
 
-In **Settings → API credits**, use **View API credit balance** to open OpenAI’s Billing Overview. Enter the displayed US dollar balance and choose **Save credit balance**. The sidebar shows an estimate based on the Archive’s subsequent OpenAI requests. Settings shows the latest priced use and flags requests whose cost could not be determined. Save a fresh balance after a credit renewal, top-up or spending elsewhere.
+When every widget is hidden, select **Choose widgets** on the dashboard to reopen the editor.
 
-## System and star reports
+### Review the latest sync
 
-In **System Explorer**, choose **System report** to write about the whole system. To focus on one star, select it in the orbital view and choose **Open star report** in its details panel. An individual report uses that star as its subject and can describe its known companions and orbits in context.
+Select **Latest sync summary** at the bottom of the sidebar to see what changed since the previous import. Expand the relevant category, such as **Reports needing attention**, to open any linked dossier. See [Read the sync summary](#read-the-sync-summary) for the meaning of each category.
 
-Choose **Expedition chronicle** for a bridge-side perspective, **Traveller's gazetteer** for a visiting reader, or **Deep-space feature** for a more reflective account. Offline writing works without API access. Your configured OpenAI narrative model can write a longer, more individual account from the approved save data. Each report opens with the prose and keeps its fictional scene and recorded facts labelled.
+## Galaxy map
 
-System and star reports can include artwork saved for the selected system or star. Choose **Star artwork** in the details panel or star report. Use **Generate image** with your configured OpenAI image model or **Import image** for your own file. Choose **Use in star report** on the artwork to preselect it for a new report PDF.
+### Read and navigate the jump network
 
-Use the report viewer to export its PDF or JSON, browse revisions, or delete a selected version. Find saved reports by name or text in **Search**.
+Open **Galaxy Map**. Each node is a system discovered by the selected civilisation. A line represents an explored connection between systems. An arrow shows the known direction when the link is recorded in one direction only. **Jump network** gives a system count and counts each connected pair once. Use the [route planner](#route-planner) for distances in kilometres. The distance between nodes on the chart is part of the layout.
 
-## Events and reports
+- Drag the background to pan. Scroll over the map to zoom around the pointer, or use **Zoom in** and **Zoom out**. **Fit map to view** frames the known network. The percentage in the footer shows the zoom relative to that fitted view.
+- With keyboard focus on the map background, use the arrow keys to pan, `+` and `−` to zoom, and `Home` to fit the map. With a system focused, use the arrow keys to select a system in that direction. `Enter` or `Space` selects and centres the focused system.
+- On a busy map, zoom in or select a system to see its name more clearly.
 
-Open **Events** to review suggestions from the last and earlier syncs. Choose an event to see its in-game date, source, and available system information. Use **Generate report** to create an offline report or use your configured OpenAI narrative model. Generated reports are available on the event and in the exploration journal.
+### Find and inspect a system or world
 
-**Dismiss** clears one suggestion. **Ignore event type** suppresses suggestions in that category. You can re-enable it under **Settings → Event suggestions**. Dismissed and ignored events remain in the Historical Archive.
+Type a name or part of a name into **Find a system or planet**. The results group matching systems and worlds separately. A system result centres the map and opens its **System** panel. A world result opens the body directly in **System Explorer**. Use the up and down arrows to move through suggestions, `Enter` from the search field to open the first result, or `Esc` to close the results.
 
-Production, Retirement, Commander Health, Minerals Exhausted, and Ship Construction come from your civilisation’s retained Aurora event log. **Newly observed colonies** and **Colony population arrivals** come from a comparison of your civilisation’s colony records between syncs. A site can appear with zero population. If a new site and its residents first appear in the same sync, the archive shows the site first and the population arrival second. When Aurora provides facility counts, the archive uses them to suggest the role of the settlement or outpost. These entries carry the observation date. The first Phase 6 sync establishes a baseline for sites already present.
+Select a node to see its discovery date, planet and moon counts, own colonies, geological surveys, gravitational survey, and known minerals. The **Explored connections** buttons select neighbouring systems on the map. **Open system** opens the full System Explorer. **Set as start** and **Set as destination** send the selected system to the [route planner](#route-planner).
 
-The report opens with the date, location, verified participants and source. **Evidence for reports** shows context the archive found while syncing. Terrain events can use the transition in the log, the body record, and dated survey and facility data. For a discovery, the archive checks ship, fleet and command records. A ship or commander found in related records appears with its date and evidence, and only an unambiguous match earns discovery credit.
+### Use map layers
 
-Both writing methods can add a **Dramatised reconstruction**. The offline method uses locally written scenes. OpenAI can write a longer scene with invented dialogue, crew, and plausible details. Treat the labelled scene as campaign fiction. Verified facts and dated context are available in the PDF and its JSON export.
+Open **Layers** to control the map symbols. The Archive saves which layers are active.
 
-Use the viewer to zoom, navigate, print, or export PDF and JSON. Generate a new version when you want to pull in evidence from a later sync. Select a version in the report history and choose **Rename report** to set its archive title and suggested export filename, or confirm **Delete report** to remove that version. The original PDF text and JSON contents are part of the saved revision.
+| Layer | What it adds |
+| --- | --- |
+| **Colonies** | Replaces the system dot with a square where your civilisation has at least one known colony. |
+| **Survey progress** | Adds a survey ring where at least one body has been geologically surveyed. The ring is solid when all known bodies in the system have been surveyed. |
+| **Known minerals** | Adds a diamond to systems with known deposits. With the layer on, choose a specific **Mineral** or leave **All known minerals** selected. Open a body in System Explorer to see its quantities and accessibilities. |
+| **Strategic markers** | Shows your marker flags and short labels, including the **General**, **Strategic**, **Logistics**, and **Hazard** categories. |
+| **Annotations** | Marks systems with notes. Hover over a marked system to read its note. You can also read or edit it in the **System** panel. |
 
-In an artwork gallery, select an image to rename it or confirm its deletion. This works for body, event, system and star artwork. Deleting a gallery image leaves artwork already embedded in a saved PDF available in that report.
+### Arrange systems on the chart
+
+1. Select **Move systems** and drag a system to its new position. With a system focused, the arrow keys nudge it and `Shift` makes a larger move.
+2. Wait for **Map position saved**, then choose **Finish moving** to return to normal navigation.
+3. Select **Reset layout** to return to automatic placement. The button appears after a layout has been saved.
+
+The saved layout persists across syncs. **Fit map to view** adjusts the view of the current layout and keeps your saved positions. **Reset layout** removes those custom positions. Routes continue to use Aurora coordinates whichever layout you choose.
+
+## Route planner
+
+### Choose departure and arrival points
+
+1. Open **Galaxy Map → Route planner** and choose the **Start system** and **Destination system**. You can also set either one from the map’s **System** panel.
+2. Under **Start location** and **Destination location**, choose a known body, star, or charted jump point where the archive has usable coordinates. Leave either location blank to calculate a route from or to the local end of the jump network. A blank location leaves out the travel between that end and your intended starting point or destination.
+3. Select **Calculate route**. The map frames the result and highlights the systems and the jump connections used.
+
+Choose **Swap endpoints** to reverse both systems and their selected locations, then calculate again. A connection that is known in one direction may give a different result on the return journey. **Clear** removes the result and map highlight and keeps your endpoint selections. To measure a journey within one system, select the same system for both endpoints and choose both locations.
+
+### Understand the route result
+
+The planner looks for the shortest measured distance through explored jump connections. It adds the straight-line distances between relevant points inside each system and displays the number of jumps separately. A route with more jumps can have a shorter measured distance. Jump crossings appear in the leg list with a dash in the distance column. System-to-system distances on the drawn map and travel times are outside this calculation.
+
+| Result | How to read it |
+| --- | --- |
+| **Total physical distance** | All included in-system legs could be measured. Read the ordered leg list for the points used and the separate jump count. |
+| **Distance excluding unspecified locations** | The figure covers the known route with the indicated start or destination leg omitted. Choose that location to include the leg. |
+| **Shortest measured route** with a warning about other explored paths | This route has a complete measured distance. Another explored path includes unmeasured legs and could be shorter. |
+| **Physical route distance** unavailable | An explored route exists, but at least one required leg lacks coordinates. Use the highlighted connections and any measured legs shown in the list. A measured subtotal covers only those legs. |
+| **No explored route connects these endpoints** | The saved network has no route in the requested direction. Sync after new exploration to check again. |
+
+## System Explorer
+
+### Open a system and read its summary
+
+Select **System Explorer** in the sidebar and choose a discovered system. You can also open it from Galaxy Map, a search result, or an explored jump connection in another system. Use **Known system** to switch systems and **Galaxy Map** to go back to the chart.
+
+The system header shows the discovery date, numbers of stars, planets and moons, geological survey tally, and whether the gravitational survey is complete. Geological surveys describe known bodies. Gravitational survey status describes the system’s jump survey. **System report** opens the report collection for the entire system. **System artwork** opens its image gallery.
+
+### Read the stellar and satellite diagrams
+
+In **Stellar orbits**, select a stellar component above the diagram or the star at its centre. This switches the diagram and opens the star’s details. Select a planet in the diagram to open that world. When the selected planet has recorded satellites, expand **Satellite orbits around** that planet and select one from the chart. Tab to an orbit control and press `Enter` or `Space` to select it from the keyboard.
+
+The diagrams are schematic. Colours, sizes, angles, and spacing are illustrative. Stellar portraits indicate the recorded stellar type when available. The set includes graphics for 408 stellar labels and four portraits per known body type, with a consistent portrait for each world. Orbital measurements are in the details panel. The diagrams display up to 14 planetary or satellite orbits at a time and include the selected body where applicable. Use the full **Body catalogue** for systems with more bodies.
+
+### Filter the body catalogue
+
+Use **Find a body** to search by name or type. The search also considers the body's orbital parent and host star. Use **Body type** to limit the list to **All bodies**, **Planets**, **Moons**, or **Minor bodies**. Use **Host star** to narrow the list in a system with several stellar components. These filters work together. Use **Previous** and **Next** below the results when there is more than one page.
+
+Each entry shows the body name and type, the object it orbits, and its geological survey status. Select the body to open the details and switch the orbit diagram to its host star where that star is known.
+
+### Inspect a star
+
+The star details show its spectral type, effective temperature, and mass, radius and luminosity relative to the Sun. If the archive has the relevant parent and orbital measurements, it also shows the star’s parent, eccentricity, distance, and period. Follow links to the parent and orbiting stars to switch components. Select an orbiting planet to open its details, or choose **Browse bodies for** the star to apply the host-star filter and clear the catalogue’s other filters.
+
+**Open star report** opens the report collection for that stellar component. **Star artwork** opens its gallery. Use **System notes** to record notes about a star in the context of its system.
+
+### Inspect a planet, moon, or minor body
+
+The body card shows its host star, orbital parent, distance and period, radius, surface gravity and temperature, atmospheric pressure, hydrosphere, and dominant terrain where available. Open **More orbital and physical data** for eccentricity, rotation period, mass and density relative to Earth, and tidal locking. Follow the parent, host-star, and satellite links to inspect related objects.
+
+**Known minerals** lists available surveyed deposits in tonnes and their accessibility. **Unsurveyed** means the civilisation has yet to complete that geological survey. A surveyed body with no listed deposits displays **No known mineral deposits** when mineral information is available. **Own colonies** lists the civilisation’s settlements on that body and shows their recorded population in millions. Select **Open dossier** to view or create surveys and their accompanying artwork.
+
+### Inspect jump points and colonies
+
+The **Jump points** panel lists local points and explored outgoing links. Select an **Explored connection** to open the destination system. A **Charted local point** is recorded in the system and is marked **Unexplored** while its outward destination is unknown. A **Known jump point** with **Destination unavailable** or a **Recorded arrival point** with **Outbound connection unavailable** stays visible as a local record. When a point has usable coordinates, the displayed distance is from the system origin.
+
+The system’s **Own colonies** panel lists settlements throughout that system. The equivalent panel in a body’s details narrows the list to that particular world. Missing population figures are marked **Population unavailable**.
+
+## Notes and map markers
+
+### Create or edit a system note
+
+In **System Explorer**, find **System notes**, enter text in **Personal notes for** the system, and select **Save note**. The note is limited to 4,000 characters. Select **Delete note** beside a saved note to remove it.
+
+**System notes** and **Map annotation** edit the same text. To edit from the map, select the system and expand **Marker and annotation** in the **System** panel. Edit **Map annotation** and choose **Save annotation**, or use **Remove annotation** to clear it. The **Annotations** layer controls whether it appears on the map.
+
+### Keep a note on a specific world
+
+Select the body in System Explorer. Use **Personal notes for** that body and choose **Save note**. Use **Delete note** to clear a saved entry. A body note belongs to the individual world and stays separate from the system annotation. Use it for survey plans, colony ideas, or notes that only make sense for that body.
+
+### Mark a system on the map
+
+Select a system in Galaxy Map and open **Marker and annotation**. Set a **Marker label** of up to 80 characters and choose a **Marker category**. **General**, **Strategic**, **Logistics**, and **Hazard** give the flags different colours. Choose **Save marker** to add or edit the marker, or **Remove marker** to clear it. The **Strategic markers** layer controls whether flags are shown. Each system can have a marker and a separate annotation.
+
+The Archive saves these notes and markers locally with the campaign. They remain available after sync.
+
+## Reports and dossiers
+
+A report turns information from the last successful **Sync** into a document you can keep with your campaign. Pick the report for the subject you want to write about. Each subject has its own report history and its own artwork gallery.
+
+| Report | Where to start | What it covers |
+| --- | --- | --- |
+| Planetary dossier | In **System Explorer**, select a body and choose **Open dossier**. | Survey findings about one planet, moon, or other body. A resurvey compares its current record with an earlier survey. |
+| System report | In **System Explorer**, select the system and choose **System report**. | The system as a whole, including its known stars, orbital bodies, settlements, survey records, and connections where available. |
+| Star report | In **System Explorer**, select a star and choose **Open star report**. | One stellar component and its known measurements, companions, and orbiting bodies. |
+| Event report | In **Events**, select an event and choose **Generate report** or **Open reports**. | An in-universe account of one recorded event or archive observation, with the supported evidence and its dates. |
+
+### Generate a report and choose a writing method
+
+1. Open the report view for the subject you want. Check the name, location, and in-game date before generating.
+2. Choose the **Generate** action. The event, system and star viewers show **Generate another report** once a report exists. The planetary dossier offers the survey type supported by the body's records.
+3. Review the writing method, report style or type, classification, and artwork if those controls are present.
+4. Choose **Generate report** or **Generate and set current**. The newest revision becomes **Current** in **Report history**. Earlier revisions remain selectable.
+
+**Offline template** appears in planetary dossiers and event reports. System and star reports call their local option **Offline writing**. Both use the data already stored in the Archive and can run without an API key. If the configured OpenAI text model is available, **Writing method** also offers that model. Choosing it sends the evidence prepared for that report to OpenAI for the narrative. The PDF and JSON are saved in the Archive after generation.
+
+If the **Generate** action is disabled or the viewer asks for a sync, save your progress in Aurora and choose **Sync** in the Archive. A planetary survey also needs a confirmed host star. Existing files can still be opened if the viewer is waiting for updated survey evidence.
+
+### Initial planetary surveys and resurveys
+
+The planetary dossier has two tabs. **Survey reports** contains the reports and links to existing documents. **Artwork** contains images for that body and the tools to prepare a prompt, generate an image, or import one. Select a tab with the mouse or use the left and right arrow keys when its tab has focus.
+
+- **Initial survey** records the current survey scope, the recorded environment and measurements, and a working ecological baseline. It can include known archaeological sites and constructs when the save provides the details. The biosphere assessment and proposed fieldwork are roleplay interpretations of the evidence.
+- **Resurvey** uses the original ecological baseline and compares usable recorded measurements with an earlier survey. It lists comparable changes, dates the comparison when possible, and retains the earlier assessment. **Report type** offers the appropriate option based on whether a usable baseline exists.
+- **Survey data has changed** lists the reasons an earlier dossier may need review. The Archive checks recorded names, host-star type or luminosity, terrain, temperature, atmosphere, hydrosphere, survey and mineral records, archaeology, and the player civilisation's colony or terraforming records. Check the listed changes, then choose **Generate resurvey** to make a new revision. The earlier report remains in **Report history**.
+
+In the generation form, select **Cover artwork** to use an image from that body's **Artwork** tab. Choose **No artwork** to omit it. Use **Classification** to change the label for this document. With OpenAI selected, the main survey still comes from the Archive's survey rules. The hosted text appears as a labelled **AI-assisted interpretation**.
+
+If you want an illustration before generating the PDF, open **Artwork** and use **Load prepared prompt**. The planetary prompt draws on fields such as the body's type, terrain, atmosphere, hydrosphere, and host-star illumination when available. Choose **Scientific survey plate**, **Orbital panorama**, or **Terrain cutaway**. Review and edit the prompt before passing it to an image model, or import your own image and return to **Survey reports** to select it.
+
+### Link an existing survey
+
+1. Open the intended body's dossier and select **Survey reports**.
+2. Choose **Link existing report**, then select the PDF or Surveyor JSON. The Archive accepts non-empty survey files up to 32 MiB and unencrypted PDFs up to 80 pages.
+3. Check the body before choosing **Link report**. The Archive keeps a copy with the dossier. A file already linked to that dossier is rejected as a duplicate.
+
+The Archive checks body, system, host, and campaign information when the file supplies it. A supported survey with a verified ecological baseline can enable **Resurvey**. A PDF whose identity or assessment cannot be confirmed can still be linked as a reference if it passes validation and has no conflicting details. A scanned PDF requires a selectable text layer for searches within its contents.
+
+### System and star reports
+
+Use **System report** for an account of the whole system, or **Open star report** on the selected component for a report about that star. This matters in systems with multiple stars. The star report focuses on the component you select and records the measurements, companions, and orbiting bodies known for that subject. The system report uses the known system record, including star and body counts, surveys, colonies, and jump links where available.
+
+| Report style | Perspective |
+| --- | --- |
+| **Expedition chronicle** | An account from the bridge. This is the default for system reports. |
+| **Traveller's gazetteer** | A guide to the system or star as seen by an in-universe traveller. |
+| **Deep-space feature** | A longer-view feature focused on the known characteristics of the subject. This is the default for star reports. |
+
+These reports open with the account, include a fictional section titled **An imagined passage**, and present the supporting recorded facts separately. Choose **System artwork** or **Star artwork** in the report viewer to open the gallery for that subject. If it has images, the generation form offers **Report artwork**. Choose **Override default classification** to apply a different classification to this revision.
+
+### Event reports and their evidence
+
+**Evidence for reports** in an event's details shows the context available for that event. The Archive can work from a retained Aurora log entry, a civilisation's recorded discovery, or an observation made when comparing syncs. A sync observation uses the day it was observed. Supporting records carry their own dates, so a current observation can appear alongside an earlier event.
+
+An event report presents a briefing with the date, location, source, and available participants. Terrain reports can use the recorded change and cause when the source provides them, along with dated body, survey, or colony context. Discovery reports can include documented ship, fleet, and commander activity. The Archive credits a ship or commander for a discovery only when it finds an unambiguous historical match. Some reports include a separately labelled **Dramatised reconstruction**. Treat that scene as campaign fiction.
+
+| Report style | Typical use |
+| --- | --- |
+| **Scientific Report** | Research, surveys, terrain changes, and archaeological findings. |
+| **Military Briefing** | Naval operations, ship construction or losses, and commander records. |
+| **Diplomatic Intelligence Record** | First contact and other diplomatic records. |
+| **Colonial Report** | Colonies, population arrivals, industry, and resource changes. |
+| **Exploration Log** | Discoveries and exploration notices. |
+
+The observed event category suggests a default style. Pick any available style in **Report style** to change how the account is presented. If the event has saved images, **Report artwork** lets you include one. **Event artwork** in the report view opens that event's gallery. **Override default classification** applies to the new report only. When viewing the event in the **Exploration journal**, use **Open report** to return to its saved reports.
+
+### Read, print and export reports
+
+| Control | What it does |
+| --- | --- |
+| **Report format** | Select the file when the revision contains both formats. PDF is the formatted document. JSON contains structured report data. Event, system and star viewers can display the JSON text. Open planetary dossier JSON externally or export it. |
+| **Previous page**, **Page number**, **Next page** | Move through a PDF or enter a specific page. In the planetary dossier's page pane, **Page Up** or **Page Down** changes pages when you reach the top or bottom. |
+| **Zoom out**, **Zoom in**, **Fit width** | Change the PDF magnification or fit the page to the current viewing area. |
+| **Full screen** | Expand the viewer inside the app. Press **Esc** or choose **Exit full screen** to return. |
+| **Print report** | Open Windows print options for the PDF. Use **Open externally** to print a PDF longer than 40 pages. |
+| **Open externally** | Open the PDF in your Windows PDF viewer. The planetary dossier also uses this control to open its JSON file. |
+| **Export PDF** or **Export JSON** | Save a separate copy of the currently selected file to a location you choose. |
+
+If the preview is unavailable, try **Open externally** or export a copy. In-game dates refer to the recorded campaign or event. The report's creation time refers to when the Archive generated or imported that revision.
+
+### Find, rename and delete report revisions
+
+- To find an earlier revision from its subject, select it in **Report history**. The **Current** label marks the newest available revision. The headers show the report identifier, classification, or other metadata when the revision contains those fields.
+- To find a report across the Archive, open **Search** or press **Ctrl+K**, then use the **Reports** filter. Search by title, subject, report identifier, or a term from searchable report text. Open a result to go directly to that revision.
+- To change the displayed title, select the revision, choose **Rename report**, enter a title of up to 160 characters, and choose **Save name**. This updates the title in the Archive and the suggested filenames for new exports. The original generated PDF and JSON stay as saved, including their printed title.
+- To remove one revision, choose **Delete report**, review the selected title, and confirm. This removes that report and its associated files from the Archive. If the current revision is deleted, the next remaining revision becomes current. The subject, its gallery artwork, and separate copies you exported remain available.
+
+### Report presentation and numbering
+
+In **Settings**, open **Reports** to set a **Report letterhead**, a **Report ID prefix**, the **Number of digits**, the **Next report number**, and default classifications. The prefix and number are joined with a hyphen. For example, a prefix of `GXA`, four digits, and a next number of `12` produce `GXA-0012`. Leave the prefix blank to turn numbering off. The next number advances when a numbered report is saved. Default classifications are available for planetary dossiers and each event report style. System and star reports use the exploration default.
+
+Reports capture the civilisation branding, number, and classification used when you generate them. Changes to those settings apply to future documents. Use a new revision when you want an updated account, or **Rename report** when you only need to change the Archive's title and suggested export names.
+
+## Artwork
+
+The Archive keeps a separate gallery for each body, system, star component, and event. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
+
+### Open the right gallery
+
+| Subject | Where to open the gallery |
+| --- | --- |
+| Planet, moon, or other body | Select the body in **System Explorer**, click **Open dossier**, and select the **Artwork** tab. **Survey reports** returns to the body's reports. |
+| Whole system | Click **System artwork** at the top of **System Explorer**. You can also open it from the system report. |
+| Individual star | Select the star in **System Explorer** and click **Star artwork** in its details, or click **Star artwork** from that star's report. A system's stars each have their own gallery. |
+| Event | Select the event and click **Event artwork** in its details or from the event report. |
+
+The dedicated system, star, and event galleries provide a **Back** button to return to the record or report you came from. In a star or event gallery, you can also open the associated system when it is available in the Archive.
+
+### Import and preview an image
+
+1. In **Linked artwork**, click **Import** in a body dossier or **Import image** in the other galleries.
+2. Choose a PNG, JPEG, or WebP file up to 32 MB and 32 million pixels. The Archive stores a copy in the selected gallery.
+3. Select an entry in **Linked artwork** to preview it. The panel shows the image title and available details such as its creation date, generation model, style, size, and quality. A generated image's prompt appears under **Generation prompt** in a body dossier or **Saved prompt** in the other galleries.
+
+**Export image** saves a separate copy to a location you choose. **Open externally** opens the selected image in your default Windows viewer. Use either action if the in-app preview cannot display the picture.
+
+### Prepare an illustration prompt
+
+Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose a **Visual style**, then click **Load prepared prompt** to fill the editable **Image prompt** field. The options depend on the subject.
+
+| Gallery | Visual styles and what they illustrate |
+| --- | --- |
+| Body | **Scientific survey plate** presents the body as a scientific illustration with restrained annotation. **Orbital panorama** frames the terrain from above. **Terrain cutaway** illustrates a possible cross-section with conjectural structure treated as interpretation. |
+| System | **Stellar panorama** frames the system's recorded stars in a wide view. **System field plate** gives the confirmed stellar components their own space on a field plate. **Observatory illustration** uses a subdued scientific-observation style. |
+| Star | **Stellar portrait** centres the full stellar disc. **Photosphere study** moves in close to the limb and visible structure. **Observatory illustration** depicts the selected star in a telescope-style view against deep space. |
+| Event | **Historical reconstruction** depicts the recorded event as a scene. **Editorial illustration** focuses on the verified subject. **Documentary study** uses a restrained style and avoids invented people, ship markings, and organisations. |
+
+The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the event's title, category, location, and recorded date. The resulting image is an illustration of the record.
+
+You can edit the prompt or write your own, up to 4,000 characters. Load a fresh prompt after changing the style to use that style's suggested wording. A body dossier labels this action **Reset to prepared prompt** once the field contains text. Imports and prepared prompts work offline, so you can copy the prompt into another tool and import the finished picture later.
+
+### Generate an image with OpenAI
+
+1. Under **Settings → AI and artwork**, enable **OpenAI generation**, enter an **Image model**, and use **Save AI settings**. The Archive also needs your `OPENAI_API_KEY` in its Windows environment. See the guide's Settings section for setup.
+2. In the gallery, choose an **Image size** of **Landscape** (1536 × 1024), **Square** (1024 × 1024), **Portrait** (1024 × 1536), or **Automatic**. Choose **Low**, **Medium**, **High**, or **Automatic** for **Quality**. The default form uses landscape and medium quality.
+3. Review **Image prompt**, click **Generate image**, and confirm the request. Star requests also provide the selected star's catalogue details. Hosted generation can incur OpenAI API charges.
+4. The new image becomes a gallery entry. Earlier images remain available.
+
+If **Generate image** is missing, check that OpenAI is enabled, the image model is set, and the app has access to the key. A dossier can also require **Sync** to refresh its survey evidence. You can still import artwork while hosted generation is unavailable.
+
+### Include an image in a report
+
+Save the image to the gallery for the report's subject before generating the report. In a body dossier, go back to **Survey reports** and select the image under **Cover artwork**. In an event, system, or star report generator, select it under **Report artwork**, which appears when the gallery contains images. **No artwork** generates the report without a picture.
+
+In a star gallery, **Use in star report** opens the generation form with that image selected. Review the form and generate the report when ready. The image goes into the new PDF, so generate a new revision if you want different artwork in a report you have already saved.
+
+### Rename, reuse, or delete artwork
+
+- **Rename artwork** opens a name field for the selected gallery image. Enter a name and click **Save name**. The name identifies the gallery entry and is used as the suggested name for future image exports.
+- **Reuse prompt** loads the selected image's saved generation prompt and supported settings when available. You can edit the prompt or try different size and quality settings before generating another image.
+- **Delete artwork** asks for confirmation before permanently removing the selected image from that gallery. The image is then unavailable for new reports. Report PDFs that already contain it keep their embedded image, and separate copies you have exported stay available.
+
+## Events
+
+Open **Events** in the sidebar to review player-visible records imported during **Sync**. The Event Inbox is a working list of suggestions. Use the [Historical Archive](#historical-archive) to revisit the campaign’s recorded events, including ones you have already reviewed.
+
+### Inbox and Reviewed
+
+- **Inbox** shows suggestions marked **Needs review**. Its badge is the total number of pending suggestions across all event types and systems.
+- **Reviewed** shows records with a completed report, dismissed suggestions, and events suppressed by an ignored type. Select a record to see its status.
+- Use **Event type** and **System** to narrow either tab. Choosing a system excludes entries with no known system. Select **All types** or **All systems** to remove the corresponding filter. The list shows up to 15 events per page with **Previous** and **Next** underneath it.
+
+### Where events come from
+
+| Source | What it provides |
+| --- | --- |
+| Aurora discovery record | Discovery dates recorded for your selected civilisation. You can see a discovery even if its original announcement has rolled out of Aurora’s event log. |
+| Aurora game log | Supported entries retained in the save for your civilisation. Categories cover research, civilian mining, production, retirement, commander health, mineral exhaustion, ship construction, terrain changes, contacts, combat, ship destruction and archaeology. The archive retains records it has imported on earlier syncs. |
+| Archive sync comparison | Newly observed colony sites and first observed positive populations detected by comparing supported colony records between syncs. An existing site can have zero population, and a populated site can produce both observations. The in-game date records when the Archive observed it. The first compatible sync establishes the baseline. |
+
+### Read the record and its evidence
+
+Select a row to see its **Aurora date** or **In-game observation date**, **Source**, and any known **System** or **Body**. **Recorded facts** summarises the entry. Where present, **Colony at observation** shows the recorded profile and resident count. Expand **Recorded facilities** to see facility names and quantities when the save provides them.
+
+Expand **Evidence for reports** to see details grouped with the event, related entries and dated Archive context. For example, a discovery can have related ship, fleet and command records. A terrain change can have a transition from the original log and separate body or colony facts from a later sync. Read the dates to see which details come from the event and which describe a later observation.
+
+- **Open body** or **Open system** opens the relevant location in System Explorer when the location is known.
+- **View historical record** opens **Timeline** at the selected event.
+- **Generate report** opens report creation. **Open reports** opens the viewer when an event already has saved reports. See [Reports and dossiers](#reports-and-dossiers).
+- **Event artwork** opens the gallery attached to that event.
+
+### Dismiss, restore and ignore suggestions
+
+Choose **Dismiss** to move one suggestion to **Reviewed**. Select it there and choose **Restore to inbox** when its type is enabled. Dismissing a suggestion keeps its event in history.
+
+**Ignore event type** opens a confirmation for the entire category. To change this preference, use **Event preferences** in the inbox or go to **Settings → Event suggestions**. Checked types can appear in the inbox. Re-enabling a type resumes future suggestions and can bring back pending entries hidden by the setting. Entries imported while that type was ignored remain available under **Reviewed** and in history.
+
+### Pin an event and save a personal note
+
+Choose **Pin to journal** to add an event to the **Exploration journal**, or **Remove journal pin** to remove the manual pin. Discoveries and events with reports can qualify for the journal on their own.
+
+Enter up to 4,000 characters in **Personal event note** and choose **Save note**. Edit the text and save again to revise it. Use **Delete note** to clear the saved note. You can find the saved text later through [Search](#search), which opens the event’s note directly.
 
 ## Historical Archive
 
-Open **Historical Archive** for the timeline, exploration journal, and galaxy milestones. Use the timeline filters to narrow records by date, category, or known star system. The exploration journal includes dated discoveries, events you pin, and event reports.
+Open **Historical Archive** from the sidebar to follow your civilisation’s history. The three views use in-game dates from your selected campaign.
 
-Use **Milestones** to view a previously saved galaxy map and add a named milestone for the latest sync. Historical discovery dates come from Aurora. Map geometry comes from dated snapshots recorded since Phase 5, and user-written milestones have their own provenance. Aurora retains a limited event log, so older discoveries can have verified dates even when their original log entries are unavailable.
+| View | What it shows |
+| --- | --- |
+| **Timeline** | Imported discoveries, supported log events and changes observed during sync. Includes dismissed and ignored events. |
+| **Exploration journal** | Discoveries, events with saved reports and events you manually pinned. A card shows **Pinned to journal** for a manual pin. |
+| **Milestones** | Discoveries, player-written milestones and saved galaxy maps from previous syncs. A player-written entry is labelled **Player milestone**. |
 
-## Search, notes and artwork
+### Filter history and open linked records
 
-Open **Search** or press **Ctrl+K**. Search known systems and bodies, events, history, notes, report metadata, and available report text. Selecting a result opens its record or report revision. Scanned reports need a selectable text layer to match queries about their contents.
+Use **Category**, **Known system**, **From date** and **Through date** to narrow the active record list. The date range includes both endpoints. Leave a date blank to leave that end of the range open. **Clear filters** returns to the full list. Use **Previous page** and **Next page** when they appear.
 
-Edit or delete notes in System Explorer and the Event Inbox. The Galaxy Map can show custom markers, labels, and notes on known systems. System notes also appear on the map when they are part of a map annotation.
+An entry can show its date, location, event type and source. **Open system** goes to the current System Explorer for that location. **Event record** opens the event details, and **Open report** appears when a linked event report is available.
 
-Select **Artwork** in a system or event to import your own image or prepare a data-based prompt. You can edit the prompt, choose a style and generate with your configured image model. Generating another image requires confirmation and retains earlier images. An event report can include artwork already attached to that event. Planetary artwork remains in the dossier viewer.
+### Read a saved galaxy map
 
-## Identity and reports
+In **Milestones**, find **Saved galaxy maps** and choose **View saved map** beneath the date of interest. The expanded map shows the systems, stored positions and connections captured at that sync. Each card shows the total number of systems and connections in its snapshot. If a system had no stored position, the enlarged map reports that omission. Choose **Close map** to return to the gallery.
 
-Use **Settings → Civilisation identity** to edit branding, import an emblem, and review identity changes proposed from Aurora. Use **Settings → Reports** to set the letterhead, report numbering, and default classifications. The generation form can override the classification for an individual report. Published files keep the settings used when they were created.
+The Archive starts capturing maps with your first successful import or sync. Repeating a sync with the same game time and map reuses that snapshot. Discovery dates can predate your earliest saved map. A discovery date tells you when Aurora recorded the discovery, while a snapshot tells you what the map looked like when the Archive saved it.
 
-## Notifications and backups
+### Add a player milestone
 
-The **Notification Centre** shows application alerts including completed reports, dossiers with newer source data, and sync issues. Use the unread filter, mark alerts as read, or dismiss them. **Customise dashboard** lets you reorder or hide widgets, including the new Archive alerts widget.
+1. Open **Historical Archive → Milestones** and choose **Add milestone** next to **Saved galaxy maps**. Sync first if there are no maps yet.
+2. Enter a **Title** of up to 120 characters. Add an optional **Description** of up to 1,200 characters.
+3. Use **Saved map** to select the snapshot to attach. The latest snapshot is selected initially. The milestone takes its in-game date from the chosen snapshot.
+4. Choose **Save milestone** to add the entry with a map preview and **View saved map** link, or **Cancel** to leave the form.
 
-Under **Settings → Backups**, create a manual `.gea-backup` or set automatic backups and retention. Export a saved backup or open an existing backup file to inspect its campaign and date before restoring it. Restoring an existing archive makes a safety copy first. Backups contain Archive data only. The setup window can also restore an existing backup.
+## Search
+
+Open **Search** in the sidebar or press **Ctrl+K** in the app. Type a name, report identifier, phrase or words from a note, then press **Enter** or choose **Search**. Search covers the imported archive for your selected campaign.
+
+### What Search can find
+
+| Results group | What it looks for and where it opens |
+| --- | --- |
+| **Systems** | Discovered system names. Opens System Explorer. |
+| **Planets and other bodies** | Known body names, types and host system names. Opens System Explorer with the matching body selected. |
+| **Events** | Event titles, categories, dates, known locations and summaries. Opens the record in Events. |
+| **Reports** | Planetary dossiers, event reports, system reports and star reports, including their saved revisions. Searches titles, identifiers, classifications and available report text. Opens the matching revision. |
+| **Historical records** | Journal entries, discoveries and player milestones. Opens the matching record or milestone. |
+| **Notes** | Saved system, body and event notes. Opens the relevant note editor. |
+
+### Narrow the search and read results
+
+Search ignores letter case and looks for every word you enter. Words can match different parts of one record, so combining a system name with a distinctive report word can help. Exact title matches appear first within their group. The Archive highlights matching text and includes a short excerpt where available.
+
+Each group displays up to 15 results and shows its total. Add a more distinctive name or keyword if you see **Showing … of … matches**. For a search with no results, try a shorter name or a different word. Search covers imported PDF text where the document has a text layer. A scanned page generally needs text recognition before its body text can be searched.
+
+## Notifications
+
+Choose **Notifications** in the sidebar to open the **Notification Centre**. The number beside the sidebar label is the unread alert count. You can also reach it through the **Archive alerts** dashboard widget when it is visible.
+
+### Read and manage alerts
+
+The centre lists recent app alerts first, including completed reports, surveys where newer source data warrants a review, and sync, database or generation issues. Each card shows when the alert was created. This is separate from the in-game dates shown in **Events**.
+
+- Choose the card’s action, such as **Open report**, **Open dossier**, **View sync summary** or **Open settings**, to go straight to the item. Opening an unread alert through its action marks it as read.
+- Choose **Mark read** to clear one alert from the unread count while keeping its card. **Mark all read** clears the unread count for all alerts still listed.
+- Turn on **Unread only** to focus on unread cards. Clear the checkbox to see the read cards again.
+- Choose **Dismiss** to remove an alert card from the centre. The underlying report, event or archive entry remains available.
+
+### Control sync alerts
+
+In **Settings → General**, toggle **Show sync warnings and dossier update alerts in the Notification Centre** to control those two notifications. You can still open **Latest sync summary** after syncing to review that sync’s results.
+
+## Settings
+
+The links at the top of **Settings** jump to the corresponding card. Each card with a Save button saves its own fields. Event suggestions, reduced motion and the notification preference take effect when you change their checkbox.
+
+### Database and event suggestions
+
+- **Database** changes the path used for future imports. See [Move or replace the database file](#move-or-replace-the-database-file).
+- **Events** controls which recorded categories the Events inbox suggests. An enabled checkbox allows suggestions in that category. Categories appear as the Archive imports relevant records. The [Historical Archive](#historical-archive) still contains the events you hide from the inbox.
+
+### AI and artwork
+
+The Archive can generate reports locally with its templates. Enabling OpenAI adds hosted narrative and image generation when the corresponding model is configured.
+
+1. In Windows, open **Edit environment variables for your account** and create a user variable named `OPENAI_API_KEY` with your OpenAI API key as its value.
+2. Close and reopen the Archive so the new process can read the variable. The **AI and artwork** card tells you whether the key is available to the current session.
+3. Check **Enable OpenAI generation**. Enter the API model ID you want to use in **Narrative model**, **Image model**, or both. The IDs must be available to the API project that owns the key.
+4. Select **Save AI settings**. When generating a report or image, choose the hosted option explicitly.
+
+Each model field controls its own feature. A configured text model enables narrative writing. A configured image model enables artwork generation. An OpenAI request uses the selected report evidence or image prompt. Opening, browsing or syncing the Archive does not generate an OpenAI request.
+
+The API key belongs in the Windows environment. On another PC, configure it for that PC before using hosted generation.
+
+### API credit estimate
+
+1. In **Settings → API credits**, choose **View API credit balance** to open OpenAI’s billing overview in your browser.
+2. Enter that balance in **Known balance (USD)** and select **Save credit balance**.
+3. The sidebar shows the estimate after the Archive records subsequent generation requests. The Settings card shows your saved starting amount, estimated spend, and latest request cost when it can calculate one.
+
+The Archive uses reported API usage and its pricing table. If usage or a price cannot be determined, the Settings card shows that request as unknown and the sidebar identifies the estimate as partial. Small charges can change the more precise Settings figure before the sidebar moves by a cent. Save a fresh balance after a renewal, top-up, or spending outside the Archive.
+
+### Civilisation identity
+
+| Field | What it controls |
+| --- | --- |
+| **Civilisation name** | The name used in the Archive’s interface and report branding. |
+| **Short name** | A shorter form for compact branding. |
+| **Species** | The species identity carried through the Archive’s branding. |
+| **Motto**, **Organisation**, **Department** | Optional details supplied to report branding and generation where applicable. |
+| **Accent colour (hex)** | The campaign accent in the app and supported report designs. Enter a six-digit hex colour such as `#55d6df`. |
+
+Choose **Save identity** after editing these fields. Use **Import emblem** for a PNG, JPEG or WebP image. The image may be up to 8 MiB and 16 million pixels. **Remove emblem** clears the custom image. The identity card lists Aurora’s recorded emblem filename when known.
+
+If Sync detects a different civilisation name, species, colour or emblem in Aurora, look under **Aurora identity changes**. Choose **Approve** to apply a proposed change or **Reject** to retain your Archive choice.
+
+### Report defaults
+
+| Setting | What it controls |
+| --- | --- |
+| **Report letterhead** | The label carried into future report header branding. |
+| **Report ID prefix** | The identifier prefix. Use up to 24 letters, numbers, hyphens or underscores. Leave it blank to turn off numbering. |
+| **Number of digits** | The minimum displayed width of the numeric part, from 1 to 12. With `GEA`, four digits and the first number, the identifier is `GEA-0001`. |
+| **Next report number** | The next sequence value. You can advance it to leave a gap. |
+| **Default classifications** | The starting classification for planetary dossiers and scientific, military, diplomatic, colonial or exploration reports. Set an individual classification in the generation form if needed. |
+
+Choose **Save report settings** after editing. The settings are used when the Archive creates future reports. Saved PDFs carry the branding used when they were generated.
+
+### Appearance and notification preferences
+
+- Under **Appearance**, **Reduce interface motion** uses reduced transitions. **Customise dashboard** opens the same widget controls as the dashboard button.
+- Under **General**, **Show sync warnings and dossier update alerts in the Notification Centre** controls those two types of alerts. You can still review the latest sync summary and inspect dossiers directly.
+
+## Backups and moving to another PC
+
+### Create, retain and export backups
+
+Open **Settings → Backups**.
+
+- **Backup now** saves a manual `.gea-backup` file for the current Archive.
+- **Back up before sync changes** creates an automatic backup before applying a sync that changes archived records. The default is on.
+- **Backups to retain** limits routine saved backups to a number from 1 to 30. The default is five. Choose **Save backup preferences** to apply changes.
+- **Show saved backups** lists the backups stored by the Archive. Each row has a date, **Restore** and **Export**. Use **Export** to save a copy to another drive or folder.
+
+An Archive backup carries its own campaign data, reports, artwork, notes and settings. Keep your Aurora save separately. The API credit estimate has its own local database beside the archive. The backup file restores the campaign archive rather than resetting that ledger.
+
+### Review and restore a backup
+
+1. Select **Restore** on a listed backup, or **Open backup file** to select an exported `.gea-backup`.
+2. In **Restore archive backup**, check the filename, campaign, civilisation and in-game date.
+3. Select **Restore backup** to replace the active Archive with that snapshot. If an archive already exists, the app creates a safety copy before replacing it. Use **Cancel** to keep browsing the current archive.
+
+### Transfer to another PC
+
+Export a backup from the old PC and install the full package on the new one. Select **Restore an archive backup** on the first-launch setup screen or **Open backup file** in Settings. Open your exported backup and restore it, then point **Settings → Database** at the corresponding Aurora save on the new machine. Configure the OpenAI key separately if you use hosted generation.
+
+For a full manual copy, close the Archive before copying **ArchiveData**. That folder includes the local credits database and stored backups as well as the campaign archive.
+
+## Troubleshooting
+
+### The app starts with an empty archive
+
+Check that you opened the executable from your existing installation. Extracting an update inside that folder can create a second **Galactic Exploration Archive** folder with its own executable. The intended update sits over the existing folder. Check both the portable and Windows fallback **ArchiveData** locations before starting a new import.
+
+### The database will not validate or sync
+
+Check that the selected file is the actual Aurora SQLite database. Wait for Aurora to finish saving, then try **Validate database** or **Sync** again. After moving a save, choose its new path in **Settings → Database**, save it, and sync. If the Archive says the save is older, use a save at or after the last archived in-game date.
+
+### A system, body or event is missing
+
+Save in Aurora and sync. Check the selected civilisation’s discoveries, surveys and event records. Some rows appear only after that civilisation learns them. Try the [Historical Archive](#historical-archive) if an event was dismissed or its category was hidden from Events.
+
+### OpenAI generation is unavailable
+
+Check that **Settings → AI and artwork** sees the Windows environment variable, **Enable OpenAI generation** is on, and the relevant model ID is saved. Reopen the app after setting the key. If OpenAI rejects the request, check that the selected API project has access to the model and a usable balance. You can still use offline writing and import local artwork.
+
+### A report or image is missing after an update
+
+Confirm you reopened the archive that contains the original report. Review the selected body, event, system or star, and select the intended revision in its report history. Renaming a report changes the archive title and suggested filenames. Previously generated PDFs keep their original printed title. A deleted gallery image remains visible in PDFs that already embedded it.
+
+### Report an issue
+
+Use the latest release and include the app version, the page or button you used, the steps that reproduce the problem, and the visible error text. **ArchiveData/diagnostics.log** can help you identify a failure. If you attach an excerpt, remove any private paths, account details, or campaign data you do not want to share. [GitHub issues](https://github.com/feygan/galactic-exploration-archive/issues)
 
 ## Design inspiration
 
