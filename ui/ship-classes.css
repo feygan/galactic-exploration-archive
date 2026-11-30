@@ -7,8 +7,8 @@
 .ship-class-catalogue { padding: 15px; min-width: 0; }
 .ship-class-catalogue .widget-header { margin-bottom: 4px; }
 .ship-class-catalogue h2 { margin: 0; font-size: 16px; }
-.ship-class-catalogue label { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
-.ship-class-catalogue input {
+.ship-class-catalogue label[for="ship-class-query"] { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.ship-class-catalogue input[type="search"] {
   display: block;
   width: 100%;
   margin: 4px 0 10px;
@@ -18,6 +18,7 @@
   border: 1px solid var(--line);
   border-radius: 5px;
 }
+.ship-class-removed-toggle { margin-bottom: 10px; color: var(--muted); }
 .ship-class-list { display: grid; gap: 3px; max-height: 65vh; overflow-y: auto; }
 .ship-class-list button {
   display: grid;

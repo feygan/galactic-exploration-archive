@@ -192,9 +192,14 @@ class ColonyReportTest(unittest.TestCase):
         path = self.directory / "colony.png"
         Image.new("RGB", (100, 100), "steelblue").save(path)
         art = self.archive.importRecordArtwork(self.gallery | {"filePath": str(path)})["artwork"][0]
+        self.archive.setColonyRemoved(self.request | {"removed": True})
+        hidden = self.archive.colonyReport(self.request)
+        self.assertEqual(hidden["reports"][0]["id"], initial["id"])
+        self.assertEqual(hidden["artwork"][0]["id"], art["id"])
         with closing(sqlite3.connect(self.source)) as conn, conn:
             conn.execute("DELETE FROM FCT_Population WHERE PopulationID = 21")
         self.archive.sync({})
+        self.assertNotIn(21, {item["colonyId"] for item in self.archive.colonies({"showRemoved": True})["colonies"]})
         self.assertFalse(self.archive.colonyReport(self.request)["canGenerate"])
         illustrated = self.archive.generateColonyReport(self.request | {
             "sourceReportId": initial["id"], "artworkId": art["id"], "confirmRegeneration": True,

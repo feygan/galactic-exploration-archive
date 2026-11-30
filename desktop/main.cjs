@@ -15,10 +15,10 @@ const WORKER = path.join(ROOT, "backend", "main.py");
 const OPERATIONS = new Set([
   "state", "probe", "setup", "sync", "settings",
   "galaxy", "system", "naval", "shipDetail", "mapSettings", "route", "dossier", "dossierPrompt",
-  "colonies", "colony", "setColonyType", "suggestColonyType",
-  "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard",
+  "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
+  "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
-  "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
+  "events", "eventAction", "dismissEvents", "eventPreferences", "history", "historyMap", "createMilestone",
   "eventReport", "generateEventReport", "deleteEventReport", "deleteDossier",
   "stellarReport", "generateStellarReport", "deleteStellarReport",
   "fleetReport", "generateFleetReport", "deleteFleetReport", "renameFleetReport",

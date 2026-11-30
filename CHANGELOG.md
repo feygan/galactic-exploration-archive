@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.5.4](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.4)
+
+### Event inbox and directory cleanup
+
+- Select individual Inbox suggestions or use **Select all in Inbox** or **Select all matching events** across pages. **Dismiss selected** moves them to **Reviewed** in one action. Restore individual events from there.
+- **Delete class** and **Delete colony** remove entries from the active Archive directories. Removed entries stay hidden after Sync. Use the directory's **Show removed** option to restore an entry the save still contains. Saved reports and artwork are preserved.
+- Each Sync updates the active commander list as personnel retire or die. The **Retired and deceased** filter shows former personnel still recorded in the save. Saved reports remain searchable.
+
+[User guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.5.4/USER-GUIDE.md)
+
 ## [v2.5.3](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.3)
 
 ### Ship hull design and visual styles

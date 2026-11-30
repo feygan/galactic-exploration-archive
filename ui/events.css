@@ -34,8 +34,14 @@
 .events-list { padding: 6px 9px; }
 .events-detail { position: sticky; top: 13px; padding: clamp(15px, 2.2vw, 23px); }
 .events-detail:focus { outline: 1px solid #385e71; outline-offset: 2px; }
+.events-bulk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 4px 5px 8px; border-bottom: 1px solid var(--line); }
+.events-check-all { display: flex; align-items: center; gap: 7px; min-height: 32px; color: var(--text); font-size: 12px; cursor: pointer; }
+.events-bulk .button { min-height: 32px; padding-inline: 7px; font-size: 12px; }
 .event-rows { padding: 0; margin: 0; list-style: none; }
 .event-rows > li + li { border-top: 1px solid var(--line); }
+.event-rows-inbox > li { display: grid; grid-template-columns: 27px minmax(0, 1fr); align-items: start; }
+.event-select { display: grid; place-items: center; min-height: 47px; cursor: pointer; }
+.events-check-all input, .event-select input { width: 16px; height: 16px; margin: 0; accent-color: var(--cyan); cursor: inherit; }
 .event-row {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;

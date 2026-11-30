@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+import directory_visibility
 from source import ArchiveError
 
 
@@ -50,24 +51,30 @@ def visible_hulls(record):
     return grouped
 
 
-def directory(record, _request):
+def directory(record, request):
     stamp = metadata(record)
     if stamp["status"] != "ready":
-        return stamp | {"classes": []}
+        return stamp | {"classes": [], "hasRemoved": False}
     grouped = visible_hulls(record)
     coverage = stamp["coverage"]
     include_civilian = include_shipping_lines(record)
+    removed = directory_visibility.removed_ids(record, "ship-class")
     summary_fields = ("classId", "name", "hullType", "hullAbbreviation", "tonnage", "commercial", "obsolete")
     classes = [
         {key: design.get(key) for key in summary_fields} | {
             "activeHullCount": len(grouped[design["classId"]]) if coverage.get("hulls") else None,
             "civilianShipping": bool(design.get("shippingLineId")),
+            "removed": design["classId"] in removed,
         }
         for design in record["campaign"]["shipDetails"]["classes"].values()
         if include_civilian or not design.get("shippingLineId")
     ]
     classes.sort(key=lambda design: (design["name"].casefold(), design["classId"]))
-    return stamp | {"classes": classes}
+    show_removed = request.get("showRemoved") is True
+    return stamp | {
+        "classes": classes if show_removed else [design for design in classes if not design["removed"]],
+        "hasRemoved": any(design["removed"] for design in classes),
+    }
 
 
 def detail(conn, record, request):
@@ -85,4 +92,14 @@ def detail(conn, record, request):
     return stamp | {
         "classId": class_id, "design": design, "components": snapshot["components"].get(str(class_id), []),
         "hulls": visible_hulls(record)[class_id],
+        "removed": class_id in directory_visibility.removed_ids(record, "ship-class"),
     } | standard_metadata(conn, identity, {"classId": class_id})
+
+
+def set_removed(conn, record, request):
+    current = detail(conn, record, request)
+    if current["status"] != "ready":
+        raise ArchiveError("selection_invalid", "Sync the save before changing the ship class directory.")
+    removed = request.get("removed")
+    directory_visibility.set_removed(record, "ship-class", current["classId"], removed)
+    return current | {"removed": removed}

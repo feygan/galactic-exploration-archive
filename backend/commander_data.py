@@ -283,9 +283,13 @@ def metadata(record):
     return {"status": status, "gameDate": campaign["gameDate"], "syncedAt": record["latestSummary"]["syncedAt"]}, directory
 
 
-def commanders(record, _request):
+def commanders(record, request):
     stamp, directory = metadata(record)
-    people = sorted(directory.get("records", {}).values(), key=lambda row: (row["name"].casefold(), row["commanderId"]))
+    include_former = request.get("includeFormer") is True
+    people = sorted(
+        (person for person in directory.get("records", {}).values() if include_former or person["status"] == "active"),
+        key=lambda person: (person["name"].casefold(), person["commanderId"]),
+    )
     return stamp | {"commanders": [{key: item[key] for key in SUMMARY_FIELDS} for item in people]}
 
 

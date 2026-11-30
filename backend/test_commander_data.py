@@ -6,6 +6,8 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
+from PIL import Image
+
 from archive import Archive
 from commander_data import commanders
 from source import ArchiveError
@@ -85,7 +87,9 @@ class CommanderDirectoryTests(unittest.TestCase):
     def test_personnel_directory_is_scoped_and_retained_careers_are_distinguished(self):
         result = self.archive.commanders({})
         self.assertEqual(result["status"], "ready")
-        self.assertEqual({person["commanderId"] for person in result["commanders"]}, {52, 53, 54, 55, 57, 58, 59, 60})
+        self.assertEqual({person["commanderId"] for person in result["commanders"]}, {52, 53, 54, 57, 59, 60})
+        all_people = self.archive.commanders({"includeFormer": True})["commanders"]
+        self.assertEqual({person["commanderId"] for person in all_people}, {52, 53, 54, 55, 57, 58, 59, 60})
         with self.assertRaises(ArchiveError):
             self.person(56)
         person = self.person(57)
@@ -100,6 +104,30 @@ class CommanderDirectoryTests(unittest.TestCase):
         self.assertEqual((self.person(55)["status"], self.person(55)["retirementDate"]), ("retired", "2050-01-01"))
         death = self.person(58)
         self.assertEqual((death["status"], death["deathDate"], death["specialty"]), ("deceased", "2050-01-03", "Logistics"))
+
+    def test_sync_removes_former_commanders_from_active_directory(self):
+        request = {"commanderId": 57}
+        gallery = {"targetKind": "commander", "targetId": 57}
+        report = self.archive.generateCommanderReport(request)["reports"][0]
+        image = self.source.with_suffix(".png")
+        Image.new("RGB", (24, 24), "royalblue").save(image)
+        artwork = self.archive.importRecordArtwork(gallery | {"filePath": str(image)})["artwork"][0]
+        with closing(sqlite3.connect(self.source)) as db, db:
+            db.execute("UPDATE FCT_Commander SET RetireStatus = 1 WHERE GameID = 8 AND RaceID = 123 AND CommanderID = 57")
+            db.execute("UPDATE FCT_Commander SET Deceased = 1 WHERE GameID = 8 AND RaceID = 123 AND CommanderID = 53")
+        original = self.source.read_bytes()
+        self.archive.sync({})
+
+        active = self.archive.commanders({})["commanders"]
+        self.assertEqual({person["commanderId"] for person in active}, {52, 54, 59, 60})
+        all_people = self.archive.commanders({"includeFormer": True})["commanders"]
+        self.assertEqual({person["commanderId"]: person["status"] for person in all_people if person["status"] != "active"},
+                         {53: "deceased", 55: "retired", 57: "retired", 58: "deceased"})
+        self.assertEqual(self.person(57)["status"], "retired")
+        self.assertIsNone(self.archive.colony({"colonyId": 11})["colony"].get("sectorGovernorId"))
+        self.assertEqual(self.archive.commanderReport(request)["reports"], [report])
+        self.assertEqual(self.archive.recordArtwork(gallery)["artwork"], [artwork])
+        self.assertEqual(self.source.read_bytes(), original)
 
     def test_reciprocal_links_preserve_colony_and_naval_visibility(self):
         self.assertEqual(self.person(52)["links"], [

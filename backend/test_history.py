@@ -57,6 +57,45 @@ class HistoryTest(unittest.TestCase):
         self.archive.eventAction({"eventId": new["id"], "action": "restore"})
         self.assertEqual(self.research_events()[0]["inboxStatus"], "pending")
 
+    def test_bulk_dismisses_only_pending_ids_and_retains_reviewable_records(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 518400, 7, 60, 'Research into Station Control completed', 2, 0),
+                    (8, 123, 0, 518400, 7, 60, 'Research into Array Tracking completed', 2, 0);
+            """)
+        self.archive.sync({})
+        first, second, reported = [event["id"] for event in self.research_events()]
+        self.archive.eventAction({"eventId": first, "action": "saveToJournal"})
+        with patch("event_reports.render_event_pdf", return_value=b"%PDF-fixture"):
+            self.archive.generateEventReport({"eventId": reported})
+        self.archive.eventPreferences({"kind": "discovery", "ignored": True})
+        ignored = self.archive.events({"category": "discovery"})["events"][0]["id"]
+        selected = {"eventIds": [first, second, first, reported, ignored, "missing-event"]}
+
+        with self.assertRaises(ArchiveError) as bad_input:
+            self.archive.dismissEvents({"eventIds": [first, 2]})
+        self.assertEqual(bad_input.exception.code, "input_invalid")
+        with patch.object(self.archive, "save_record", side_effect=RuntimeError("fixture write failure")):
+            with self.assertRaises(RuntimeError):
+                self.archive.dismissEvents(selected)
+        pending = {event["id"] for event in self.archive.events({})["suggestions"]}
+        self.assertTrue({first, second} <= pending)
+
+        result = self.archive.dismissEvents(selected)
+        self.assertEqual(result["dismissedCount"], 2)
+        indexed = {event["id"]: event for event in result["events"]}
+        self.assertEqual(indexed[first]["inboxStatus"], "dismissed")
+        self.assertTrue(indexed[first]["journal"])
+        self.assertEqual(indexed[second]["inboxStatus"], "dismissed")
+        self.assertEqual(indexed[reported]["inboxStatus"], "generated")
+        self.assertEqual(indexed[ignored]["inboxStatus"], "ignored")
+        self.assertEqual({event["id"] for event in result["suggestions"]}, pending - {first, second})
+        self.assertEqual(self.archive.dismissEvents(selected)["dismissedCount"], 0)
+        self.archive.eventAction({"eventId": first, "action": "restore"})
+        self.assertIn(first, {event["id"] for event in self.archive.events({})["suggestions"]})
+
     def test_unassigned_personnel_override_is_reversible_and_preserves_history(self):
         self.assertFalse(self.archive.state({})["settings"]["events"]["hideUnassignedPersonnel"])
         with closing(sqlite3.connect(self.source)) as game:

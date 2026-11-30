@@ -99,6 +99,35 @@ class ShipClassTest(unittest.TestCase):
         self.archive.deleteRecordArtwork(family | {"fileId": standard["id"], "confirm": True})
         self.assertIsNone(self.archive.recordArtwork(sister)["classStandard"])
 
+    def test_directory_removal_survives_sync_and_keeps_class_artwork_and_report(self):
+        source_before = self.source.read_bytes()
+        scope = {"classId": 63}
+        subject = {"targetKind": "ship-class", "targetId": 63}
+        [report] = self.archive.generateShipClassReport(scope)["reports"]
+        image, content = self.import_art(subject, "archive-proof", "purple")
+        for choice in ({"classId": 64, "removed": True}, {"classId": 65, "removed": True}, scope | {"removed": 1}):
+            with self.assertRaises(ArchiveError):
+                self.archive.setShipClassRemoved(choice)
+
+        self.assertTrue(self.archive.setShipClassRemoved(scope | {"removed": True})["removed"])
+        self.archive.sync({})
+        self.assertEqual(self.source.read_bytes(), source_before)
+        listed = self.archive.shipClasses({})
+        self.assertTrue(listed["hasRemoved"])
+        self.assertEqual([item["classId"] for item in listed["classes"]], [61])
+        expanded = self.archive.shipClasses({"showRemoved": True})
+        self.assertEqual({item["classId"]: item["removed"] for item in expanded["classes"]}, {61: False, 63: True})
+        self.assertTrue(self.archive.shipClass(scope)["removed"])
+        [retained] = self.archive.shipClassReport(scope)["reports"]
+        self.assertEqual(retained["id"], report["id"])
+        exported = self.archive.recordArtworkFile(subject | {"fileId": image["id"]})
+        self.assertEqual(Path(exported["path"]).read_bytes(), content)
+
+        self.assertFalse(self.archive.setShipClassRemoved(scope | {"removed": False})["removed"])
+        listed = self.archive.shipClasses({})
+        self.assertEqual({item["classId"] for item in listed["classes"]}, {61, 63})
+        self.assertFalse(listed["hasRemoved"])
+
     def test_report_revisions_preserve_design_and_fittings_after_class_leaves_save(self):
         target = {"classId": 63}
         [revision] = self.archive.generateShipClassReport(target | {
@@ -117,6 +146,7 @@ class ShipClassTest(unittest.TestCase):
         with closing(sqlite3.connect(self.source)) as db, db:
             db.execute("DELETE FROM FCT_ShipClass WHERE GameID = 8 AND RaceID = 123 AND ShipClassID = 63")
         self.archive.sync({})
+        self.assertNotIn(63, [item["classId"] for item in self.archive.shipClasses({"showRemoved": True})["classes"]])
         self.assertFalse(self.archive.shipClassReport(target)["canGenerate"])
         renamed = self.archive.renameShipClassReport(request | {"title": "Historic design"})
         self.assertEqual(renamed["reports"][0]["title"], "Historic design")

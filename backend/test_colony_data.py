@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from archive import Archive
+from colony_data import visible_colonies
 from source import ArchiveError
 from test_archive import make_game_file
 
@@ -102,6 +103,43 @@ class ColonyDirectoryTests(unittest.TestCase):
         self.assertEqual(facts["facilities"][0]["amount"], 4)
         self.assertNotIn("stockpiles", facts)
         self.assertEqual(self.archive.colony(label)["colony"]["type"], "Research colony")
+
+    def test_local_removal_hides_the_colony_from_directories_and_survives_sync(self):
+        label = {"colonyId": 1}
+        self.archive.setColonyType(label | {"type": "Archive fixture"})
+        expected = self.save.read_bytes()
+        for invalid in ({"colonyId": 7, "removed": True}, label | {"removed": "true"}):
+            with self.assertRaises(ArchiveError):
+                self.archive.setColonyRemoved(invalid)
+        self.assertFalse(self.archive.colonies({})["hasRemoved"])
+        self.assertTrue(self.archive.setColonyRemoved(label | {"removed": True})["colony"]["removed"])
+        self.archive.sync({})
+        self.assertEqual(self.save.read_bytes(), expected)
+        self.assertNotIn(1, self.listings())
+        self.assertNotIn(1, {item["colonyId"] for item in self.archive.system({"systemId": 1})["colonyDirectory"]})
+        _, record = self.archive.read_previous()
+        self.assertNotIn(1, {item["colonyId"] for item in visible_colonies(record, body_id=100)})
+
+        self.assertTrue(self.archive.colonies({})["hasRemoved"])
+        shown = {item["colonyId"]: item for item in self.archive.colonies({"showRemoved": True})["colonies"]}
+        self.assertTrue(shown[1]["removed"])
+        self.assertNotIn(2, shown)
+        self.assertEqual(self.archive.colony(label)["colony"]["type"], "Archive fixture")
+        self.assertFalse(self.archive.setColonyRemoved(label | {"removed": False})["colony"]["removed"])
+        self.assertIn(1, self.listings())
+
+    def test_removed_colony_that_becomes_empty_remains_restorable(self):
+        label = {"colonyId": 1}
+        self.archive.setColonyRemoved(label | {"removed": True})
+        with closing(sqlite3.connect(self.save)) as db, db:
+            db.execute("DELETE FROM FCT_PopulationInstallations WHERE GameID = 8 AND PopID = 1")
+        self.archive.sync({})
+        shown = {item["colonyId"]: item for item in self.archive.colonies({"showRemoved": True})["colonies"]}
+        self.assertTrue(shown[1]["removed"])
+        self.assertFalse(shown[1]["hasFacilities"])
+        self.archive.setColonyRemoved(label | {"removed": False})
+        self.assertNotIn(1, self.listings())
+        self.assertFalse(self.archive.colonies({})["hasRemoved"])
 
     def test_old_archive_prompts_for_sync_and_missing_yard_schema_does_not_hide_sites(self):
         with self.archive.connect(write=True) as conn:

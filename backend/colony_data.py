@@ -5,6 +5,7 @@ import json
 import unicodedata
 
 from colony_profiles import PRIMARY_ROLES, ROLE_LABELS, available, readable_list
+import directory_visibility
 from source import ArchiveError, COLONIES, clean_text, finite_number
 
 
@@ -305,17 +306,24 @@ def current_type(record, item):
     return item | {"type": override, "typeSource": "manual"} if override else item
 
 
-def visible_colonies(record, system_id=None, body_id=None):
+def visible_colonies(record, system_id=None, body_id=None, *, show_removed=False):
     index = directory(record)
     if index.get("version") != DIRECTORY_VERSION or not index.get("available"):
         return []
     include_empty = show_empty(record)
-    visible = [current_type(record, item) for item in index["records"].values()
-               if (include_empty or item["hasFacilities"] is not False)
-               and (system_id is None or item["systemId"] == system_id)
-               and (body_id is None or item["bodyId"] == body_id)]
+    removed_ids = directory_visibility.removed_ids(record, "colony")
+    visible = []
+    for item in index["records"].values():
+        if (system_id is not None and item["systemId"] != system_id) or (body_id is not None and item["bodyId"] != body_id):
+            continue
+        removed = item["colonyId"] in removed_ids
+        if not (show_removed if removed else include_empty or item["hasFacilities"] is not False):
+            continue
+        current = current_type(record, item)
+        summary = {key: current[key] for key in SUMMARY_FIELDS}
+        visible.append(summary | {"removed": removed})
     visible.sort(key=lambda item: ((item["systemName"] or "").casefold(), item["name"].casefold(), item["colonyId"]))
-    return [{key: item[key] for key in SUMMARY_FIELDS} for item in visible]
+    return visible
 
 
 def directory_status(record):
@@ -329,8 +337,13 @@ def metadata(record):
     return {"status": directory_status(record), "syncedAt": record["latestSummary"]["syncedAt"], "gameDate": record["campaign"]["gameDate"]}
 
 
-def colonies(record, _request):
-    return metadata(record) | {"showEmptyColonies": show_empty(record), "colonies": visible_colonies(record)}
+def colonies(record, request):
+    records = directory(record).get("records", {})
+    has_removed = any(str(identifier) in records for identifier in directory_visibility.removed_ids(record, "colony"))
+    return metadata(record) | {
+        "showEmptyColonies": show_empty(record), "hasRemoved": has_removed,
+        "colonies": visible_colonies(record, show_removed=request.get("showRemoved") is True),
+    }
 
 
 def colony_id(request):
@@ -350,8 +363,19 @@ def colony(record, request):
     item = directory(record)["records"].get(str(identity))
     if item is None:
         raise ArchiveError("selection_invalid", "The colony is unavailable in the current snapshot.")
-    return stamp | {"colony": current_type(record, item), "providers": provider_manifest(preferences(record["settings"])),
+    display = current_type(record, item) | {"removed": identity in directory_visibility.removed_ids(record, "colony")}
+    return stamp | {"colony": display, "providers": provider_manifest(preferences(record["settings"])),
                     "typeReferences": [INSTALLATION_REFERENCE, COLONY_REFERENCE]}
+
+
+def set_removed(record, request):
+    current = colony(record, request)
+    if current["status"] != "ready":
+        raise ArchiveError("selection_invalid", "Sync the save before changing the colony directory.")
+    item = current["colony"]
+    removed = request.get("removed")
+    directory_visibility.set_removed(record, "colony", item["colonyId"], removed)
+    return current | {"colony": item | {"removed": removed}}
 
 
 def checked_type(value):

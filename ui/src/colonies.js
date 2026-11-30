@@ -1,5 +1,6 @@
 import { escapeText as escape, icon } from './views.js';
 import { commanderLink } from './commanders.js';
+import { confirmDirectoryRemoval } from './directory-removal.js';
 
 const amount = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
 const names = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' });
@@ -51,7 +52,7 @@ function location(colony) {
 
 function directoryRow(colony, selected) {
   const residents = (colony.populationMillions ?? colony.population) === 0 ? 'Unpopulated' : population(colony);
-  const subtitle = [colony.type, residents].filter(Boolean).join(' · ');
+  const subtitle = [colony.removed ? 'Removed' : null, colony.type, residents].filter(Boolean).join(' · ');
   return `<li><button type="button" class="colony-directory-row" data-colony-action="select" data-colony-id="${colony.colonyId}"
     ${colony.colonyId === selected ? 'aria-current="true"' : ''}>
     <span>${icon(colony.capital ? 'stars' : 'colonies', 18)}</span>
@@ -142,13 +143,16 @@ function shipyardsCard(colony) {
 }
 
 function detailMarkup(colony, editor, canSuggest) {
+  const subtitle = [location(colony), colony.removed ? 'Removed from directory' : null].filter(Boolean).join(' · ');
   return `<section class="widget colony-detail-banner" aria-labelledby="colony-name"><div class="colony-detail-title">
     <div class="colony-title-icon">${icon(colony.capital ? 'stars' : 'colonies', 24)}</div>
-    <div><h2 id="colony-name" tabindex="-1">${escape(colony.name)}</h2>${location(colony) ? `<p>${escape(location(colony))}</p>` : ''}</div>
+    <div><h2 id="colony-name" tabindex="-1">${escape(colony.name)}</h2>${subtitle ? `<p>${escape(subtitle)}</p>` : ''}</div>
     </div><div class="colony-actions">
     ${action('report', 'Colony reports', 'reports', 'button button-primary')}${action('artwork', 'Colony artwork', 'image')}
     ${Number.isSafeInteger(colony.systemId) ? action('system', 'Open system', 'system', 'button button-text') : ''}
     ${Number.isSafeInteger(colony.systemId) && Number.isSafeInteger(colony.bodyId) ? action('body', 'Open host body', 'planet', 'button button-text') : ''}
+    ${colony.removed ? action('restore', 'Restore colony', 'refresh', 'button button-text')
+      : action('delete', 'Delete colony', 'close', 'button button-text')}
     </div></section><div class="colony-detail-grid">${overview(colony)}${typeCard(colony, editor, canSuggest)}</div>
     ${facilitiesCard(colony)}<div class="colony-detail-grid colony-extra">${stockpilesCard(colony)}${shipyardsCard(colony)}</div>`;
 }
@@ -157,12 +161,17 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
   let root, list, detailPanel, key, data, colony, selected, selectedInput, canSuggest, campaign;
   let directoryRequest = 0, recordRequest = 0;
   let query = '', systemFilter = '';
+  let showRemoved = false, removalPending = false, directoryNotice;
   let editor = {};
 
-  function renderDirectory() {
+  function matchingColonies() {
     const term = query.trim().toLocaleLowerCase();
-    const filtered = data.colonies.filter(item => (!systemFilter || (item.systemName || 'System unavailable') === systemFilter) &&
+    return data.colonies.filter(item => (!systemFilter || (item.systemName || 'System unavailable') === systemFilter) &&
       [item.name, item.type, item.bodyName, item.systemName].filter(Boolean).join(' ').toLocaleLowerCase().includes(term));
+  }
+
+  function renderDirectory() {
+    const filtered = matchingColonies();
     const groups = Map.groupBy(filtered, item => item.systemName || 'System unavailable');
     list.innerHTML = filtered.length ? [...groups.entries()].map(([name, colonies]) => `<section class="colony-directory-group">
       <h3>${escape(name)}</h3><ul>${colonies.map(item => directoryRow(item, selected)).join('')}</ul></section>`).join('') :
@@ -171,6 +180,15 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
 
   function drawDetail() {
     detailPanel.innerHTML = detailMarkup(colony, editor, canSuggest);
+  }
+
+  function showDirectoryNotice(text, failed = false) {
+    directoryNotice = { text, failed };
+    const line = root.querySelector('[data-colony-region="notice"]');
+    line.setAttribute('role', failed ? 'alert' : 'status');
+    line.classList.toggle('colony-type-error', failed);
+    line.textContent = text;
+    line.hidden = !text;
   }
 
   async function select(id, focus = false) {
@@ -200,11 +218,13 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
     }
   }
 
-  async function load() {
+  async function load(focusFilter = false) {
     const token = ++directoryRequest;
+    recordRequest++;
+    colony = null;
     root.innerHTML = message('Loading colonies', 'Reading the latest colony snapshot.');
     try {
-      const result = await request('colonies');
+      const result = await request('colonies', { showRemoved });
       if (token !== directoryRequest) return;
       if (result.status === 'syncRequired') {
         root.innerHTML = message('Awaiting colony records', 'Save your game in Aurora and select Sync to import colony records.');
@@ -215,6 +235,7 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
         return;
       }
       data = result;
+      if (!data.hasRemoved) showRemoved = false;
       data.colonies.sort((left, right) => names.compare(left.systemName || '', right.systemName || '') || names.compare(left.name, right.name));
       const systems = [...new Set(data.colonies.map(item => item.systemName || 'System unavailable'))];
       if (!systems.includes(systemFilter)) systemFilter = '';
@@ -225,15 +246,40 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
           ${systems.length > 1 ? `<label class="form-field"><span>System</span><select data-colony-field="system">
             <option value="">All systems</option>${systems.map(name => `<option ${name === systemFilter ? 'selected' : ''}>${escape(name)}</option>`).join('')}
           </select></label>` : ''}
+          ${data.hasRemoved ? `<label class="check-line"><input type="checkbox" data-colony-field="show-removed"
+            ${showRemoved ? 'checked' : ''}> Show removed colonies</label>` : ''}
+          <p class="colony-type-notice" data-colony-region="notice" role="status" hidden></p>
           <div class="colony-directory-list" data-colony-region="directory"></div>
-        </section><div class="colony-detail" data-colony-region="detail"></div></div>`;
+        </section><div class="colony-detail" data-colony-region="detail"></div></div>
+        <dialog class="dossier-dialog" aria-labelledby="colony-removal-title" data-colony-removal-dialog></dialog>`;
       list = root.querySelector('[data-colony-region="directory"]');
       detailPanel = root.querySelector('[data-colony-region="detail"]');
+      if (directoryNotice) showDirectoryNotice(directoryNotice.text, directoryNotice.failed);
       const requested = selectedInput ?? selected;
-      const colonyId = data.colonies.some(item => item.colonyId === requested) ? requested : data.colonies[0]?.colonyId;
+      const colonyId = data.colonies.some(item => item.colonyId === requested) ? requested : matchingColonies()[0]?.colonyId;
       void select(colonyId);
+      if (focusFilter) (root.querySelector('[data-colony-field="show-removed"]') ?? root.querySelector('[data-colony-field="search"]'))?.focus();
     } catch (error) {
       if (token === directoryRequest) root.innerHTML = message('Unable to load colonies', error.message, 'retry-directory');
+    }
+  }
+
+  async function setRemoved(item, removed) {
+    if (removalPending) return;
+    const token = directoryRequest;
+    removalPending = true;
+    showDirectoryNotice(removed ? 'Deleting colony from the directory.' : 'Restoring colony to the directory.');
+    try {
+      await request('setColonyRemoved', { colonyId: item.colonyId, removed });
+      if (token !== directoryRequest) return;
+      removalPending = false;
+      selectedInput = null;
+      showDirectoryNotice(item.name + (removed ? ' was removed from the directory.' : ' was restored to the directory.'));
+      void load(true);
+    } catch (error) {
+      if (token !== directoryRequest) return;
+      removalPending = false;
+      showDirectoryNotice(error.message || 'The colony directory could not be updated.', true);
     }
   }
 
@@ -294,6 +340,13 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
     if (actionName === 'body') onOpenSystem?.(colony.systemId, colony.bodyId);
     if (actionName === 'report') onOpenReport?.(colony.colonyId);
     if (actionName === 'artwork') onOpenArtwork?.('colony', colony.colonyId);
+    if (actionName === 'delete' && !removalPending) {
+      const item = colony;
+      confirmDirectoryRemoval(root.querySelector('[data-colony-removal-dialog]'), {
+        item: 'colony', showRemovedLabel: 'Show removed colonies', name: item.name,
+      }, () => { void setRemoved(item, true); });
+    }
+    if (actionName === 'restore') void setRemoved(colony, false);
     if (actionName === 'reset') void changeType(null);
     if (actionName === 'suggest') void suggestType();
     if (actionName === 'edit' || actionName === 'cancel') {
@@ -312,9 +365,18 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
   }
 
   function change(event) {
-    if (event.target.dataset.colonyField !== 'system') return;
-    systemFilter = event.target.value;
-    renderDirectory();
+    const field = event.target.dataset.colonyField;
+    if (field === 'system') {
+      systemFilter = event.target.value;
+      renderDirectory();
+    } else if (field === 'show-removed') {
+      if (removalPending) {
+        event.target.checked = showRemoved;
+        return;
+      }
+      showRemoved = event.target.checked;
+      void load(true);
+    }
   }
 
   function submit(event) {
@@ -334,6 +396,8 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
     root = null;
     colony = null;
     data = null;
+    removalPending = false;
+    directoryNotice = null;
   }
 
   return {
@@ -348,6 +412,7 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
         query = '';
         systemFilter = '';
       }
+      if (campaign !== campaignKey) showRemoved = false;
       campaign = campaignKey;
       canSuggest = allowTypeSuggestion;
       root.addEventListener('click', click);

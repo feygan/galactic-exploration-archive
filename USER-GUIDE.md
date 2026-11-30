@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.3 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.4 interface.
 
 ## Contents
 
@@ -387,6 +387,8 @@ Open **Colonies** in the sidebar and select a record to see its location, popula
 
 In **Settings → Colonies**, enable **Show colonies with no facilities** to include established colony records whose facility count is zero. An unpopulated site with facilities, such as an automated mine, stays visible either way. If installation data is unavailable, the Archive displays the site with that limitation.
 
+Choose **Delete colony** on a colony card to remove it from the directory and the colony lists in **System Explorer**. This action affects the Archive's listing. Saved reports and artwork remain in the Archive. To bring back an entry the save still contains, enable **Show removed colonies** and use **Restore colony**.
+
 ### Review or change a colony type
 
 Where Aurora identifies a site by its function, the Archive shows that category. For other sites, including populated colonies, the Archive uses the recorded mix of facilities to suggest a type and explains the evidence for it. Read the [Aurora 4X installations reference](https://aurora4x.net/wiki/index.php/Installations) for what the installations do.
@@ -427,6 +429,8 @@ Ships of the same class share the design specification. Each has its own conditi
 
 Open **Ship Classes** under **Naval Organisation** or follow the class link on an individual ship's card. The catalogue includes designs without a currently commissioned ship. Select a class to see class specifications, components, and any synced ships using the design. **Class reports** and **Class artwork** work at design level, with the same report revisions and the schematic and scenic styles available for individual ships.
 
+Choose **Delete class** to remove a design from the class directory. The Archive remembers the removal after Sync and preserves the class's reports and artwork. Enable **Show removed classes** and use **Restore class** to bring back a design the save still contains.
+
 ### Set a class artwork standard
 
 Open **Ship artwork** or **Class artwork**, select an illustration, and check **Use as class standard**. An image selected on a ship is copied to its exact class gallery. Sister ships can preview that standard and select it for reports. Fleet artwork offers the class standard as the default reference for that design. Uncheck it to clear the standard, or select a different class image to replace it. Keep images of damaged or modified individual ships in their own galleries.
@@ -441,7 +445,7 @@ If the save does not record a fleet's shipping-line status, enable **Show civili
 
 ### Browse personnel and assignments
 
-Open **Commanders** in the sidebar to browse or search the selected civilisation's personnel. The directory covers naval officers, ground force officers, scientists, and administrators, with retired and deceased records when available. Select a person to see their rank or specialty, posting, biographical fields, bonuses, traits, medals, and career timeline where recorded.
+Open **Commanders** in the sidebar to browse or search active naval officers, ground force officers, scientists, and administrators. Each Sync moves newly retired or deceased personnel out of the active directory. Select **Retired and deceased** in **Service branch** to browse former personnel still recorded in the save. Select a person to see their rank or specialty, posting, biographical fields, bonuses, traits, medals, and career timeline where recorded.
 
 Select a named commander on a naval command, fleet, or ship, or a governor on a colony card, to open the matching personnel record. Where the record has a visible assignment, you can use its link to return to the relevant ship, fleet, colony, or system. Save in Aurora and select **Sync** to refresh postings and career entries.
 
@@ -707,6 +711,8 @@ Expand **Evidence for reports** to see details grouped with the event, related e
 ### Dismiss, restore and ignore suggestions
 
 Choose **Dismiss** to move one suggestion to **Reviewed**. Select it there and choose **Restore to inbox** when its type is enabled. Dismissing a suggestion keeps its event in history.
+
+To review a batch, check individual suggestions or choose **Select all in Inbox**. With a filter applied, the checkbox is labelled **Select all matching events**. The selection includes every matching page. Choose **Dismiss selected** to move the checked events to **Reviewed** together. Changing a filter or leaving the Inbox clears the selection.
 
 **Ignore event type** opens a confirmation for the entire category. To change this preference, use **Event preferences** in the inbox or go to **Settings → Event suggestions**. Checked types can appear in the inbox. Re-enabling a type resumes future suggestions and can bring back pending entries hidden by the setting. Entries imported while that type was ignored remain available under **Reviewed** and in history.
 

@@ -147,6 +147,10 @@ function reportEvidence(evidence) {
   </details>`;
 }
 
+function dismissLabel(selected) {
+  return selected ? `Dismiss selected (${count.format(selected)})` : 'Dismiss selected';
+}
+
 function listPanel(model, view) {
   const items = entries(model, view);
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
@@ -164,8 +168,17 @@ function listPanel(model, view) {
       : 'Dismissed and reported suggestions appear here.';
     return `<div class="events-empty-list">${icon(view.tab === 'inbox' ? 'check' : 'history', 25)}<h3>${title}</h3><p>${message}</p></div>`;
   }
-  return `<ul class="event-rows" aria-label="${view.tab === 'inbox' ? 'Event suggestions' : 'Reviewed events'}">
-    ${visible.map(event => `<li><button type="button" class="event-row" aria-pressed="${event.id === view.eventId}" data-events-action="select" data-event-id="${escapeText(event.id)}">
+  const inbox = view.tab === 'inbox';
+  const disabled = view.busy ? 'disabled' : '';
+  const bulk = inbox ? `<div class="events-bulk">
+    <label class="events-check-all"><input type="checkbox" data-events-check-all="${items.length}" ${disabled}>
+      <span>${filtered ? 'Select all matching events' : 'Select all in Inbox'}</span></label>
+    ${button(dismissLabel(view.checkedIds.size), 'dismiss-selected', 'close', !view.checkedIds.size || view.busy ? 'disabled' : '')}
+  </div>` : '';
+  return `${bulk}<ul class="event-rows${inbox ? ' event-rows-inbox' : ''}" aria-label="${inbox ? 'Event suggestions' : 'Reviewed events'}">
+    ${visible.map(event => `<li>${inbox ? `<label class="event-select"><input type="checkbox" data-events-check-id="${escapeText(event.id)}"
+      aria-label="Select ${escapeText(event.title || eventName(event, model))}" ${view.checkedIds.has(event.id) ? 'checked' : ''} ${disabled}></label>` : ''}
+    <button type="button" class="event-row" aria-pressed="${event.id === view.eventId}" data-events-action="select" data-event-id="${escapeText(event.id)}">
       <span class="event-row-icon">${icon(event.kind === 'discovery' ? 'stars' : event.kind === 'research' ? 'reports' : 'events', 17)}</span>
       <span class="event-row-copy"><strong>${escapeText(event.title || eventName(event, model))}</strong>
         <span>${escapeText(event.summary || [eventName(event, model), event.systemName].filter(Boolean).join(' · '))}</span></span>
@@ -246,7 +259,8 @@ function inbox(model, view, callbacks) {
 
 export function createEventsView({ request, onOpenSystem, onOpenEventReport, onOpenHistory, onOpenEventSettings, onOpenArtwork, onChanged }) {
   const callbacks = { onOpenSystem, onOpenEventReport, onOpenHistory, onOpenEventSettings, onOpenArtwork };
-  const view = { tab: 'inbox', category: '', systemId: '', page: 0, eventId: null, busy: false, confirmIgnore: false, feedback: null, notes: new Map() };
+  const view = { tab: 'inbox', category: '', systemId: '', page: 0, eventId: null, busy: false,
+    confirmIgnore: false, feedback: null, notes: new Map(), checkedIds: new Set() };
   let container;
   let listeners;
   let model;
@@ -267,13 +281,36 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
 
   function render() {
     container.innerHTML = inbox(model, view, callbacks);
+    updateBulkControls();
     void loadNote();
   }
 
   function showPanels() {
     region('list').innerHTML = listPanel(model, view);
     region('detail').innerHTML = detailPanel(model, view, callbacks);
+    updateBulkControls();
     void loadNote();
+  }
+
+  function updateBulkControls() {
+    const list = region('list');
+    const all = list?.querySelector('[data-events-check-all]');
+    if (!all) return;
+    const selected = view.checkedIds.size;
+    all.checked = selected === Number(all.dataset.eventsCheckAll);
+    all.indeterminate = selected > 0 && !all.checked;
+    const dismiss = list.querySelector('[data-events-action="dismiss-selected"]');
+    dismiss.disabled = !selected || view.busy;
+    dismiss.querySelector('span').textContent = dismissLabel(selected);
+  }
+
+  function changeChecks(control) {
+    if (control.hasAttribute('data-events-check-all')) {
+      view.checkedIds = new Set(control.checked ? entries(model, view).map(event => event.id) : []);
+      for (const row of region('list').querySelectorAll('[data-events-check-id]')) row.checked = control.checked;
+    } else if (control.checked) view.checkedIds.add(control.dataset.eventsCheckId);
+    else view.checkedIds.delete(control.dataset.eventsCheckId);
+    updateBulkControls();
   }
 
   function showFeedback() {
@@ -297,8 +334,8 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
 
   function pickFirst() {
     const matches = entries(model, view);
-    const index = view.page * pageSize;
-    view.eventId = (matches[index] ?? matches[0])?.id ?? null;
+    view.page = Math.min(view.page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
+    view.eventId = matches[view.page * pageSize]?.id ?? null;
     view.confirmIgnore = false;
   }
 
@@ -359,19 +396,25 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     }
   }
 
-  async function eventAction(action, message) {
-    const id = view.eventId;
-    if (!id || view.busy) return;
+  async function updateEvents(operation, payload, successMessage, bulk = false) {
+    if (view.busy) return;
     const activeSequence = sequence;
     view.busy = true;
-    region('detail').innerHTML = detailPanel(model, view, callbacks);
+    showPanels();
+    for (const filter of container.querySelectorAll('[data-events-filter]')) filter.disabled = true;
     try {
-      const updated = await request('eventAction', { eventId: id, action });
+      const updated = await request(operation, payload);
       if (sequence !== activeSequence) return;
       model = eventsModel(updated);
-      view.feedback = { message, tone: 'success' };
+      view.feedback = { message: successMessage(updated), tone: 'success' };
       view.confirmIgnore = false;
-      if (!entries(model, view).some(event => event.id === view.eventId)) pickFirst();
+      if (bulk) view.checkedIds.clear();
+      else for (const id of view.checkedIds) {
+        if (!model.suggestedIds.has(id)) view.checkedIds.delete(id);
+      }
+      const index = entries(model, view).findIndex(event => event.id === view.eventId);
+      if (index < 0) pickFirst();
+      else if (bulk) view.page = Math.floor(index / pageSize);
       onChanged?.();
     } catch (error) {
       if (sequence !== activeSequence) return;
@@ -380,9 +423,24 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
       if (sequence === activeSequence) {
         view.busy = false;
         render();
-        region('detail')?.focus({ preventScroll: true });
+        const list = region('list');
+        const focus = bulk ? (list.querySelector('[data-events-action="dismiss-selected"]:not(:disabled)')
+          ?? list.querySelector('[data-events-check-all]') ?? container.querySelector('[data-events-tab="inbox"]')) : region('detail');
+        focus?.focus({ preventScroll: true });
       }
     }
+  }
+
+  function eventAction(action, message) {
+    if (view.eventId) void updateEvents('eventAction', { eventId: view.eventId, action }, () => message);
+  }
+
+  function dismissSelected() {
+    if (view.tab !== 'inbox' || !view.checkedIds.size) return;
+    void updateEvents('dismissEvents', { eventIds: [...view.checkedIds] }, ({ dismissedCount }) => {
+      if (!dismissedCount) return 'The selected events are already out of the inbox.';
+      return dismissedCount === 1 ? '1 event dismissed.' : `${count.format(dismissedCount)} events dismissed.`;
+    }, true);
   }
 
   function chooseTab(tab) {
@@ -390,6 +448,7 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     view.tab = tab;
     view.page = 0;
     view.feedback = null;
+    view.checkedIds.clear();
     pickFirst();
     render();
     container.querySelector('[data-events-tab="' + tab + '"]')?.focus();
@@ -454,13 +513,16 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
         void saveNote(true);
         break;
       case 'dismiss':
-        if (selected) void eventAction('dismiss', 'Suggestion dismissed.');
+        if (selected) eventAction('dismiss', 'Suggestion dismissed.');
+        break;
+      case 'dismiss-selected':
+        dismissSelected();
         break;
       case 'restore':
-        if (selected) void eventAction('restore', 'Suggestion restored to the inbox.');
+        if (selected) eventAction('restore', 'Suggestion restored to the inbox.');
         break;
       case 'journal':
-        if (selected) void eventAction(selected.journal ? 'removeFromJournal' : 'saveToJournal', selected.journal ? 'Journal pin removed.' : 'Pinned to the journal.');
+        if (selected) eventAction(selected.journal ? 'removeFromJournal' : 'saveToJournal', selected.journal ? 'Journal pin removed.' : 'Pinned to the journal.');
         break;
       case 'confirm-ignore':
         toggleConfirmation(true);
@@ -469,7 +531,7 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
         toggleConfirmation(false);
         break;
       case 'apply-ignore':
-        if (selected) void eventAction('ignoreCategory', 'Suggestions for this event type are ignored.');
+        if (selected) eventAction('ignoreCategory', 'Suggestions for this event type are ignored.');
         break;
     }
   }
@@ -488,11 +550,17 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
       void saveNote();
     }, { signal });
     container.addEventListener('change', event => {
+      if (!model || view.busy) return;
+      if (event.target.matches('[data-events-check-all], [data-events-check-id]')) {
+        changeChecks(event.target);
+        return;
+      }
       const filter = event.target.dataset.eventsFilter;
-      if (!model || view.busy || !['category', 'systemId'].includes(filter)) return;
+      if (!['category', 'systemId'].includes(filter)) return;
       view[filter] = event.target.value;
       view.page = 0;
       view.feedback = null;
+      view.checkedIds.clear();
       pickFirst();
       showPanels();
       showFeedback();
@@ -517,6 +585,7 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     view.confirmIgnore = false;
     view.feedback = null;
     view.notes = new Map();
+    view.checkedIds.clear();
     container.innerHTML = notice('Loading event suggestions.');
     try {
       const payload = await request('events');

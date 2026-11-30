@@ -377,6 +377,14 @@ class Archive:
             self.require_record(record)
             return ship_classes.detail(conn, record, request)
 
+    def setShipClassRemoved(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = ship_classes.set_removed(conn, record, request)
+            self.save_record(conn, revision, record)
+            return result
+
     def commanders(self, request):
         _revision, record = self.read_previous()
         self.require_record(record)
@@ -396,6 +404,14 @@ class Archive:
         _revision, record = self.read_previous()
         self.require_record(record)
         return colony_data.colony(record, request)
+
+    def setColonyRemoved(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = colony_data.set_removed(record, request)
+            self.save_record(conn, revision, record)
+            return result
 
     def setColonyType(self, request):
         with self.connect(write=True) as conn:
@@ -478,6 +494,15 @@ class Archive:
             history.event_action(conn, record, request.get("eventId"), request.get("action"))
             self.save_record(conn, revision, record)
             return history.inbox(conn, record, {})
+
+    def dismissEvents(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = history.dismiss_events(conn, record, request.get("eventIds"))
+            if result["dismissedCount"]:
+                self.save_record(conn, revision, record)
+            return result
 
     def eventPreferences(self, request):
         with self.connect(write=True) as conn:

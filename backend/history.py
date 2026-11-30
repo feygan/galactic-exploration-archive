@@ -261,6 +261,27 @@ def inbox(conn, record, request):
     }
 
 
+def dismiss_events(conn, record, event_ids):
+    if not isinstance(event_ids, list) or not event_ids or any(
+        not isinstance(event_id, str) or not 0 < len(event_id) <= 120 for event_id in event_ids
+    ):
+        raise ArchiveError("input_invalid", "Select events from the inbox to dismiss.")
+    selected = set(event_ids)
+    data = inbox(conn, record, {})
+    pending = data["suggestions"]
+    dismissed = [event for event in pending if event["id"] in selected]
+    if dismissed:
+        install(conn)
+        conn.executemany("""
+            INSERT INTO historical_event_state (event_id, status) VALUES (?, 'dismissed')
+            ON CONFLICT(event_id) DO UPDATE SET status = excluded.status
+        """, ((event["id"],) for event in dismissed))
+        for event in dismissed:
+            event["inboxStatus"] = "dismissed"
+        data["suggestions"] = [event for event in pending if event["inboxStatus"] == "pending"]
+    return data | {"dismissedCount": len(dismissed)}
+
+
 def dashboard(conn, record):
     data = inbox(conn, record, {})
     recent = [event for event in data["events"] if event["kind"] != "discovery" and event["inboxStatus"] != "filtered-unassigned"]

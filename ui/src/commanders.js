@@ -3,7 +3,7 @@ import { escapeText as escape, icon } from './views.js';
 const branches = new Map([
   ['naval', 'Naval Commanders'], ['ground', 'Ground Force Commanders'],
   ['scientist', 'Scientists'], ['administrator', 'Administrators'],
-  ['other', 'Other Personnel'], ['retired', 'Retired / Died'],
+  ['other', 'Other Personnel'], ['retired', 'Retired and deceased'],
 ]);
 const statuses = { active: 'Active', retired: 'Retired', deceased: 'Deceased' };
 const postingIcons = { 'naval-command': 'naval', fleet: 'fleet', ship: 'fleet', colony: 'colonies', system: 'system' };
@@ -148,7 +148,7 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
 
   function drawDirectory() {
     const search = query.toLowerCase().trim();
-    const matches = people.filter(person => (!branch || groupFor(person) === branch) && (!search
+    const matches = people.filter(person => (branch ? groupFor(person) === branch : person.status === 'active') && (!search
       || [person.name, person.rank, person.rankAbbreviation, person.specialty, person.assignment, statuses[person.status]]
         .filter(Boolean).join(' ').toLowerCase().includes(search)));
     const grouped = groupBy(matches, groupFor);
@@ -170,7 +170,14 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
               + '</button></li>').join('') + '</ul></details>';
         }).join('');
         return '<section class="commander-branch"><h3>' + escape(label) + '</h3>' + markup + '</section>';
-      }).join('') || '<p class="commander-muted">No commanders match the filters.</p>');
+      }).join('') || '<p class="commander-muted">' + (!branch && !search ? 'No active commanders.' : 'No commanders match the filters.') + '</p>');
+  }
+
+  function clearSelection() {
+    profileSequence++;
+    profile = selected = null;
+    onSelect?.(null);
+    detail.innerHTML = message('Select a commander', 'Choose a personnel record to view the commander’s service, skills and career history.');
   }
 
   async function select(commanderId, focus = false) {
@@ -193,11 +200,11 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
     }
   }
 
-  async function load() {
+  async function load(revealCommander = false) {
     const token = ++indexSequence;
     root.innerHTML = message('Loading commanders', 'Reading the latest personnel snapshot.');
     try {
-      const result = await request('commanders');
+      const result = await request('commanders', { includeFormer: true });
       if (token !== indexSequence) return;
       if (result.status === 'syncRequired') {
         root.innerHTML = message('Awaiting commander sync', 'Save your game in Aurora, then select Sync to import the personnel directory.');
@@ -213,6 +220,8 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
         root.innerHTML = message('No commanders available', 'The synced save has no personnel records to display.');
         return;
       }
+      const selectedPerson = people.find(person => person.commanderId === selected);
+      if (revealCommander && selectedPerson && groupFor(selectedPerson) === 'retired') branch = 'retired';
       root.innerHTML = (result.gameDate ? '<p class="commander-snapshot">' + icon('history', 16)
         + ' Snapshot dated ' + escape(date(result.gameDate)) + '</p>' : '')
         + '<div class="commander-layout"><section class="widget commander-directory" aria-labelledby="commander-directory-heading">'
@@ -220,16 +229,15 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
         + '<div class="commander-filters"><label class="form-field"><span>Find a commander</span>'
         + '<input type="search" data-commanders-search spellcheck="false" autocomplete="off" placeholder="Name, rank or assignment" value="'
         + escape(query) + '"></label><label class="form-field"><span>Service branch</span><select data-commanders-branch>'
-        + '<option value="">All branches</option>' + [...branches].map(([key, label]) => '<option value="' + key + '"'
+        + '<option value="">All active branches</option>' + [...branches].map(([key, label]) => '<option value="' + key + '"'
           + (key === branch ? ' selected' : '') + '>' + escape(label) + '</option>').join('') + '</select></label></div>'
         + '<div class="commander-directory-list" data-commanders-list></div></section><div data-commanders-detail></div></div>';
       list = root.querySelector('[data-commanders-list]');
       detail = root.querySelector('[data-commanders-detail]');
-      if (people.some(person => person.commanderId === selected)) void select(selected);
+      if (selectedPerson && (groupFor(selectedPerson) === 'retired') === (branch === 'retired')) void select(selected);
       else {
-        selected = null;
+        clearSelection();
         drawDirectory();
-        detail.innerHTML = message('Select a commander', 'Choose a personnel record to view the commander’s service, skills and career history.');
       }
     } catch (error) {
       if (token === indexSequence) root.innerHTML = message('Unable to load commanders',
@@ -239,7 +247,11 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
 
   function filter(event) {
     if (event.target.matches('[data-commanders-search]')) query = event.target.value;
-    else if (event.target.matches('[data-commanders-branch]')) branch = event.target.value;
+    else if (event.target.matches('[data-commanders-branch]')) {
+      const next = event.target.value;
+      if ((branch === 'retired') !== (next === 'retired')) clearSelection();
+      branch = next;
+    }
     else return;
     list.scrollTop = 0;
     drawDirectory();
@@ -286,7 +298,7 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
     campaignKey = nextCampaign;
     root.addEventListener('click', click);
     root.addEventListener('input', filter);
-    void load();
+    void load(revealCommander);
   }
 
   return { mount, unmount };

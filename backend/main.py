@@ -19,11 +19,11 @@ from source import ArchiveError
 
 OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "naval", "shipDetail", "route", "mapSettings",
-    "colonies", "colony", "setColonyType", "suggestColonyType",
-    "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard",
+    "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
+    "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "renameDossier", "renameArtwork", "deleteArtwork",
-    "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
+    "events", "eventAction", "dismissEvents", "eventPreferences", "history", "historyMap", "createMilestone",
     "eventReport", "generateEventReport", "eventReportFile", "deleteEventReport", "deleteDossier", "renameEventReport",
     "stellarReport", "generateStellarReport", "stellarReportFile", "deleteStellarReport", "renameStellarReport",
     "fleetReport", "generateFleetReport", "fleetReportFile", "deleteFleetReport", "renameFleetReport",
