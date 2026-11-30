@@ -239,7 +239,7 @@ async function artifact(dataDirectory, query) {
   }
   let operation, scope;
   if (Object.hasOwn(query, "targetKind")) {
-    if ((query.targetKind !== "system" || !Number.isSafeInteger(query.targetId)) &&
+    if ((!["system", "star"].includes(query.targetKind) || !Number.isSafeInteger(query.targetId)) &&
         (query.targetKind !== "event" || !id(query.targetId))) {
       throw new Error("Choose a file belonging to this archive record.");
     }

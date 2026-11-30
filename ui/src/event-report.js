@@ -151,7 +151,7 @@ function generationForm(record, subject, draft = {}) {
   const previous = record.reports.length > 0;
   const openai = record.providers?.openai;
   const styles = record.templates || [];
-  const artwork = subject === 'star' ? [] : record.artwork || [];
+  const artwork = record.artwork || [];
   const template = styles.some(style => style.id === draft.template) ? draft.template : record.defaultTemplate;
   const provider = openai?.available && openai.textModel && draft.provider === 'openai' ? 'openai' : 'local';
   const classified = draft.overrideClassification;
@@ -198,7 +198,7 @@ const stellarView = {
   identity: ({ systemId, starId = null }) => ({ systemId, starId }),
   target: record => record.target,
   subject: ({ starId }) => starId == null ? 'system' : 'star',
-  artwork: ({ systemId, starId }) => starId == null ? ['system', systemId] : null,
+  artwork: ({ systemId, starId }) => starId == null ? ['system', systemId] : ['star', starId],
 };
 
 export function createEventReportView(callbacks) {
@@ -313,6 +313,14 @@ function createReportView({
       setNotice(errorText(error), true);
     }
     draw();
+    if (record && scope.draftArtworkId) {
+      const artworkId = scope.draftArtworkId;
+      scope.draftArtworkId = null;
+      if (record.artwork?.some(item => item.id === artworkId)) {
+        generationDraft = { ...generationDraft, artworkId };
+        startDialog();
+      }
+    }
   }
 
   function refreshTools() {
@@ -643,7 +651,7 @@ function createReportView({
     }
   }
 
-  function mount(element, { revision = null, reportId = null, ...options } = {}) {
+  function mount(element, { revision = null, reportId = null, draftArtworkId = null, ...options } = {}) {
     const identity = configuration.identity(options);
     const key = JSON.stringify(identity);
     if (element === container && scope?.key === key && scope.revision === revision && scope.reportId === reportId) return;
@@ -652,7 +660,7 @@ function createReportView({
     const preserveFile = sameRecord && scope.reportId === reportId ? selectedFile : null;
     const preserveDraft = sameRecord ? generationDraft : undefined;
     unmount();
-    scope = { identity, key, revision, reportId };
+    scope = { identity, key, revision, reportId, draftArtworkId };
     container = element;
     selectedId = preserveId;
     selectedFile = preserveFile;

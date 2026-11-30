@@ -400,7 +400,9 @@ def compose_report(*, target, campaign, report_metadata=None, template=None,
         "directorate": branding.get("department") or branding.get("organisation") or "Exploration Correspondence",
         "generatedAtUtc": now if isinstance(now, str) else (now or datetime.now(timezone.utc)).isoformat(),
         "evidence": evidence, "briefing": briefing, "provenance": details, "provider": provider, "model": model,
-        "artworkTitle": "System artwork", "artworkCaption": "Illustration from the system’s artwork collection.",
+        "artworkTitle": "Star artwork" if evidence["star"] else "System artwork",
+        "artworkCaption": "An artistic impression of the selected star." if evidence["star"] else
+                           "Illustration from the system's artwork collection.",
         "sections": [section(account_title, "account", *story["account"]),
                      section("An imagined passage", "fiction", story["vignette"]), *support],
     }

@@ -136,7 +136,7 @@ def visible_reports(conn, record):
 def manifest(conn, record, request):
     from stellar_story import templates
 
-    scope, target, _system, star = context(record, request)
+    scope, target, _system, _star = context(record, request)
     reports = []
     for row in report_rows(conn, scope):
         document = json.loads(row["document"])
@@ -151,7 +151,7 @@ def manifest(conn, record, request):
             "provider": document["provider"], "model": document.get("model"),
             "files": [dossier.asset_manifest(asset) for asset in files],
         })
-    pictures = [] if star else artwork.manifest(conn, record, {"targetKind": "system", "targetId": target["systemId"]})["artwork"]
+    pictures = artwork.manifest(conn, record, target)["artwork"]
     return {
         "target": target,
         "systemId": target["systemId"], "systemName": target["systemName"], "starId": target["starId"],
@@ -179,11 +179,7 @@ def prepare(conn, record, request):
         raise ArchiveError("input_invalid", "Choose a supported stellar report provider.")
     model = dossier.provider_model(record, "textModel") if provider == "openai" else None
     artwork_id = request.get("artworkId")
-    picture = None
-    if artwork_id is not None:
-        if star:
-            raise ArchiveError("selection_invalid", "Choose system artwork when generating a system report.")
-        picture = artwork.selected_image(conn, record, "system", label["systemId"], artwork_id)
+    picture = artwork.selected_image(conn, record, label["targetKind"], label["targetId"], artwork_id)
     target = evidence(record, label, system, star)
     conn.rollback()
 

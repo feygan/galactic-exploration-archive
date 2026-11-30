@@ -17,6 +17,7 @@ const iconPaths = {
   colonies: '<path d="M3.5 20.5h17m-15 0V10l6.5-5 6.5 5v10m-9 0v-5h5v5M18.5 7V4"/>',
   followups: '<path d="M4 7h16v13H4zM3 7l2-4h14l2 4m-13.5 6L11 16l5-6"/>',
   reports: '<path d="M6 3.5h8l4 4v13H6zm7.5 0V8H18m-9 4h6m-6 4h6"/>',
+  billing: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-14 6h4"/>',
   arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
   back: '<path d="M20 12H4m6-6-6 6 6 6"/>',
   up: '<path d="m6 14 6-6 6 6"/>',
@@ -136,6 +137,7 @@ function sidebar(state, page) {
     <div class="sidebar-footer">
       <div class="sidebar-empire" title="${escapeText(name)}">${icon('shield', 18)}<span>${escapeText(name)}</span></div>
       ${button('summary', 'Latest sync summary', 'history', 'button-text', `aria-label="Latest sync summary" title="Latest sync summary" ${state.syncSummary ? '' : 'disabled'}`)}
+      ${button('open-api-billing', 'API credit balance', 'billing', 'button-text', 'aria-label="View API credit balance in your browser" title="Open OpenAI API Billing Overview in your browser"')}
     </div>
   </aside>`;
 }

@@ -45,9 +45,9 @@ function errorText(error) {
 }
 
 function overview(record) {
-  const type = record.targetKind === 'system' ? 'System artwork' : 'Event artwork';
+  const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork' }[record.targetKind];
   const when = date(record.gameDate, true);
-  const system = record.targetKind === 'event' && Number.isSafeInteger(record.systemId) ?
+  const system = record.targetKind !== 'system' && Number.isSafeInteger(record.systemId) ?
     action('system', escape(record.systemName || 'Open system'), 'system') : '';
   return '<section class="dossier-banner record-artwork-banner" aria-labelledby="record-artwork-title">' +
     '<div class="dossier-banner-content"><div class="dossier-breadcrumb">' + type +
@@ -66,7 +66,7 @@ function artworkList(record, entry) {
         '</small></span></button>').join('') + '</div>' : '') + '</aside>';
 }
 
-function artworkDisplay(record, entry) {
+function artworkDisplay(record, entry, canUseInReport) {
   if (!entry) return '<section class="dossier-artwork-preview"><div class="dossier-empty">' + icon('image', 30) +
     '<h3>No artwork linked</h3><p>Import an image or prepare an illustration prompt for this record.</p></div></section>';
   const settings = entry.settings || {};
@@ -82,7 +82,9 @@ function artworkDisplay(record, entry) {
     '<div class="dossier-artwork-stage record-artwork-stage" data-record-artwork-preview><p role="status">Loading image.</p></div>' +
     '<div class="dossier-artwork-meta"><h3>' + escape(entry.name) + '</h3><dl>' + metadata + '</dl>' +
     (entry.prompt ? '<details><summary>Saved prompt</summary><p class="record-artwork-prompt-text">' + escape(entry.prompt) + '</p></details>' : '') +
-    '<div class="dossier-artwork-actions">' + action('export', 'Export image', 'download') +
+    '<div class="dossier-artwork-actions">' +
+    (canUseInReport ? action('use-in-report', 'Use in star report', 'image', 'dossier-primary') : '') +
+    action('export', 'Export image', 'download') +
     action('external', 'Open externally', 'external') +
     (entry.prompt ? action('reuse', 'Reuse prompt', 'generate') : '') + '</div></div></section>';
 }
@@ -100,7 +102,9 @@ function studio(record, draft) {
     '<label>Image prompt<textarea name="prompt" rows="7" maxlength="4000" required>' + escape(draft.prompt) + '</textarea></label>' +
     '<div class="dossier-artwork-actions">' + action('prepare', 'Load prepared prompt', 'generate') +
     (ready ? '<button type="submit" class="dossier-button dossier-primary">' + icon('generate') + ' Generate image</button>' : '') + '</div>' +
-    '<p class="dossier-muted">' + (ready ? 'Generation sends this prompt to ' + escape(model.imageModel) + '.' :
+    '<p class="dossier-muted">' + (ready ? 'Generation sends this prompt' +
+      (record.targetKind === 'star' ? ' with the selected star’s catalogue details' : '') +
+      ' to ' + escape(model.imageModel) + '.' :
       'Enable OpenAI and save an image model in Settings to generate artwork. Image imports and prepared prompts work offline.') +
     '</p></form></section>';
 }
@@ -113,7 +117,7 @@ function approvedImageUrl(value) {
   return url.href;
 }
 
-export function createArtworkView({ request, pickFile, previewFile, saveFile, openExternal, onBack, onOpenSystem }) {
+export function createArtworkView({ request, pickFile, previewFile, saveFile, openExternal, onBack, onOpenSystem, onUseInReport }) {
   let container, scope, album, draft, selectedId, listeners, notice, noticeError, working;
   let scopeVersion = 0;
   let previewVersion = 0;
@@ -140,7 +144,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
 
   function draw() {
     previewVersion += 1;
-    const back = action('back', scope.targetKind === 'system' ? 'Back to system' : 'Back to event', 'back', 'dossier-quiet');
+    const backTo = scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : scope.targetKind;
+    const back = action('back', 'Back to ' + backTo, 'back', 'dossier-quiet');
     const head = '<div class="dossier-page record-artwork-page"><header class="dossier-shell-top">' + back + '</header>';
     if (!album) {
       container.innerHTML = head + '<section class="dossier-empty"><p role="status">' +
@@ -150,7 +155,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const entry = selected();
     container.innerHTML = head + overview(album) +
       '<p class="dossier-feedback" role="status" data-record-artwork-feedback hidden></p>' +
-      '<div class="dossier-artwork-gallery">' + artworkDisplay(album, entry) + artworkList(album, entry) + '</div>' +
+      '<div class="dossier-artwork-gallery">' + artworkDisplay(album, entry, scope.targetKind === 'star' && onUseInReport) +
+      artworkList(album, entry) + '</div>' +
       studio(album, draft) + '<dialog class="dossier-dialog" aria-labelledby="record-artwork-confirm-title" data-record-artwork-confirm></dialog></div>';
     feedback(notice, noticeError);
     if (entry) void showImage(entry);
@@ -254,7 +260,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const old = album.artwork.length > 0;
     const dialog = find('[data-record-artwork-confirm]');
     dialog.innerHTML = '<header><h3 id="record-artwork-confirm-title">' + (old ? 'Generate another image' : 'Generate image') + '</h3></header>' +
-      '<div class="dossier-dialog-form"><p>Send the current prompt to OpenAI?' +
+      '<div class="dossier-dialog-form"><p>Send the current prompt' +
+      (scope.targetKind === 'star' ? ' with the selected star’s catalogue details' : '') + ' to OpenAI?' +
       (old ? ' Earlier artwork stays linked to this record.' : '') + '</p>' +
       '<footer class="dossier-dialog-actions">' + action('cancel', 'Cancel', '') +
       action('confirm', 'Generate image', 'generate', 'dossier-primary') + '</footer></div>';
@@ -287,6 +294,13 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         }, 'Generating image.', 'Image generated and linked.');
         break;
       }
+      case 'use-in-report': {
+        const item = selected();
+        if (scope.targetKind === 'star' && item && Number.isSafeInteger(album.systemId)) {
+          onUseInReport?.({ systemId: album.systemId, starId: scope.targetId, artworkId: item.id });
+        }
+        break;
+      }
       case 'reuse': {
         const entry = selected();
         if (!entry?.prompt) break;
@@ -317,12 +331,12 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     if (['style', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
   }
 
-  function mount(element, { targetKind, targetId, revision = null }) {
+  function mount(element, { targetKind, targetId, revision = null, returnPage }) {
     const same = scope?.targetKind === targetKind && scope?.targetId === targetId;
-    if (element === container && same && scope.revision === revision) return;
+    if (element === container && same && scope.revision === revision && scope.returnPage === returnPage) return;
     const previous = { draft, selectedId };
     unmount();
-    scope = { targetKind, targetId, revision };
+    scope = { targetKind, targetId, revision, returnPage };
     container = element;
     draft = same ? previous.draft : freshDraft();
     selectedId = same ? previous.selectedId : null;

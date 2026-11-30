@@ -35,6 +35,7 @@ const view = {
   dossierReportId: null,
   eventReportReturn: 'events',
   stellarReportId: null,
+  stellarReportArtworkId: null,
   stellarReportReturn: 'system',
   searchQuery: null,
   artworkKind: null,
@@ -120,7 +121,7 @@ const stellarReport = createStellarReportView({
 });
 const artwork = createArtworkView({
   request, ...reportFiles, pickFile: options => window.archive.pickFile(options),
-  onBack: backFromArtwork, onOpenSystem: openSystem,
+  onBack: backFromArtwork, onOpenSystem: openSystem, onUseInReport: useStarArtworkInReport,
 });
 const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem });
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
@@ -200,11 +201,12 @@ function backFromEventReport() {
   else navigate(view.eventReportReturn);
 }
 
-function openStellarReport(systemId, starId = null, reportId = null) {
+function openStellarReport(systemId, starId = null, reportId = null, artworkId = null) {
   view.stellarReportReturn = ['search', 'notifications'].includes(view.page) ? view.page : 'system';
   view.systemId = systemId;
   view.starId = starId;
   view.stellarReportId = reportId;
+  view.stellarReportArtworkId = artworkId;
   navigate('stellar-report');
 }
 
@@ -223,9 +225,21 @@ function openArtwork(kind, id, { reportId = null } = {}) {
 function backFromArtwork() {
   const origin = view.artworkReturn;
   if (!origin) return navigate('dashboard');
+  if (origin.page === 'system' && view.artworkKind === 'star') {
+    return openSystem(view.systemId, null, false, view.artworkId);
+  }
   if (origin.page === 'event-report') view.eventReportId = origin.reportId;
   if (origin.page === 'stellar-report') view.stellarReportId = origin.reportId;
   navigate(origin.page);
+}
+
+function useStarArtworkInReport({ systemId, starId, artworkId }) {
+  if (view.artworkReturn?.page === 'stellar-report' && view.systemId === systemId && view.starId === starId) {
+    view.stellarReportArtworkId = artworkId;
+    backFromArtwork();
+  } else {
+    openStellarReport(systemId, starId, null, artworkId);
+  }
 }
 
 function openArchiveItem(item) {
@@ -274,14 +288,17 @@ function renderExploration(previousMount) {
       revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
       eventId: view.page === 'history' ? view.historyEventId : view.eventId,
       reportId: reportIds[view.page],
+      draftArtworkId: view.page === 'stellar-report' ? view.stellarReportArtworkId : null,
       milestoneId: view.milestoneId,
       focusSystemId: view.focusMapSystemId,
       targetKind: view.artworkKind, targetId: view.artworkId,
+      returnPage: view.artworkReturn?.page,
       query: view.searchQuery,
       focusNote: view.focusNote,
     });
     if (view.page === 'map') view.focusMapSystemId = null;
     if (view.page === 'events') view.focusNote = false;
+    if (view.page === 'stellar-report') view.stellarReportArtworkId = null;
     return;
   }
   const systemKey = JSON.stringify([view.systemId, view.bodyId, view.starId, revision]);

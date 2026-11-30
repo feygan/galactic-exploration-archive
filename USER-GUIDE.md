@@ -56,6 +56,8 @@ The planner uses kilometres of in-system transit between the actual jump points 
 
 Open **System Explorer** from the sidebar or from a system on the map. Click a star in the diagram or on the star selector to open its measurements and relationships in the details panel. Click a planet or moon to show its characteristics and geological survey status. The orbital diagram is schematic. Charted-only jump points appear locally and explored connections can open the destination system. Mineral deposits appear when the player's civilisation has surveyed the body. Use the separate note editors to record information about the system or a selected body.
 
+The bundled graphics show the recorded stellar and body types. Each body type has four illustrations, with a consistent choice for each world. Surface colours and textures are representative illustrations.
+
 ## Planetary dossiers and artwork
 
 Select a body in System Explorer and choose **Open dossier**. Generate an initial survey using the offline template or import a PDF or JSON export from Surveyor. Review the body and host star before confirming the link for an older file. Reports and images remain attached to the selected body.
@@ -66,13 +68,15 @@ Use the artwork controls to import your own image or prepare an editable prompt 
 
 Optional hosted text and image generation uses the explicit model IDs entered in **Settings → AI and artwork**. Set the Windows environment variable `OPENAI_API_KEY`, restart the archive, and enable OpenAI there. The archive sends the approved report facts or the prompt only when you choose the hosted action. Offline generation needs no credentials.
 
-Choose **View API credit balance** in the same settings panel to open the OpenAI API Billing Overview in your default browser. Sign in and select the API organisation your key belongs to if prompted.
+Choose **API credit balance** in the sidebar below **Latest sync summary**, or **View API credit balance** in the settings panel, to open the OpenAI API Billing Overview in your default browser. Sign in and select the API organisation your key belongs to if prompted.
 
 ## System and star reports
 
 In **System Explorer**, choose **System report** to write about the whole system. To focus on one star, select it in the orbital view and choose **Open star report** in its details panel. An individual report uses that star as its subject and can describe its known companions and orbits in context.
 
-Choose **Expedition chronicle** for a bridge-side perspective, **Traveller’s gazetteer** for a visiting reader, or **Deep-space feature** for a more reflective account. Offline writing works without API access. Your configured OpenAI narrative model can write a longer, more individual account from the approved save data. Each report opens with the prose and keeps its fictional scene and recorded facts labelled. System reports can include artwork already saved for that system.
+Choose **Expedition chronicle** for a bridge-side perspective, **Traveller's gazetteer** for a visiting reader, or **Deep-space feature** for a more reflective account. Offline writing works without API access. Your configured OpenAI narrative model can write a longer, more individual account from the approved save data. Each report opens with the prose and keeps its fictional scene and recorded facts labelled.
+
+System and star reports can include artwork saved for the selected system or star. Choose **Star artwork** in the details panel or star report. Use **Generate image** with your configured OpenAI image model or **Import image** for your own file. Choose **Use in star report** on the artwork to preselect it for a new report PDF.
 
 Use the report viewer to export its PDF or JSON, browse revisions, or delete a selected version. Find saved reports by name or text in **Search**.
 

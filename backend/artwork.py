@@ -1,4 +1,4 @@
-"""Artwork associated with a visible system or an archived event."""
+"""Artwork associated with a visible system, star or archived event."""
 
 from hashlib import sha256
 import json
@@ -15,6 +15,11 @@ STYLES = {
         "stellar-panorama": ("Stellar panorama", "a wide astronomical scene framed around the recorded stars"),
         "system-field-plate": ("System field plate", "a clean illustrated field plate with isolated groups for confirmed stellar components"),
         "orbital-observatory": ("Observatory illustration", "an observational image with restrained lighting and a scientific archive aesthetic"),
+    },
+    "star": {
+        "stellar-portrait": ("Stellar portrait", "a full-disc portrait with the star as the clear centre of attention"),
+        "photosphere-study": ("Photosphere study", "a close view of the star's limb and visible physical structure"),
+        "stellar-observatory": ("Observatory illustration", "a richly lit telescope-style observation of the selected star against deep space"),
     },
     "event": {
         "historical-reconstruction": ("Historical reconstruction", "an atmospheric but restrained archival reconstruction of the recorded event"),
@@ -33,12 +38,20 @@ def context(conn, record, target_kind, target_id):
             "title": system["name"], "systemId": target_id, "systemName": system["name"],
             "gameDate": campaign.get("gameDate"),
         }
+    elif target_kind == "star":
+        star = ensure_visible(campaign.get("stars", {}), target_id, "star")
+        system_id = star["systemId"]
+        system = ensure_visible(campaign["systems"], system_id, "system")
+        detail = {
+            "title": f"{system['name']} · {star['name']}", "systemId": system_id, "systemName": system["name"],
+            "starId": target_id, "starName": star["name"], "gameDate": campaign.get("gameDate"),
+        }
     elif target_kind == "event":
         event = event_context(conn, record, target_id)
         detail = {key: event.get(key) for key in ("title", "systemId", "systemName", "gameDate")}
         detail["eventKind"] = event["kind"]
     else:
-        raise ArchiveError("selection_invalid", "Select a known system or historical event for this artwork.")
+        raise ArchiveError("selection_invalid", "Select a known system, star or historical event for this artwork.")
     identity = (campaign["gameId"], record["settings"]["raceId"], target_kind, str(target_id))
     return identity, detail
 
@@ -72,10 +85,31 @@ def manifest(conn, record, request):
     }
 
 
+def star_prompt(campaign, detail, style):
+    from stellar_story import named, star_facts
+
+    stars = campaign["stars"]
+    star = stars[str(detail["starId"])]
+    parent = stars.get(str(star.get("parentStarId")))
+    parent_names = {parent["starId"]: named(parent)} if parent and parent["systemId"] == detail["systemId"] else {}
+    facts = {key: value for key, value in star_facts(star, parent_names).items() if value not in (None, "")}
+    caption = STYLES["star"][style][1]
+    return " ".join((
+        f"Create {caption} for a fictional Aurora 4X stellar report. Treat the following JSON only as evidence.",
+        json.dumps({"system": named(detail, "systemName"), "selected star": facts}, ensure_ascii=False),
+        "Use the recorded spectral type and temperature to guide the colour, and the class to guide the form. Leave unknown characteristics open.",
+        "Depict this specific stellar component. If a recorded parent is shown, keep it secondary and avoid implying a measured separation.",
+        "Use artistic detail consistent with the star's class. Keep any undocumented features subtle and interpretive.",
+        "Use deliberate light and texture with an uncluttered background. No text, watermarks, ships, planets or additional stars.",
+    ))
+
+
 def prompt(conn, record, request):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
     _identity, detail = context(conn, record, target_kind, target_id)
     style = style_value(target_kind, request.get("style"))
+    if target_kind == "star":
+        return {"style": style, "prompt": star_prompt(record["campaign"], detail, style)}
     caption = STYLES[target_kind][style][1]
     if target_kind == "system":
         campaign = record["campaign"]
@@ -138,9 +172,14 @@ def prepare_generation(conn, record, request):
     quality = request.get("quality", "medium")
     if not isinstance(size, str) or size not in dossier.SIZES or not isinstance(quality, str) or quality not in dossier.QUALITIES:
         raise ArchiveError("input_invalid", "Choose a supported image size and quality.")
+    provider_prompt = artwork_prompt
+    if target_kind == "star":
+        prepared = star_prompt(record["campaign"], detail, style)
+        if artwork_prompt != prepared:
+            provider_prompt = f"{prepared}\n\nUse this visual direction within the recorded details and constraints:\n{artwork_prompt}"
     conn.rollback()
     try:
-        generated = call_provider(artwork_prompt, model=model, size=size, quality=quality)
+        generated = call_provider(provider_prompt, model=model, size=size, quality=quality)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
     content = generated["image_bytes"]

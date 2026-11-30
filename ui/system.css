@@ -40,11 +40,11 @@
 
 .system-stars { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0 0 12px; padding: 0; }
 .system-star-switch {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  align-items: center;
   min-height: 38px;
   min-width: 74px;
-  gap: 1px;
+  gap: 6px;
   padding: 5px 9px 6px;
   color: #e5edf8;
   text-align: start;
@@ -54,6 +54,7 @@
   font-size: 13px;
   font-weight: 600;
 }
+.system-star-switch-name { display: grid; gap: 1px; }
 .system-star-switch small { color: #a0adbf; font-size: 11px; font-weight: 500; }
 .system-star-switch:hover { background: #1a3447; }
 .system-star-switch[aria-pressed="true"] { background: #1b3b49; border-color: #4d8798; color: #bbf5f8; }
@@ -65,11 +66,12 @@
 .system-orbit-star-label { fill: #ffe2a4; font-size: 12px; font-weight: 615; paint-order: stroke; stroke: #0b1625; stroke-width: 3px; stroke-linejoin: round; }
 .system-orbit-target { cursor: pointer; outline: none; }
 .system-orbit-hit { fill: transparent; }
+.system-orbit-art { pointer-events: none; }
 .system-orbit-halo { fill: #102b3b; fill-opacity: .9; stroke: #75e1e8; stroke-width: 1.6; opacity: 0; }
 .system-orbit-target-active .system-orbit-halo, .system-orbit-target:hover .system-orbit-halo, .system-orbit-target:focus-visible .system-orbit-halo { opacity: 1; }
 .system-orbit-target text { fill: #d3e6f5; font-size: 11.2px; font-weight: 620; paint-order: stroke; stroke: #0b1625; stroke-width: 3px; stroke-linejoin: round; }
 .system-orbit-target-active text, .system-orbit-target:focus-visible text { fill: #8df6ff; }
-.system-visual-star .system-orbit-halo { stroke: #ffdc9f; fill: #5b3b1f; }
+.system-visual-star .system-orbit-halo { stroke: #ffdc9f; fill: #192d40; }
 .system-visual-star text, .system-visual-star:focus-visible text, .system-visual-star.system-orbit-target-active text { fill: #ffe2a4; }
 .system-orbit-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.4; }
 .system-orbits > .system-small { margin-top: 7px; }
@@ -93,7 +95,7 @@
 .system-table td:first-child { width: 43%; }
 .system-body-button { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; padding: 7px 6px; border: 0; background: transparent; color: #e5f1ff; border-radius: 5px; }
 .system-body-button:hover { background: #20394c; }
-.system-body-button svg { color: var(--cyan); }
+.system-celestial-icon { display: block; width: 24px; height: 24px; flex: none; object-fit: contain; pointer-events: none; }
 .system-body-button span { display: grid; gap: 3px; line-height: 1.22; }
 .system-body-button strong { font-weight: 625; overflow-wrap: anywhere; }
 .system-body-button small { color: var(--muted); font-size: 11px; }
@@ -106,12 +108,8 @@
 
 .system-body-hero { display: flex; align-items: center; gap: 13px; margin-bottom: 15px; }
 .system-body-hero h2 { margin: 2px 0 6px; font-size: clamp(19px, 2.5vw, 28px); overflow-wrap: anywhere; }
-.system-detail-actions { margin: -4px 0 12px; }
-.system-body-sphere { width: 52px; aspect-ratio: 1; flex: 0 0 52px; border: 1px solid #72b5ca64; border-radius: 50%; box-shadow: 0 0 16px #4da7d525, inset -9px -8px 17px #151f46; background: radial-gradient(circle at 31% 24%, #c3ecff, #5b9cb3 47%, #2d5275 77%, #1b273c); }
-.system-body-sphere-giant { background: radial-gradient(ellipse at 16% 14%, #fbe7ba9d 0, transparent 56%), repeating-linear-gradient(155deg, #967253 0 6px, #c6a480 6px 11px, #a8755b 11px 13px, #ae9680 13px 17px); }
-.system-body-sphere-ice { background: radial-gradient(circle at 30% 25%, #e9fcff, #97c7db 49%, #45698d 75%, #283651); }
-.system-body-sphere-moon { background: radial-gradient(circle at 29% 40%, #55556c6b 0 7%, transparent 17%), radial-gradient(circle at 53% 56%, #45445760 0 13%, transparent 23%), radial-gradient(circle at 31% 27%, #c5c3c7, #848494 48%, #4f5269 75%); border-color: #8993a381; }
-.system-body-sphere-star { background: radial-gradient(circle at 40% 34%, #fff4cd, #ffd484 65%, #e99052); border-color: #ffd484a1; box-shadow: 0 0 23px #ec9f586d; }
+.system-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 12px; }
+.system-celestial-hero { width: 66px; height: 66px; }
 .system-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: 0 10px; }
 .system-facts > div { border-bottom: 1px solid var(--line); padding: 7px 0 8px; min-width: 0; }
 .system-stellar-sync { margin-top: 9px; }
