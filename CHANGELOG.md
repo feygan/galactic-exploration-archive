@@ -1,6 +1,15 @@
 # Changelog
 
-## [v1.9.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.9.0)
+## [v1.10.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.10.0)
+
+### Planetary survey reports
+
+- Initial surveys lead with the world's most informative measurements, develop a scientific question around them, and propose observations that could answer it. The sections follow the subject, from phase-dependent illumination on a gas giant to surface access on an airless body.
+- Resurveys explain the most consequential recorded changes alongside the earlier ecological assessment and give crews a reason to revisit particular observations.
+- The grouped **Survey Record** collects the recorded measurements and in-game provenance for later comparison. The account distinguishes archive evidence, scientific interpretation, and proposed fieldwork.
+- The optional OpenAI narrative is written into the main scientific sections. **Offline template** also delivers the expanded, evidence-led account.
+
+## v1.9.0 changes included in v1.10.0
 
 ### Stellar types and planetary rings
 

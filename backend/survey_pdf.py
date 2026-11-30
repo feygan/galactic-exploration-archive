@@ -11,7 +11,9 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import BaseDocTemplate, Frame, Image, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer
+from reportlab.platypus import (
+    BaseDocTemplate, CondPageBreak, Frame, Image, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer,
+)
 
 
 BACKGROUND = colors.HexColor("#0C202D")
@@ -217,6 +219,8 @@ def render(document, artwork=None, *, emblem=None):
         para(body_name, style["title"]), para(document["subtitle"], style["subtitle"]),
         *title_branding(document, style), Spacer(1, 7),
     ]
+    if document.get("ai"):
+        elements.append(para("AI-assisted field narrative", style["caption"]))
     sections = document["sections"]
     plates = list(artwork) if isinstance(artwork, (list, tuple)) else ([artwork] if artwork else [])
     handled = set()
@@ -240,11 +244,16 @@ def render(document, artwork=None, *, emblem=None):
         if plate_is_last:
             elements.append(PageBreak())
             plate_is_last = False
+        subheadings = item.get("subheadings", [])
+        if subheadings:
+            elements.append(CondPageBreak(235))
         elements.append(para(item["title"], style["section"]))
         if kind in ("interpretation", "creative"):
-            elements.append(para("SURVEY INTERPRETATION", style["eyebrow"]))
+            eyebrow = para("SURVEY INTERPRETATION", style["eyebrow"])
+            eyebrow.keepWithNext = True
+            elements.append(eyebrow)
         for text in item["paragraphs"]:
-            if text in ARCHAEOLOGY_HEADINGS or re.match(r"^[1-6]\. ", text):
+            if text in subheadings or text in ARCHAEOLOGY_HEADINGS or re.match(r"^[1-6]\. ", text):
                 level = "subheading"
             else:
                 level = "reading" if kind == "record" else "body"

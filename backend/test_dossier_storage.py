@@ -1,7 +1,8 @@
-"""Regression coverage for the survey archive's immutable and scoped records."""
+"""Regression coverage for archive scope and immutability using an invented SQLite campaign."""
 
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 from archive import Archive
 from source import ArchiveError
+from test_ai_provider import FakeTransport, MOCK_AUTH_VALUE
 from test_archive import make_game_file
 
 
@@ -18,7 +20,7 @@ class DossierStorageTest(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.source = self.root / "aurora.db"
+        self.source = self.root / "fixture-game.sqlite"
         make_game_file(self.source)
         with closing(sqlite3.connect(self.source)) as game:
             game.executescript("""
@@ -105,6 +107,70 @@ class DossierStorageTest(unittest.TestCase):
         prompt = self.archive.dossierPrompt({"bodyId": 101})["prompt"]
         self.assertTrue(prompt.startswith(f"Known location: {moon}, Home, hosted by Star A."))
         self.assertIn(f"Recorded parent body: {planet}.", prompt)
+
+    def test_hosted_field_narrative_is_inline_and_keeps_the_linked_pdf_artwork(self):
+        try:
+            from PIL import Image
+            from pypdf import PdfReader
+        except ImportError:
+            self.skipTest("PDF and artwork runtime dependencies unavailable")
+
+        scope = {"bodyId": 100}
+        art_path = self.root / "planet.png"
+        Image.new("RGB", (8, 4), "#2a5872").save(art_path)
+        [art] = self.archive.importArtwork(scope | {"filePath": str(art_path)})["artwork"]
+        request = scope | {"artworkId": art["id"]}
+        paragraphs = {
+            "overview": ["The Directorate will first chart this world's thermal boundaries."],
+            "environment": ["Repeat the daylight measurements against the same background field."],
+            "investigation": ["Compare each candidate site with the nearby control area."],
+            "operations": ["Use the resulting maps to choose the next reconnaissance track."],
+        }
+        response = {"id": "survey_fixture", "model": "configured-text-snapshot", "output": [
+            {"type": "message", "content": [{"type": "output_text", "text": json.dumps(paragraphs)}]},
+        ]}
+        transport = FakeTransport(response)
+        with patch.dict(os.environ, {"OPENAI_API_KEY": MOCK_AUTH_VALUE}), patch("ai_provider.build_opener") as opener:
+            opener.return_value.open.side_effect = transport
+            self.archive.settings({"dossier": {"useOpenAI": True, "textModel": "configured-text"}})
+            [original] = self.archive.generateDossier(request)["reports"]
+            opener.assert_not_called()
+            original_asset = next(file for file in original["files"] if file["kind"] == "pdf")
+            original_pdf = Path(self.archive.dossierFile(scope | {"fileId": original_asset["id"]})["path"])
+            original_pdf_bytes = original_pdf.read_bytes()
+            hosted, retained = self.archive.generateDossier(request | {
+                "mode": "resurvey", "provider": "openai", "confirmRegeneration": True,
+            })["reports"]
+            opener.assert_called_once()
+
+        self.assertEqual(transport.calls[0][0].full_url, "https://api.openai.com/v1/responses")
+        evidence = json.loads(transport.payload["input"])
+        self.assertEqual(evidence["mode"], "resurvey")
+        self.assertEqual(evidence["system"]["name"], "Home")
+        document = self.document(hosted["files"])
+        self.assertEqual(document["ai"], {"provider": "openai", "model": "configured-text-snapshot",
+                                         "request_id": "req_fixture", "response_id": "survey_fixture"})
+        self.assertIn("OpenAI field narrative", document["provenance"]["composition"])
+        self.assertEqual(document["baseline"], self.document(original["files"])["baseline"])
+        self.assertEqual(document["artworkId"], art["id"])
+        hosted_parts = [part for part in document["sections"] if part.get("key") in paragraphs]
+        self.assertEqual({part["key"]: part["paragraphs"] for part in hosted_parts}, paragraphs)
+        self.assertTrue({part["title"] for part in hosted_parts} <= {brief["title"] for brief in evidence["fieldBriefs"]})
+        self.assertTrue(any(part["kind"] == "record" for part in document["sections"]))
+        hosted_asset = next(file for file in hosted["files"] if file["kind"] == "pdf")
+        hosted_pdf = Path(self.archive.dossierFile(scope | {"fileId": hosted_asset["id"]})["path"])
+        pages = PdfReader(hosted_pdf).pages
+        content = " ".join(" ".join(page.extract_text().split()) for page in pages)
+        self.assertIn("AI-assisted field narrative", content)
+        for prose in paragraphs.values():
+            self.assertIn(prose[0], content)
+        self.assertNotIn("AI-assisted interpretation", content)
+        self.assertNotIn("appendix", content.casefold())
+        self.assertTrue(any(len(page.images) for page in pages))
+        self.assertEqual(retained["id"], original["id"])
+        self.assertEqual(original_pdf.read_bytes(), original_pdf_bytes)
+        linked_path = self.archive.dossierFile(scope | {"fileId": art["id"]})["path"]
+        self.assertEqual(Path(linked_path).read_bytes(), art_path.read_bytes())
 
     def test_manifest_and_every_asset_roll_back_on_failed_insert(self):
         self.generate()

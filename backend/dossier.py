@@ -579,31 +579,32 @@ def generated_report(conn, record, request):
         key: value for key, value in campaign["colonies"].items()
         if value["bodyId"] == body["bodyId"] and value["systemId"] == body["systemId"]
     }
+    survey_body = body | {"parentBodyName": known_parent(campaign, body)}
     document = prepare_survey(
-        campaign=approved_campaign, body=body | {"parentBodyName": known_parent(campaign, body)},
+        campaign=approved_campaign, body=survey_body,
         star=star, system=system, mode=mode, previous=previous,
-        report_metadata=imprint,
+        report_metadata=imprint, companions=campaign["stars"].values(),
     )
     model = None
     if provider == "openai":
         model = provider_model(record, "textModel")
-        narrative_body = body
-        if document["evidence"]["observations"]["gaseousBody"]:
-            narrative_body = body | {
-                "atmospherePressureAtm": None, "hydrospherePercent": None, "dominantTerrain": None,
-                "atmosphere": (body.get("atmosphere") or {}) | {"pressureAtm": None},
-            }
+        measured = document["evidence"]["observations"]
+        parts = document["sections"]
         try:
-            result = generate_narrative(
-                {"system": system, "body": narrative_body, "star": star, "gameDate": campaign["gameDate"]}, model=model,
-            )
+            result = generate_narrative({
+                "system": system, "body": survey_body, "star": star, "gameDate": campaign["gameDate"],
+                "observations": measured, "baseline": document["baseline"], "mode": mode,
+                "comparison": next((part["paragraphs"] for part in parts if part.get("key") == "comparison"), []),
+                "fieldBriefs": [part for part in parts if part["kind"] == "field"],
+                "companions": measured["companionStars"],
+            }, model=model)
         except AIProviderError as exc:
             raise ArchiveError(exc.code, str(exc)) from exc
-        document["sections"].append({
-            "title": "AI-assisted interpretation", "kind": "creative",
-            "paragraphs": ["The following is interpretive writing. It does not add confirmed game findings.", result["text"]],
-        })
-        document["ai"] = {key: result[key] for key in ("provider", "model", "request_id") if key in result}
+        for part in parts:
+            if part.get("key") in result["sections"]:
+                part["paragraphs"] = result["sections"][part["key"]]
+        document["provenance"]["composition"] = "OpenAI field narrative with offline survey evidence and assessments"
+        document["ai"] = {key: result[key] for key in ("provider", "model", "request_id", "response_id") if key in result}
         model = result["model"]
     observations = observation_state(body, star, system, campaign)
     document["archiveIdentity"] = selection

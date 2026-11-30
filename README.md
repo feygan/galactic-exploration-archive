@@ -6,14 +6,22 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v1.9.0**
+**Current release · v1.10.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.9.0/GalacticExplorationArchive-v1.9.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.9.0/GalacticExplorationArchive-v1.9.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.10.0/GalacticExplorationArchive-v1.10.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.10.0/GalacticExplorationArchive-v1.10.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md)
+
+## New in v1.10.0
+
+Planetary surveys read like expedition reports. Each initial survey leads with a scientific question specific to that world and sets out what a crew should measure next. Resurveys explain what has changed since the earlier survey and what those changes mean for fieldwork.
+
+The PDF keeps a grouped **Survey Record** with the measurements and the in-game survey date. Both offline writing and your configured OpenAI narrative model write within the report's scientific sections. Open an existing dossier to generate a new revision.
+
+This release also includes readable stellar types and the new ringed portraits for gas giants and superjovians.
 
 ## Explore your campaign
 

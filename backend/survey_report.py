@@ -9,6 +9,7 @@ import sys
 
 from source import ArchiveError
 from survey_ecology import assess_native, habitat_for, solvent_strength
+from survey_field_story import field_story
 
 
 SCHEMA = 1
@@ -118,8 +119,10 @@ def confirmed_constructs(items):
     return records
 
 
-def observations_for(body, star, system, colonies):
+def observations_for(body, star, system, colonies, companions=()):
     atmosphere = body.get("atmosphere") or {}
+    body_type = clean_text(body.get("bodyType"))
+    giant = body.get("bodyTypeId") in (4, 5) or (body_type or "").casefold() in GIANT_TYPES
     gases = []
     for gas in atmosphere.get("gases") or []:
         name = clean_text(gas.get("name"))
@@ -127,14 +130,12 @@ def observations_for(body, star, system, colonies):
             gases.append({
                 "name": name,
                 "percentage": num(gas.get("percentage")),
-                "partialPressureAtm": num(gas.get("partialPressureAtm")),
+                "partialPressureAtm": None if giant else num(gas.get("partialPressureAtm")),
                 "frozenOut": gas.get("frozenOut") is True,
             })
     gases.sort(key=lambda gas: (gas["partialPressureAtm"] or 0, gas["percentage"] or 0), reverse=True)
     colony_records = list(colonies.values()) if isinstance(colonies, dict) else colonies or []
     result = {field: num(body.get(field)) for field, _, _ in MEASUREMENTS}
-    body_type = clean_text(body.get("bodyType"))
-    giant = (body_type or "").casefold() in GIANT_TYPES
     if result["atmospherePressureAtm"] is None:
         result["atmospherePressureAtm"] = num(atmosphere.get("pressureAtm"))
     if giant:
@@ -159,9 +160,22 @@ def observations_for(body, star, system, colonies):
         "orbitalDistance": orbital_distance,
         "orbitalDistanceUnit": orbital_unit,
         "eccentricity": num(body.get("eccentricity")),
+        "orbitalPeriodHours": num(body.get("orbitalPeriodHours")),
+        "rotationHours": num(body.get("rotationHours")),
+        "axialTiltDegrees": num(body.get("axialTiltDegrees")),
+        "massEarth": num(body.get("massEarth")),
+        "magneticFieldEarth": num(body.get("magneticFieldEarth")),
         "tidallyLocked": body.get("tidallyLocked"),
         "stellarFluxEarth": flux,
+        "hostLuminositySolar": luminosity,
         "spectralType": clean_text(star.get("spectralType")),
+        "companionStars": [
+            {"name": clean_text(companion.get("name")), "spectralType": clean_text(companion.get("spectralType")),
+             "luminositySolar": num(companion.get("luminositySolar"))}
+            for companion in companions if companion.get("systemId") == system["systemId"]
+            and companion.get("starId") != star.get("starId")
+            and not re.fullmatch(r"Star ID \d+", clean_text(companion.get("name")) or "")
+        ],
         "gases": gases,
         "gasInventoryAvailable": isinstance(atmosphere.get("gases"), list),
         "geologicalSurvey": body.get("surveyed"),
@@ -234,80 +248,6 @@ def priorities(observations):
         "Map exposed and sheltered areas in the same campaign. Comparing those settings provides a way "
         "to separate widespread environmental limits from the conditions within individual protected niches.",
     )
-
-
-def survey_scope(evidence):
-    observations = evidence["observations"]
-    body, host, system = (evidence[key] for key in ("bodyName", "hostName", "systemName"))
-    who = f"This survey covers {body} in the {system} system."
-    if evidence["parentBodyName"]:
-        who += f" The recorded parent body is {evidence['parentBodyName']}."
-    if host in {"Host star unrecorded", "Stellar component unrecorded"}:
-        who += " The archive does not identify the stellar host."
-    else:
-        who += f" The recorded stellar host is {host}."
-    terrain = observations["dominantTerrain"]
-    if observations["gaseousBody"]:
-        who += f" The archive classifies it as a {observations['bodyType'].lower()}."
-    elif terrain:
-        who += f" The archive classifies its dominant terrain as {terrain}."
-    readings = []
-    temperature = observations["surfaceTemperatureC"]
-    if temperature is not None:
-        readings.append(f"a mean temperature of {reading(temperature, '°C')}")
-    pressure = observations["atmospherePressureAtm"]
-    if pressure is not None:
-        readings.append(f"an atmospheric pressure of {reading(pressure, 'atm')}")
-    environment = "The recorded environment has " + " and ".join(readings) + "." if readings else None
-    colonies = ", ".join(colony["name"] for colony in observations["colonies"])
-    status = f"The visible colony register includes {colonies}." if colonies else None
-    if observations["geologicalSurvey"] is False:
-        status = " ".join(filter(None, (status, "The geological survey remains pending.")))
-    return section("Survey scope", "evidence", who, environment, status)
-
-
-def expedition_context(observations):
-    if observations["gaseousBody"]:
-        return section(
-            "Expedition context", "interpretation",
-            "The archive provides no reference altitude for pressure readings. Compare spectra from orbit before "
-            "assigning conditions to particular atmospheric layers.",
-        )
-    context = []
-    pressure = observations["atmospherePressureAtm"]
-    oxygen = next((gas for gas in observations["gases"] if gas["name"].casefold() == "oxygen"), None)
-    if pressure == 0:
-        context.append(
-            "The archive records zero surface pressure. The survey should prioritise exposed solid material and "
-            "the immediate environment of volatile traps. Direct sampling is required before drawing conclusions about local shelter."
-        )
-    elif oxygen and oxygen["partialPressureAtm"] is not None:
-        context.append(
-            f"The recorded oxygen partial pressure is {reading(oxygen['partialPressureAtm'], 'atm')}. "
-            "Assess it alongside total pressure and other gases before making any determination about suit use or habitability."
-        )
-    elif pressure and not observations["gasInventoryAvailable"]:
-        context.append(
-            "The archive records an atmosphere. Without a composition reading, gas chemistry and the suitability of exposure remain open."
-        )
-    hydrosphere = observations["hydrospherePercent"]
-    if hydrosphere is not None and hydrosphere > 0:
-        context.append(
-            f"The recorded hydrosphere coverage is {reading(hydrosphere, '%')}. "
-            "Compare persistence and mobility across representative environments. Surface coverage alone establishes neither depth nor the presence of liquid."
-        )
-    if observations["tidallyLocked"] is True:
-        context.append("The record indicates tidal locking. A moon's synchronisation with its parent does not by itself "
-                       "establish permanent stellar illumination or darkness. Compare sites over a local illumination cycle."
-                       if observations["isMoon"] else
-                       "The record indicates tidal locking. Establish which regions receive persistent stellar illumination "
-                       "before comparing surface changes across different exposure regimes.")
-    if observations["colonies"]:
-        context.append(
-            "The scientific baseline describes the present save, with colony activity already recorded on this body. "
-            "Keep colony history separate from the evidence for native origin and surface development."
-        )
-    return section("Expedition context", "interpretation", *context) if context else None
 
 
 def changes_since(previous, current):
@@ -395,45 +335,88 @@ def ecology_sections(observations, baseline, mode, previous_observations):
     return section("Biosphere assessment", "interpretation", status, prior, reconstruction, forecast, continuity, test_plan)
 
 
-def measurement_lines(observations):
+def survey_record(observations):
     labels = GIANT_MEASUREMENTS if observations["gaseousBody"] else {}
-    readings = [
-        f"{labels.get(field, label)}   {reading(observations[field], unit)}"
-        for field, label, unit in MEASUREMENTS if observations[field] is not None
-    ]
-    terrain = observations["dominantTerrain"]
-    if terrain:
-        readings.append(f"Dominant terrain   {terrain}")
-    if observations["hydrosphereType"]:
-        readings.append(f"Hydrosphere type   {observations['hydrosphereType']}")
-    if observations["orbitalDistance"] is not None and observations["orbitalDistanceUnit"]:
-        distance = reading(observations["orbitalDistance"], observations["orbitalDistanceUnit"])
-        readings.append(f"Recorded orbital distance   {distance}")
-    if observations["gases"]:
-        gases = []
-        for gas in observations["gases"]:
-            parts = [gas["name"]]
-            if gas["percentage"] is not None:
-                parts.append(reading(gas["percentage"], "%"))
-            if gas["partialPressureAtm"] is not None:
-                parts.append(reading(gas["partialPressureAtm"], "atm"))
-            if gas["frozenOut"]:
-                parts.append("recorded as frozen out")
-            gases.append(" · ".join(parts))
-        readings.extend(gases)
-    if observations["colonies"]:
-        names = ", ".join(colony["name"] for colony in observations["colonies"])
-        readings.append(f"Known colony presence   {names}")
+    fields = {field: (labels.get(field, label), unit) for field, label, unit in MEASUREMENTS}
+
+    def line(label, value, unit=""):
+        if isinstance(value, str):
+            return f"{label}   {value}"
+        return f"{label}   {reading(value, unit)}" if value is not None else None
+
+    def measured(*keys):
+        return [line(fields[field][0], observations[field], fields[field][1]) for field in keys]
+
+    orbital_unit = observations["orbitalDistanceUnit"]
+    lock = observations["tidallyLocked"]
+    groups = {
+        "Physical profile": [
+            line("Body type", observations["bodyType"]),
+            *measured("radiusKm", "gravityEarth", "densityEarth"),
+            line("Mass", observations["massEarth"], "Earth masses"),
+            line("Magnetic field relative to Earth", observations["magneticFieldEarth"]),
+            line("Dominant terrain", observations["dominantTerrain"]),
+        ],
+        "Atmosphere and hydrosphere": [
+            *measured("atmospherePressureAtm", "hydrospherePercent"),
+            line("Hydrosphere type", observations["hydrosphereType"]),
+        ],
+        "Thermal baseline": measured("surfaceTemperatureC", "baseTemperatureC", "albedo",
+                                    "greenhouseFactor", "antiGreenhouseFactor"),
+        "Orbit and rotation": [
+            line("Recorded orbital distance", observations["orbitalDistance"], orbital_unit) if orbital_unit else None,
+            line("Orbital eccentricity", observations["eccentricity"]),
+            line("Orbital period", observations["orbitalPeriodHours"], "h"),
+            line("Rotation period", observations["rotationHours"], "h"),
+            line("Axial tilt", observations["axialTiltDegrees"], "°"),
+            line("Tidal locking", {True: "Recorded", False: "Not recorded as locked"}.get(lock)),
+        ],
+        "Stellar environment": [
+            line("Host spectral type", observations["spectralType"]),
+            line("Host luminosity in solar units", observations["hostLuminositySolar"]),
+            line("Estimated host irradiance at reference distance, Earth = 1", observations["stellarFluxEarth"]),
+        ],
+        "Survey and settlement": [],
+    }
+    for companion in observations["companionStars"]:
+        luminosity = companion["luminositySolar"]
+        identification = ", ".join(value for value in (companion["name"], companion["spectralType"]) if value)
+        if identification:
+            value = f"{identification} · {reading(luminosity, 'solar luminosities')}" if luminosity is not None else identification
+            groups["Stellar environment"].append(line("Companion", value))
+
+    for gas in observations["gases"]:
+        parts = [gas["name"]]
+        if gas["percentage"] is not None:
+            parts.append(reading(gas["percentage"], "%"))
+        if gas["partialPressureAtm"] is not None:
+            parts.append(reading(gas["partialPressureAtm"], "atm"))
+        if gas["frozenOut"]:
+            parts.append("recorded as frozen out")
+        groups["Atmosphere and hydrosphere"].append(" · ".join(parts))
+    if observations["gaseousBody"] and not observations["gases"]:
+        groups["Atmosphere and hydrosphere"].append("No gas composition or pressure reference altitude is available.")
+
     survey = observations["geologicalSurvey"]
     if survey is not None:
-        readings.append("Geological survey   " + ("Completed" if survey else "Pending"))
+        groups["Survey and settlement"].append(line("Geological survey", "Completed" if survey else "Pending"))
+    if observations["colonies"]:
+        names = ", ".join(colony["name"] for colony in observations["colonies"])
+        groups["Survey and settlement"].append(line("Known colony presence", names))
     deposits = [
         f"{deposit['name']} {reading(num(deposit.get('amount')), '')}"
         for deposit in (observations["minerals"] or []) if clean_text(deposit.get("name"))
     ]
     if deposits:
-        readings.append("Recorded deposits   " + ", ".join(deposits))
-    return readings
+        groups["Survey and settlement"].append(line("Recorded deposits", ", ".join(deposits)))
+    record = section("Survey Record", "record")
+    record["subheadings"] = []
+    for label, entries in groups.items():
+        entries = [entry for entry in entries if entry]
+        if entries:
+            record["subheadings"].append(label)
+            record["paragraphs"].extend([label, *entries])
+    return record
 
 
 def ruin_count(value):
@@ -521,7 +504,7 @@ def construct_sections(observations, previous_observations):
 
 
 def prepare_survey(*, campaign, body, star, system, mode="initial", previous=None, branding=None,
-                   report_metadata=None, now=None):
+                   report_metadata=None, now=None, companions=()):
     """Freeze observations, make or preserve the native assessment and compose a report."""
     if mode not in ("initial", "resurvey"):
         raise ArchiveError("input_invalid", "Choose an initial survey or a resurvey.")
@@ -536,7 +519,7 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
     identity = report_metadata.get("civilisationIdentity", campaign.get("identity") or {})
     issuer = (clean_text(branding.get("name")) or clean_text(identity.get("raceTitle"))
               or clean_text(identity.get("raceName")) or "Planetary Survey Directorate")
-    observations = observations_for(body, star, system, campaign.get("colonies"))
+    observations = observations_for(body, star, system, campaign.get("colonies"), companions)
     host = clean_text(star.get("name")) or "Host star unrecorded"
     if re.match(r"^Star ID \d+$", host):
         host = "Stellar component unrecorded"
@@ -555,15 +538,9 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
         baseline = assess_native(observations, game_date)
 
     report_type = "Planetary Resurvey" if mode == "resurvey" else "Initial Planetary Survey Report"
-    lead_title, lead = priorities(observations)
     location = f"{body['name']}, {evidence['hostName']}, {system['name']} system"
-    sections = [
-        survey_scope(evidence),
-        section(lead_title, "interpretation", lead),
-    ]
-    operations = expedition_context(observations)
-    if operations:
-        sections.append(operations)
+    fields = field_story(evidence, mode=mode, previous_observations=previous_observations)
+    sections = [part | {"kind": "field"} for part in fields if part["key"] != "operations"]
     if mode == "resurvey":
         earlier_day = previous["evidence"].get("gameDate")
         earlier_date, recent_date = calendar(earlier_day), calendar(game_date)
@@ -575,12 +552,14 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
         deltas = changes_since(previous_observations, observations)
         if not deltas:
             deltas = ["Comparable recorded fields show no material change, or the earlier reading was unavailable."]
-        sections.insert(1, section("Comparison with the previous survey", "evidence", provenance, elapsed, *deltas))
+        sections.insert(1, section("Comparison with the previous survey", "evidence", provenance, elapsed, *deltas)
+                        | {"key": "comparison"})
     sections.append(ecology_sections(observations, baseline, mode, previous_observations))
-    sections.append(section("Survey Record", "record", *measurement_lines(observations)))
+    sections.extend(part | {"kind": "field"} for part in fields if part["key"] == "operations")
+    sections.append(survey_record(observations))
     ecological_record = baseline["ecologicalBaseline"]
     notes = [current_status(baseline), ecological_record.get("functionalEcology")]
-    if ecological_record.get("uncertainty"):
+    if ecological_record.get("uncertainty") and not observations["gaseousBody"]:
         notes.append(f"Original uncertainty   {ecological_record['uncertainty']}.")
     if observations["dominantTerrain"]:
         notes.append(f"Current habitat classification   {observations['dominantTerrain']}.")

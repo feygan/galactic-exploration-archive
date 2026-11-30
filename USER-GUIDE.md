@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.9.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.10.0 interface.
 
 ## Contents
 
@@ -397,11 +397,15 @@ If the **Generate** action is disabled or the viewer asks for a sync, save your 
 
 The planetary dossier has two tabs. **Survey reports** contains the reports and links to existing documents. **Artwork** contains images for that body and the tools to prepare a prompt, generate an image, or import one. Select a tab with the mouse or use the left and right arrow keys when its tab has focus.
 
-- **Initial survey** records the current survey scope, the recorded environment and measurements, and a working ecological baseline. It can include known archaeological sites and constructs when the save provides the details. The biosphere assessment and proposed fieldwork are roleplay interpretations of the evidence.
-- **Resurvey** uses the original ecological baseline and compares usable recorded measurements with an earlier survey. It lists comparable changes, dates the comparison when possible, and retains the earlier assessment. **Report type** offers the appropriate option based on whether a usable baseline exists.
+- **Initial survey** opens with the scientific question that best fits the body's recorded data. It explains how the evidence shapes that question and proposes observations that could test it. For example, an eccentric gas giant's survey might calculate how much the host star's illumination changes over the orbit and recommend taking spectra at different orbital phases. The report includes an ecological baseline and can discuss known archaeological sites or constructs when the save provides the details.
+- **Resurvey** compares usable measurements with an earlier survey and explains the most consequential changes for habitability or fieldwork. It can recommend repeating an earlier observation to check whether the result still holds. The earlier native-life assessment remains the ecological baseline. **Report type** offers the appropriate option based on whether a usable baseline exists.
 - **Survey data has changed** lists the reasons an earlier dossier may need review. The Archive checks recorded names, host-star type or luminosity, terrain, temperature, atmosphere, hydrosphere, survey and mineral records, archaeology, and the player civilisation's colony or terraforming records. Check the listed changes, then choose **Generate resurvey** to make a new revision. The earlier report remains in **Report history**.
 
-In the generation form, select **Cover artwork** to use an image from that body's **Artwork** tab. Choose **No artwork** to omit it. Use **Classification** to change the label for this document. With OpenAI selected, the main survey still comes from the Archive's survey rules. The hosted text appears as a labelled **AI-assisted interpretation**.
+The **Survey Record** groups the underlying readings by topic, such as physical properties, the atmosphere, and the stellar and orbital environment. **Survey Archive** identifies the location and the in-game date when available. Use these fields to compare revisions. The account interprets the recorded evidence and identifies proposed fieldwork. The native-biosphere assessment is part of the campaign's roleplay.
+
+Choose **Offline template** to build the account without an API key. If you choose your configured OpenAI model, it writes within the main scientific sections using the prepared survey evidence. The Archive supplies the recorded measurements and the ecological baseline for either writing method. To apply the new survey format to an existing dossier, generate a new revision from **Survey reports**.
+
+In the generation form, select **Cover artwork** to use an image from that body's **Artwork** tab. Choose **No artwork** to omit it. Use **Classification** to change the label for this document.
 
 If you want an illustration before generating the PDF, open **Artwork** and use **Load prepared prompt**. The planetary prompt draws on fields such as the body's type, terrain, atmosphere, hydrosphere, and host-star illumination when available. Choose **Scientific survey plate**, **Orbital panorama**, or **Terrain cutaway**. Review and edit the prompt before passing it to an image model, or import your own image and return to **Survey reports** to select it.
 

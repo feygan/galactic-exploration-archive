@@ -1,19 +1,30 @@
-"""Provider contract tests with a fake API key and no network access."""
+"""Provider contract tests using synthetic records and a mock transport."""
 
 import base64
 import io
 import json
+import math
 import os
+import struct
 from urllib.error import HTTPError, URLError
 import unittest
 from unittest.mock import patch
+import zlib
 
 from ai_provider import AIProviderError, generate_artwork, generate_narrative, provider_status
 
 
-SECRET = "fake-key-for-provider-test"
-PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOXsAAAAASUVORK5CYII="
+MOCK_AUTH_VALUE = "FIXTURE"
+def png_chunk(kind, data):
+    content = kind + data
+    return struct.pack(">I", len(data)) + content + struct.pack(">I", zlib.crc32(content))
+
+
+PNG = (
+    b"\x89PNG\r\n\x1a\n"
+    + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+    + png_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00"))
+    + png_chunk(b"IEND", b"")
 )
 EVIDENCE = {
     "system": {"name": "Local\nSystem", "systemId": 12},
@@ -37,13 +48,19 @@ EVIDENCE = {
             {"status": "active", "researchField": "Power", "researchBonusMultiplier": 0.1},
         ],
         "minerals": [{"name": "Hidden", "amount": 900}],
-        "notes": "Private body note",
+        "notes": "Synthetic body note",
         "xKm": 10,
     },
-    "gameDate": "2254-09-21",
-    "databasePath": "C:\\private.db",
-    "notes": "Private archive note",
-    "token": "other-credential",
+    "gameDate": "2184-04-20",
+    "databasePath": "scratch/synthetic-survey.sqlite",
+    "notes": "Synthetic archive note",
+    "token": "FIXTURE EXCLUDED FIELD",
+}
+SURVEY_SECTIONS = {
+    "overview": ["A cold moon with a bright field of ice."],
+    "environment": ["Thermal exposures change across the limb."],
+    "investigation": ["Compare temperatures around the edge of the illuminated region."],
+    "operations": ["A night-side pass would give a second temperature profile."],
 }
 
 
@@ -76,8 +93,7 @@ def text_transport():
         "output": [
             {"type": "reasoning"},
             {"type": "message", "content": [
-                {"type": "output_text", "text": "A dry, cold moon."},
-                {"type": "output_text", "text": "Surface deposits require follow-up."},
+                {"type": "output_text", "text": json.dumps(SURVEY_SECTIONS)},
             ]},
         ],
     })
@@ -85,7 +101,7 @@ def text_transport():
 
 class ProviderTests(unittest.TestCase):
     def setUp(self):
-        environment = patch.dict(os.environ, {"OPENAI_API_KEY": SECRET})
+        environment = patch.dict(os.environ, {"OPENAI_API_KEY": MOCK_AUTH_VALUE})
         environment.start()
         self.addCleanup(environment.stop)
 
@@ -95,12 +111,12 @@ class ProviderTests(unittest.TestCase):
         request, timeout = transport.calls[0]
         self.assertEqual(request.full_url, "https://api.openai.com/v1/responses")
         self.assertEqual(request.method, "POST")
-        self.assertEqual(request.get_header("Authorization"), f"Bearer {SECRET}")
+        self.assertEqual(request.get_header("Authorization"), f"Bearer {MOCK_AUTH_VALUE}")
         self.assertEqual(timeout, 60)
         self.assertFalse(transport.payload["store"])
         self.assertNotIn("tools", transport.payload)
         self.assertNotIn("reasoning", transport.payload)
-        self.assertEqual(transport.payload["max_output_tokens"], 768)
+        self.assertEqual(transport.payload["max_output_tokens"], 2400)
         facts = json.loads(transport.payload["input"])
         self.assertEqual(facts, {
             "system": {"name": "Local System"},
@@ -108,6 +124,7 @@ class ProviderTests(unittest.TestCase):
             "body": {
                 "name": "Quiet Moon",
                 "bodyClass": 2,
+                "isMoon": True,
                 "surveyed": True,
                 "radiusKm": 1050,
                 "surfaceTemperatureC": -55,
@@ -122,10 +139,10 @@ class ProviderTests(unittest.TestCase):
                     {"status": "active", "researchField": "Power", "researchBonusMultiplier": 0.1},
                 ],
             },
-            "gameDate": "2254-09-21",
+            "gameDate": "2184-04-20",
         })
         self.assertEqual(result, {
-            "text": "A dry, cold moon.\n\nSurface deposits require follow-up.",
+            "sections": SURVEY_SECTIONS,
             "model": "configured-text-snapshot",
             "provider": "openai",
             "request_id": "req_fixture",
@@ -140,7 +157,71 @@ class ProviderTests(unittest.TestCase):
                 self.assertEqual(transport.payload["model"], model)
                 self.assertEqual(transport.payload["reasoning"], {"effort": "low"})
                 self.assertEqual(transport.payload["max_output_tokens"], 4096)
-                self.assertIn("A dry, cold moon.", result["text"])
+                self.assertEqual(result["sections"], SURVEY_SECTIONS)
+
+    def test_survey_narrative_sends_geometry_resurvey_context_and_giant_reference_limits(self):
+        transport = text_transport()
+        evidence = EVIDENCE | {
+            "system": {"name": "Fixture Binary", "ageGyr": 6.1},
+            "star": {"name": "Star B", "spectralType": "M4V", "luminositySolar": 0.006},
+            "body": {
+                "name": "Fixture Giant", "bodyClass": 1, "bodyType": "Superjovian", "bodyTypeId": 5,
+                "orbitalDistance": 0.3, "orbitalDistanceUnit": "AU", "eccentricity": 0.1,
+                "orbitalPeriodHours": 2900.5, "rotationHours": 2900.5, "tidallyLocked": True,
+                "axialTiltDegrees": 0, "magneticFieldEarth": 62, "gravityEarth": 18.5,
+                "surfaceTemperatureC": -141.25, "baseTemperatureC": -140.15,
+                "dominantTerrain": "Barren", "hydrospherePercent": 0, "hydrosphereType": "None",
+                "atmospherePressureAtm": 0, "surveyed": True,
+                "atmosphere": {"pressureAtm": 0, "gases": [
+                    {"name": "Hydrogen", "percentage": 75, "partialPressureAtm": 0},
+                ]},
+            },
+            "mode": "resurvey",
+            "observations": {"gaseousBody": True, "stellarFluxEarth": 0.065, "unauthorised": "discard"},
+            "companions": [{"name": "Star A", "spectralType": "M3V", "luminositySolar": 0.012, "xKm": 5}],
+            "baseline": {"nativeStatus": "undetermined", "initialDate": "2180-03-02", "rawDatabaseId": 99,
+                         "ecologicalBaseline": {"uncertainty": "solvent phase unestablished", "introductions": ["discard"]}},
+            "comparison": ["Mean temperature shifted 1.1 degrees.", {"extraFixtureField": "discard"}],
+            "fieldBriefs": [{"title": "Orbital context", "paragraphs": ["Repeat each sector at two phases."],
+                            "extraFixtureField": "discard"}],
+        }
+        result = generate_narrative(evidence, model="configured-text", transport=transport)
+        facts = json.loads(transport.payload["input"])
+        self.assertEqual(result["sections"], SURVEY_SECTIONS)
+        self.assertEqual(facts["system"]["ageGyr"], 6.1)
+        self.assertIs(facts["body"]["gaseousBody"], True)
+        self.assertEqual(facts["body"]["modelledMeanTemperatureC"], -141.25)
+        self.assertEqual(facts["body"]["modelledGravityEarth"], 18.5)
+        self.assertEqual(facts["body"]["axialTiltDegrees"], 0)
+        self.assertIs(facts["body"]["tidallyLocked"], True)
+        self.assertFalse({"surfaceTemperatureC", "gravityEarth", "dominantTerrain", "hydrospherePercent",
+                          "hydrosphereType", "atmospherePressureAtm"} & facts["body"].keys())
+        self.assertEqual(facts["body"]["atmosphere"], {"gases": [{"name": "Hydrogen", "percentage": 75}]})
+        self.assertTrue(math.isclose(facts["orbitalEstimates"]["periapsis"], 0.27))
+        self.assertTrue(math.isclose(facts["orbitalEstimates"]["apoapsis"], 0.33))
+        self.assertAlmostEqual(facts["orbitalEstimates"]["hostFluxPeriapsisToApoapsisRatio"], 1.494, places=3)
+        self.assertEqual(facts["companions"], [{"name": "Star A", "spectralType": "M3V", "luminositySolar": 0.012}])
+        self.assertEqual(facts["biosphereAssessment"], {"nativeStatus": "undetermined", "initialDate": "2180-03-02",
+                                                       "uncertainty": "solvent phase unestablished"})
+        self.assertEqual(facts["fieldBriefs"], [{"title": "Orbital context",
+                                               "paragraphs": ["Repeat each sector at two phases."]}])
+        self.assertEqual(facts["comparison"], ["Mean temperature shifted 1.1 degrees."])
+        self.assertNotIn("discard", json.dumps(facts))
+        self.assertIn("A moon's distance to its parent", transport.payload["instructions"])
+
+    def test_survey_rejects_missing_or_malformed_sections(self):
+        for result in ({"overview": ["Only an introduction."]},
+                       SURVEY_SECTIONS | {"operations": "An unstructured paragraph."},
+                       SURVEY_SECTIONS | {"operations": ["   "]},
+                       SURVEY_SECTIONS | {"operations": ["First.", "Second.", "Third."]},
+                       SURVEY_SECTIONS | {"headline": ["Unexpected."]}):
+            with self.subTest(result=result):
+                transport = FakeTransport({"output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": json.dumps(result)},
+                ]}]})
+                with self.assertRaises(AIProviderError) as failure:
+                    generate_narrative(EVIDENCE, model="configured-text", transport=transport)
+                self.assertEqual(failure.exception.code, "ai_response_invalid")
 
     def test_unsurveyed_body_never_passes_ruins_or_construct_information(self):
         transport = text_transport()
@@ -178,7 +259,7 @@ class ProviderTests(unittest.TestCase):
     def test_missing_key_and_model_stop_before_network(self):
         transport = text_transport()
         self.assertTrue(provider_status()["configured"])
-        self.assertNotIn(SECRET, json.dumps(provider_status()))
+        self.assertNotIn(MOCK_AUTH_VALUE, json.dumps(provider_status()))
         with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
             self.assertFalse(provider_status()["configured"])
             with self.assertRaises(AIProviderError) as missing_key:
@@ -191,10 +272,10 @@ class ProviderTests(unittest.TestCase):
 
     def test_provider_errors_are_safe_and_never_retried(self):
         for error, code in (
-            (HTTPError("https://api.openai.com/v1/responses", 429, SECRET, {}, None), "ai_rate_limited"),
-            (HTTPError("https://api.openai.com/v1/responses", 401, SECRET, {}, None), "ai_access_denied"),
-            (URLError(TimeoutError(SECRET)), "ai_timeout"),
-            (URLError(SECRET), "ai_network_error"),
+            (HTTPError("https://api.openai.com/v1/responses", 429, MOCK_AUTH_VALUE, {}, None), "ai_rate_limited"),
+            (HTTPError("https://api.openai.com/v1/responses", 401, MOCK_AUTH_VALUE, {}, None), "ai_access_denied"),
+            (URLError(TimeoutError(MOCK_AUTH_VALUE)), "ai_timeout"),
+            (URLError(MOCK_AUTH_VALUE), "ai_network_error"),
         ):
             with self.subTest(code=code):
                 calls = []
@@ -207,22 +288,22 @@ class ProviderTests(unittest.TestCase):
                     generate_narrative(EVIDENCE, model="configured-text", transport=fail)
                 self.assertEqual(len(calls), 1)
                 self.assertEqual(failure.exception.code, code)
-                self.assertNotIn(SECRET, str(failure.exception))
+                self.assertNotIn(MOCK_AUTH_VALUE, str(failure.exception))
 
     def test_declined_or_incomplete_text_cannot_be_returned_as_a_report(self):
         for body, code in (
             ({"status": "incomplete"}, "ai_response_incomplete"),
-            ({"output": [{"type": "message", "content": [{"type": "refusal", "refusal": SECRET}]}]},
+            ({"output": [{"type": "message", "content": [{"type": "refusal", "refusal": MOCK_AUTH_VALUE}]}]},
              "ai_response_declined"),
         ):
             with self.subTest(code=code):
                 with self.assertRaises(AIProviderError) as failure:
                     generate_narrative(EVIDENCE, model="configured-text", transport=FakeTransport(body))
                 self.assertEqual(failure.exception.code, code)
-                self.assertNotIn(SECRET, str(failure.exception))
+                self.assertNotIn(MOCK_AUTH_VALUE, str(failure.exception))
 
     def test_artwork_rejects_corrupt_or_url_only_payloads(self):
-        for image in ({"url": "https://example.test/private"}, {"b64_json": "!!!"}, {"b64_json": "c3VycHJpc2U="}):
+        for image in ({"url": "https://example.test/fixture.png"}, {"b64_json": "!!!"}, {"b64_json": base64.b64encode(b"synthetic non-image bytes").decode("ascii")}):
             with self.subTest(image=image):
                 with self.assertRaises(AIProviderError) as failure:
                     generate_artwork("Quiet moon", model="configured-image", transport=FakeTransport({"data": [image]}))

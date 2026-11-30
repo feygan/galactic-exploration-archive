@@ -1,4 +1,4 @@
-"""Phase 4 regression checks for native-life continuity and report exports."""
+"""Check native-life continuity and report exports with invented survey evidence."""
 
 from copy import deepcopy
 from io import BytesIO
@@ -12,11 +12,11 @@ from survey_report import prepare_survey, render_survey_pdf, validate_baseline
 class SurveyReportTest(unittest.TestCase):
     def setUp(self):
         self.campaign = {
-            "gameId": 161, "raceId": 909, "gameDate": "2254-09-23",
-            "identity": {"raceTitle": "United Earth Coalition"},
+            "gameId": 5, "raceId": 7, "gameDate": "2184-04-22",
+            "identity": {"raceTitle": "Fixture Astronomical Society"},
         }
         self.body = {
-            "bodyId": 542, "systemId": 23, "starId": 8009, "name": "Survey World",
+            "bodyId": 9, "systemId": 23, "starId": 770041, "name": "Survey World",
             "dominantTerrain": "Temperate Forest", "bodyType": "Terrestrial",
             "surfaceTemperatureC": 14.2, "atmospherePressureAtm": 1.02,
             "hydrospherePercent": 67, "hydrosphereType": "Liquid", "surveyed": True,
@@ -25,7 +25,7 @@ class SurveyReportTest(unittest.TestCase):
                 "gases": [{"name": "Oxygen", "percentage": 20, "partialPressureAtm": 0.204}],
             },
         }
-        self.star = {"starId": 8009, "systemId": 23, "name": "Star A", "spectralType": "G2V"}
+        self.star = {"starId": 770041, "systemId": 23, "name": "Star A", "spectralType": "G2V"}
         self.system = {"systemId": 23, "name": "Lakeview", "ageGyr": 4.4}
 
     def prepare(self, **kwargs):
@@ -37,7 +37,7 @@ class SurveyReportTest(unittest.TestCase):
             roll.assert_called_once_with(100)
             self.assertTrue(validate_baseline(first["baseline"]))
             self.assertEqual(first["baseline"]["nativeStatus"], "native-life")
-            self.campaign["gameDate"] = "2254-10-01"
+            self.campaign["gameDate"] = "2184-04-30"
             self.body["surfaceTemperatureC"] = 15.8
             self.body["dominantTerrain"] = "Jungle"
             second = self.prepare(mode="resurvey", previous=first)
@@ -55,7 +55,7 @@ class SurveyReportTest(unittest.TestCase):
         wrong["evidence"]["starId"] = 123456
         with self.assertRaisesRegex(ArchiveError, "different body"):
             self.prepare(mode="resurvey", previous=wrong)
-        self.campaign["gameDate"] = "2254-01-01"
+        self.campaign["gameDate"] = "2184-01-01"
         with self.assertRaisesRegex(ArchiveError, "after the current"):
             self.prepare(mode="resurvey", previous=first)
         self.assertFalse(validate_baseline(first["baseline"] | {"nativeStatus": []}))
@@ -89,10 +89,10 @@ class SurveyReportTest(unittest.TestCase):
         self.body.update(bodyClass=2, orbitalDistanceUnit="km", tidallyLocked=True, surveyed=False,
                          atmospherePressureAtm=0, surfaceTemperatureC=-123)
         initial = self.prepare()
-        self.assertIn("Survey World in the Lakeview system", initial["sections"][0]["paragraphs"][0])
-        self.assertEqual(initial["sections"][1]["title"], "Vacuum exposure and cold traps")
-        context = next(part for part in initial["sections"] if part["title"] == "Expedition context")
-        self.assertIn("synchronisation with its parent", " ".join(context["paragraphs"]))
+        self.assertIn("Survey World", initial["sections"][0]["paragraphs"][0])
+        context = next(part for part in initial["sections"] if part.get("key") == "environment")
+        self.assertIn("stellar illumination", " ".join(context["paragraphs"]))
+        self.assertIn("parent world", " ".join(context["paragraphs"]))
         self.body["surveyed"] = True
         revision = self.prepare(mode="resurvey", previous=initial)
         self.assertIn("The geological survey is now marked complete.", revision["sections"][1]["paragraphs"])
@@ -102,13 +102,28 @@ class SurveyReportTest(unittest.TestCase):
                          dominantTerrain="Barren", tidallyLocked=True)
         self.body["atmosphere"] = {"pressureAtm": 0, "gases": []}
         report = self.prepare()
-        self.assertEqual(report["sections"][1]["title"], "Atmospheric circulation and vertical structure")
+        self.assertIn("atmosphere", report["sections"][0]["title"].lower())
         self.assertEqual(report["baseline"]["nativeStatus"], "undetermined")
         self.assertIsNone(report["evidence"]["observations"]["atmospherePressureAtm"])
         text = " ".join(paragraph for part in report["sections"] for paragraph in part["paragraphs"])
-        self.assertIn("no reference altitude", text)
+        self.assertIn("pressure reference altitude", text)
         self.assertNotIn("Barren", text)
         self.assertNotIn("zero surface pressure", text)
+
+    def test_survey_register_retains_only_companions_in_the_surveyed_system(self):
+        self.body.update(orbitalDistance=0.3, orbitalDistanceUnit="AU", eccentricity=0.1,
+                         orbitalPeriodHours=2900, rotationHours=2900, axialTiltDegrees=0)
+        self.star["luminositySolar"] = 0.006
+        same_system = {"starId": 770042, "systemId": 23, "name": "Star B", "spectralType": "M5V",
+                       "luminositySolar": 0.012}
+        distant = same_system | {"starId": 770101, "systemId": 11, "name": "Other system's star"}
+        report = self.prepare(companions=[self.star, same_system, distant])
+        record = next(part for part in report["sections"] if part["title"] == "Survey Record")
+        self.assertIn("Orbit and rotation", record["subheadings"])
+        self.assertIn("Stellar environment", record["subheadings"])
+        self.assertIn("Orbital period   2,900 h", record["paragraphs"])
+        self.assertEqual([companion["name"] for companion in report["evidence"]["observations"]["companionStars"]],
+                         ["Star B"])
 
     def test_resurvey_uses_known_ruin_count_without_inventing_recoveries(self):
         self.body["ruins"] = {"description": "Ruined Outpost", "civilisation": "Prior Survey Builders", "remainingRecoverySites": 10}
@@ -135,12 +150,14 @@ class SurveyReportTest(unittest.TestCase):
         })
         reader = PdfReader(BytesIO(report))
         text = "\n".join(page.extract_text() for page in reader.pages)
-        self.assertEqual(reader.metadata.author, "United Earth Coalition")
+        self.assertEqual(reader.metadata.author, "Fixture Astronomical Society")
+        self.assertIn("Physical profile", text)
+        self.assertIn("Thermal baseline", text)
         self.assertIn("Survey Archive", text)
-        self.assertIn("Survey date 23 September 2254", text)
+        self.assertIn("Survey date 22 April 2184", text)
         self.assertIn("Survey location Survey World, Star A, Lakeview system", text)
         self.assertIn("Local survey plate", text)
-        self.assertNotIn("8009", text)
+        self.assertNotIn("770041", text)
         self.assertNotIn("d100", text)
         plate = reader.pages[-1]
         self.assertGreater(plate.mediabox.width, plate.mediabox.height)

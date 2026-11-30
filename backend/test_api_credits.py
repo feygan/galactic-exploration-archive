@@ -3,6 +3,7 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import io
+import json
 import os
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -14,7 +15,7 @@ from ai_provider import AIProviderError, generate_artwork, generate_narrative
 from api_credit_rates import estimate_charge
 from api_credits import CreditLedger, observe
 from source import ArchiveError
-from test_ai_provider import EVIDENCE, FakeTransport, PNG, SECRET
+from test_ai_provider import EVIDENCE, FakeTransport, PNG, MOCK_AUTH_VALUE, SURVEY_SECTIONS
 
 
 TEXT = {
@@ -26,7 +27,7 @@ TEXT = {
         "input_tokens_details": {"cached_tokens": 200},
         "output_tokens_details": {"reasoning_tokens": 100},
     },
-    "output": [{"type": "message", "content": [{"type": "output_text", "text": "Report."}]}],
+    "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(SURVEY_SECTIONS)}]}],
 }
 IMAGE = {
     "usage": {"input_tokens": 400, "output_tokens": 2000,
@@ -61,7 +62,7 @@ class LedgerTests(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.ledger = CreditLedger(directory.name)
-        env = patch.dict(os.environ, {"OPENAI_API_KEY": SECRET})
+        env = patch.dict(os.environ, {"OPENAI_API_KEY": MOCK_AUTH_VALUE})
         env.start()
         self.addCleanup(env.stop)
 
@@ -98,7 +99,7 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(result["unknownCount"], 1)
         self.assertEqual(result["pendingCount"], 0)
         self.assertEqual(result["lastStatus"], "unknown")
-        self.assertNotIn(SECRET.encode(), self.ledger.path.read_bytes())
+        self.assertNotIn(MOCK_AUTH_VALUE.encode(), self.ledger.path.read_bytes())
 
     def test_http_rejection_timeout_and_returned_error_usage(self):
         self.ledger.save({"amountUsd": "3"})
