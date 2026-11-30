@@ -136,6 +136,11 @@ def build_release(tag, runtime_zip, output):
         environment = {key: value for key, value in os.environ.items()
                        if key.upper() not in ("OPENAI_API_KEY", "PYTHONPATH", "PYTHONHOME")}
         environment["PYTHONPATH"] = str(staging / "backend" / "vendor")
+        test_temp = workspace / "test-temp"
+        test_temp.mkdir()
+        # Hosted Windows can supply an aliased user temp path. Backup tests
+        # exercise real files and require the original, resolved path.
+        environment["TMPDIR"] = str(test_temp.resolve())
         subprocess.run(
             [python, "-s", "-B", "-X", "utf8", "-m", "unittest", "discover",
              "-s", "backend", "-p", "test_*.py"],
