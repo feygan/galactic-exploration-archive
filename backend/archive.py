@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import sqlite3
 
 import artwork
@@ -27,6 +28,24 @@ EMPTY_STATE = {
 ARCHIVE_SCHEMA_VERSION = 1
 ARCHIVE_APPLICATION_ID = 0x47454131
 REPORT_EVIDENCE_VERSION = 2
+
+
+def purge_report_previews(root, files):
+    directory = root / "dossier-files"
+    try:
+        if directory.resolve() != directory:
+            return
+    except (OSError, RuntimeError):
+        return
+    for row in files:
+        file_id, suffix = row["id"], row["suffix"]
+        if not re.fullmatch(r"[0-9a-f]{32}", file_id) or suffix not in (".pdf", ".json"):
+            continue
+        try:
+            (directory / (file_id + suffix)).unlink(missing_ok=True)
+        except OSError:
+            # Windows may have the preview open. The archive no longer grants access to it.
+            continue
 
 
 def utc_now():
@@ -441,6 +460,28 @@ class Archive:
             _revision, record = self.read_record(conn)
             self.require_record(record)
             return history_assets.file(conn, record, self.file.parent, request)
+
+    def deleteEventReport(self, request):
+        return self.delete_report_version(request, history_assets.delete)
+
+    def deleteDossier(self, request):
+        return self.delete_report_version(request, dossier.delete_report, survey=True)
+
+    def delete_report_version(self, request, remove, *, survey=False):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            manifest, removed_files = remove(conn, record, request)
+            report_id = request["reportId"]
+            notifications.dismiss_report(conn, report_id)
+            if survey:
+                summary = record["latestSummary"]
+                summary["reportsNeedingAttention"] = [item for item in summary.get("reportsNeedingAttention", [])
+                                                    if item.get("reportId") != report_id]
+                notifications.resolve_stale(conn, dossier.stale_reports(conn, record))
+            self.save_record(conn, revision, record)
+        purge_report_previews(self.file.parent, removed_files)
+        return manifest | {"removedFileIds": [row["id"] for row in removed_files]}
 
     def dossier(self, request):
         with self.connect() as conn:

@@ -12,6 +12,7 @@ const icons = {
   spark: '<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/>',
   upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/>',
   download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  trash: '<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7"/>',
   external: '<path d="M13 4h7v7m0-7-9 9m6-1v8H4V7h8"/>',
   print: '<path d="M7 8V3h10v5M7 16H4V9h16v7h-3M7 13h10v8H7zm10-2h.01"/>',
   previous: '<path d="m14 5-7 7 7 7"/>',
@@ -146,6 +147,7 @@ function documentMarkup(report, activeFile) {
         ((report.files || []).length > 1 ? '<select data-dossier-file aria-label="Report format">' + fileOptions + '</select>' : '') +
         command('export', actionFile, 'download', '', activeFile ? '' : ' disabled') +
         command('external', 'Open externally', 'external', '', activeFile ? '' : ' disabled') +
+        command('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
       '</div></header>' +
     '<div class="dossier-document-controls" data-dossier-pdf-controls hidden>' +
       '<div class="dossier-document-navigation">' + tool('previous-page', 'Previous page', 'previous') +
@@ -638,6 +640,26 @@ export function createDossierView({
     }, { once: true });
   }
 
+  function confirmReportDelete() {
+    const report = activeReport();
+    if (!report) return;
+    const candidate = scopeVersion;
+    const details = [report.reportIdentifier, isoDate(report.createdAt)].filter(Boolean).join(' · ');
+    showDialog('Delete this report?', '<form data-dossier-delete-form class="dossier-dialog-form">' +
+      '<p><strong>' + escape(report.title || labelReport(report)) + '</strong>' +
+      (details ? '<br>' + escape(details) : '') + '</p>' +
+      '<p>This permanently removes the selected report and its files from the archive.</p>' +
+      '<footer class="dossier-dialog-actions">' + command('cancel-dialog', 'Cancel', '', '', ' autofocus') +
+      '<button type="submit" class="dossier-button">' + icon('trash') + '<span>Delete report</span></button></footer></form>');
+    find('[data-dossier-delete-form]')?.addEventListener('submit', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!find('[data-dossier-dialog]')?.open || operation || !scopesMatch(candidate) || activeReport()?.id !== report.id) return;
+      closeDialog();
+      void mutate('deleteDossier', { reportId: report.id, confirmDeletion: true }, 'Deleting report.', 'Report deleted.');
+    });
+  }
+
 
   async function chooseFile(kind) {
     if (operation || typeof pickFile !== 'function') return;
@@ -661,7 +683,7 @@ export function createDossierView({
       adopt(data, !artwork, artwork);
       draw();
       const focus = artwork ? '[data-dossier-artwork][aria-pressed="true"]' : '[data-dossier-report][aria-pressed="true"]';
-      find(focus)?.focus();
+      (find(focus) || find('[data-dossier-action="import-report"]'))?.focus();
     }, success);
   }
 
@@ -725,6 +747,9 @@ export function createDossierView({
         if (record.canGenerate && !record.needsSync) {
           showDialog(record.reports.length ? 'Generate report revision' : 'Generate survey report', generationMarkup(record, reportDraft));
         }
+        break;
+      case 'delete-report':
+        confirmReportDelete();
         break;
       case 'import-report':
         void chooseFile('report');

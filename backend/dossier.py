@@ -120,6 +120,43 @@ def report_rows(conn, body_id, selection):
     return [row for row in rows if json.loads(row["identity"]) == selection]
 
 
+def confirmed_report_id(request):
+    if request.get("confirmDeletion") is not True:
+        raise ArchiveError("deletion_confirmation_required", "Confirm deletion of the selected report version.")
+    report_id = request.get("reportId")
+    if not isinstance(report_id, str) or re.fullmatch("[0-9a-f]{32}", report_id) is None:
+        raise ArchiveError("report_unavailable", "Select an existing report version for this record.")
+    return report_id
+
+
+def delete_report(conn, record, request):
+    report_id = confirmed_report_id(request)
+    body_id = request.get("bodyId")
+    _campaign, _body, _star, _system, selection, _ready = context(record, body_id)
+    row = conn.execute(
+        "SELECT identity FROM survey_reports WHERE id = ? AND body_id = ?", (report_id, body_id),
+    ).fetchone() if installed(conn) else None
+    if row is None or json.loads(row["identity"]) != selection:
+        raise ArchiveError("report_unavailable", "Select an existing report version for this body.")
+
+    assets = conn.execute(
+        """SELECT id, kind, suffix, identity FROM survey_assets
+           WHERE body_id = ? AND report_id = ?""", (body_id, report_id),
+    ).fetchall()
+    removed_files = []
+    for asset in assets:
+        if json.loads(asset["identity"]) != selection:
+            continue
+        if asset["kind"] == "artwork":
+            # Legacy artwork linked to a report still belongs in the body gallery.
+            conn.execute("UPDATE survey_assets SET report_id = NULL WHERE id = ?", (asset["id"],))
+        else:
+            conn.execute("DELETE FROM survey_assets WHERE id = ?", (asset["id"],))
+            removed_files.append({"id": asset["id"], "suffix": asset["suffix"]})
+    conn.execute("DELETE FROM survey_reports WHERE id = ? AND body_id = ?", (report_id, body_id))
+    return read_dossier(conn, record, body_id), removed_files
+
+
 def asset_manifest(row):
     return {
         "id": row["id"], "name": row["name"], "kind": row["kind"], "mimeType": row["mime_type"],

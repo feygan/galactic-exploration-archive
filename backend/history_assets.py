@@ -42,6 +42,24 @@ def manifest(conn, record, event_id):
     }
 
 
+def delete(conn, record, request):
+    report_id = dossier.confirmed_report_id(request)
+    event_id = request.get("eventId")
+    event_context(conn, record, event_id)
+    exists = table_exists(conn, "historical_reports") and conn.execute(
+        "SELECT 1 FROM historical_reports WHERE id = ? AND event_id = ?", (report_id, event_id),
+    ).fetchone()
+    if not exists:
+        raise ArchiveError("report_unavailable", "Select an existing report version for this event.")
+
+    removed_files = [dict(row) for row in conn.execute(
+        "SELECT id, suffix FROM historical_report_files WHERE report_id = ?", (report_id,),
+    )]
+    conn.execute("DELETE FROM historical_report_files WHERE report_id = ?", (report_id,))
+    conn.execute("DELETE FROM historical_reports WHERE id = ? AND event_id = ?", (report_id, event_id))
+    return manifest(conn, record, event_id), removed_files
+
+
 def prepare(conn, record, request):
     event = event_context(conn, record, request.get("eventId"))
     if event["reportCount"] and request.get("confirmRegeneration") is not True:

@@ -12,6 +12,7 @@ const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  trash: '<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7"/>',
   external: '<path d="M13 4h7v7m0-7-9 9m6-1v8H4V7h8"/>',
   print: '<path d="M7 8V3h10v5M7 16H4V9h16v7h-3M7 13h10v8H7zm10-2h.01"/>',
   expand: '<path d="M4 9V4h5m6 0h5v5m-5 11h5v-5M4 15v5h5"/>',
@@ -123,6 +124,7 @@ function reportDocument(record, report, file) {
       '<select id="event-report-format">' + formats.map(item => option(item.id, fileFormat(item), file?.id)).join('') + '</select>' : '') +
     (file ? button('export', 'Export ' + fileFormat(file), 'download') : '') +
     (file?.mimeType === 'application/pdf' ? button('external', 'Open externally', 'external') : '') +
+    button('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
     '</div></header>' +
     '<div class="dossier-document-controls" data-event-report-tools hidden>' +
     '<div class="dossier-document-navigation">' + tool('previous', 'Previous page', 'previous') +
@@ -405,6 +407,38 @@ export function createEventReportView({
     dialog.showModal();
   }
 
+  function confirmDelete() {
+    const dialog = find('[data-event-report-dialog]');
+    const report = activeReport();
+    if (!dialog || dialog.open || !report) return;
+    const attempt = scopeVersion;
+    const details = [report.reportIdentifier, date(report.createdAt)].filter(Boolean).join(' · ');
+    dialog.innerHTML = '<header><h3 id="event-report-dialog-title">Delete this report?</h3></header>' +
+      '<form class="dossier-dialog-form" data-event-report-delete>' +
+      '<p><strong>' + escape(report.title || styleLabel(record, report)) + '</strong>' +
+      (details ? '<br>' + escape(details) : '') + '</p>' +
+      '<p>This permanently removes the selected report and its files from the archive.</p>' +
+      '<footer class="dossier-dialog-actions">' + button('cancel', 'Cancel', '', '', ' autofocus') +
+      '<button type="submit" class="dossier-button">' + icon('trash') + '<span>Delete report</span></button></footer></form>';
+    dialog.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!dialog.open || busy || attempt !== scopeVersion || activeReport()?.id !== report.id) return;
+      const options = { eventId: scope.eventId, reportId: report.id, confirmDeletion: true };
+      dialog.close();
+      void act('Deleting report.', async () => {
+        const result = await request('deleteEventReport', options);
+        if (attempt === scopeVersion) {
+          adopt(result, result.latestReportId);
+          draw();
+          (find('[data-event-report-id][aria-pressed="true"]') || find('[data-event-report-action="back"]'))?.focus();
+        }
+        if (onChanged) void Promise.resolve().then(() => onChanged({ eventId: options.eventId })).catch(() => {});
+      }, 'Report deleted.');
+    });
+    dialog.showModal();
+  }
+
   function submit(event) {
     if (!event.target.matches('[data-event-report-generation]')) return;
     event.preventDefault();
@@ -512,6 +546,7 @@ export function createEventReportView({
       case 'artwork': onOpenArtwork?.('event', scope.eventId, { reportId: selectedId }); break;
       case 'retry': setNotice(); draw(); void load(); break;
       case 'generate': startDialog(); break;
+      case 'delete-report': confirmDelete(); break;
       case 'cancel': find('[data-event-report-dialog]').close(); break;
       case 'export': {
         const file = activeFile();

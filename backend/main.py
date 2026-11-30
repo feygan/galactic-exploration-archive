@@ -20,7 +20,7 @@ OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "route", "mapSettings",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
-    "eventReport", "generateEventReport", "eventReportFile",
+    "eventReport", "generateEventReport", "eventReportFile", "deleteEventReport", "deleteDossier",
     "search", "eventNote", "notifications", "notificationAction",
     "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork", "recordArtworkFile",
     "backupList", "backupCreate", "backupInspect", "backupRestore", "backupExport",

@@ -16,7 +16,8 @@ const OPERATIONS = new Set([
   "galaxy", "system", "mapSettings", "route", "dossier", "dossierPrompt",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
-  "eventReport", "generateEventReport", "search", "eventNote", "notifications", "notificationAction",
+  "eventReport", "generateEventReport", "deleteEventReport", "deleteDossier",
+  "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
   "backupList", "backupCreate", "backupInspect", "backupRestore"
 ]);
@@ -262,7 +263,7 @@ async function artifact(dataDirectory, query) {
       !stat.isFile() || stat.size > MAX_ARTIFACT_BYTES) {
     throw new Error("The archive file could not be opened safely.");
   }
-  return { path: file, name, kind: item.kind, mimeType };
+  return { path: file, name, kind: item.kind, mimeType, fileId: query.fileId };
 }
 
 function registerIpc(dataDirectory) {
@@ -419,6 +420,14 @@ function registerIpc(dataDirectory) {
       previewGrants.clear();
       importSelections.clear();
       backupSelections.clear();
+    }
+    if ((operation === "deleteEventReport" || operation === "deleteDossier") && result.ok) {
+      const { removedFileIds, ...manifest } = result.result;
+      const deleted = new Set(removedFileIds);
+      for (const [key, item] of previewGrants) {
+        if (deleted.has(item.fileId)) previewGrants.delete(key);
+      }
+      return { ...result, result: manifest };
     }
     return result;
   });

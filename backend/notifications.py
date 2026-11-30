@@ -38,6 +38,12 @@ def resolve_stale(conn, reviews):
     conn.executemany("UPDATE archive_notifications SET dismissed=1 WHERE id=?", [row for row in rows if row[0] not in current])
 
 
+def dismiss_report(conn, report_id):
+    if table_exists(conn, "archive_notifications"):
+        identity = sha256(f"report-complete:{report_id}".encode()).hexdigest()
+        conn.execute("UPDATE archive_notifications SET dismissed=1 WHERE id=?", (identity,))
+
+
 def list_items(conn):
     if not table_exists(conn, "archive_notifications"):
         return {"items": [], "unreadCount": 0}

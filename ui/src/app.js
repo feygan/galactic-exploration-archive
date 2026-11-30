@@ -17,7 +17,10 @@ const emptyBranding = {
 
 let state = null;
 let mountedSystemKey = null;
-const alertOperations = new Set(['generateDossier', 'importDossier', 'generateArtwork', 'generateEventReport', 'generateRecordArtwork']);
+const alertOperations = new Set([
+  'generateDossier', 'importDossier', 'generateArtwork', 'generateEventReport', 'generateRecordArtwork',
+  'deleteDossier', 'deleteEventReport',
+]);
 const view = {
   page: 'dashboard',
   systemId: null,

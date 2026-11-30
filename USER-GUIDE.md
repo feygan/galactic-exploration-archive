@@ -8,7 +8,7 @@ The application uses **ArchiveData** beside the executable when that folder is w
 
 ### Update an existing installation
 
-Close the archive. Extract `GalacticExplorationArchive-Phase8-Update.zip` into the folder **containing** your existing Galactic Exploration Archive folder. Allow Windows to replace the application files. Launch the archive and select **Sync** to enrich existing events from the retained log, related save records and the current survey. Open an event and choose **Generate another report** to use the new format. Earlier revisions stay available.
+Close the archive. Extract the update ZIP into the folder **containing** your existing Galactic Exploration Archive folder. Allow Windows to replace the application files. To enrich existing events after upgrading from Phase 7, launch the archive and select **Sync**. Open an event and choose **Generate another report** to use the new format.
 
 ### Archive data and configuration
 
@@ -78,7 +78,7 @@ The report opens with the date, location, verified participants and source. **Ev
 
 Both writing methods can add a **Dramatised reconstruction**. The offline method uses locally written scenes. OpenAI can write a longer scene with invented dialogue, crew, and plausible details. Treat the labelled scene as campaign fiction. Verified facts and dated context are available in the PDF and its JSON export.
 
-Use the viewer to zoom, navigate, print, or export PDF and JSON. Generate a new version when you want to pull in evidence from a later sync.
+Use the viewer to zoom, navigate, print, or export PDF and JSON. Generate a new version when you want to pull in evidence from a later sync. In an event report or planetary dossier, select a version in the report history and choose **Delete report**. Confirm to remove that version from the archive. Linked artwork and previously exported copies stay available.
 
 ## Historical Archive
 
