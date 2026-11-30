@@ -285,7 +285,7 @@ function openStar(star, label) {
   return action(label, 'star', 'stars', `data-origin="detail" data-star-id="${escapeText(star.starId)}"`, 'button-text');
 }
 
-function starDetails(star, model) {
+function starDetails(star, model, canOpenStellarReport) {
   const name = visibleStarName(star);
   const parent = model.stars.get(star.parentStarId) ?? model.starsByComponent.get(star.orbitingComponent);
   const companionStars = [...model.stars.values()].filter(candidate => candidate.starId !== star.starId &&
@@ -296,6 +296,7 @@ function starDetails(star, model) {
       <span class="system-body-sphere system-body-sphere-star" aria-hidden="true"></span>
       <div><span class="system-eyebrow">Stellar component</span><h2 id="system-detail-title">${escapeText(name)}</h2></div>
     </div>
+    ${canOpenStellarReport ? `<div class="system-detail-actions">${action('Open star report', 'star-report', 'reports', '', 'button-primary')}</div>` : ''}
     <dl class="system-facts">
       ${definition('Spectral type', star.spectralType || 'Unavailable')}
       ${definition('Effective temperature', valueLabel(star.effectiveTemperatureK, 'K', 0))}
@@ -322,7 +323,7 @@ function starDetails(star, model) {
 
 function detail(model, view) {
   const selectedStar = view.showStarDetails ? model.stars.get(view.starId) : null;
-  if (selectedStar) return starDetails(selectedStar, model);
+  if (selectedStar) return starDetails(selectedStar, model, view.canOpenStellarReport);
   const body = model.byBody.get(view.bodyId);
   if (!body) return `<div class="system-detail-empty">${icon('planet', 30)}<h2 id="system-detail-title">System details</h2><p>Choose a star or body from the orbit diagram or catalogue.</p></div>`;
   const star = model.stars.get(body.starId);
@@ -332,7 +333,7 @@ function detail(model, view) {
   const color = physicalStyle(body);
   return `<div class="system-body-hero"><span class="system-body-sphere system-body-sphere-${color}" aria-hidden="true"></span>
     <div><span class="system-eyebrow">${escapeText(body.bodyType || bodyClass(body))}</span><h2 id="system-detail-title">${escapeText(body.name)}</h2><span class="system-survey-status ${body.surveyed ? 'system-survey-done' : ''}">${surveyLabel(body.surveyed)}</span></div></div>
-    ${view.canOpenDossier ? `<div class="system-body-actions">${action('Open dossier', 'dossier', 'reports', `data-body-id="${escapeText(body.bodyId)}"`, 'button-primary')}</div>` : ''}
+    ${view.canOpenDossier ? `<div class="system-detail-actions">${action('Open dossier', 'dossier', 'reports', `data-body-id="${escapeText(body.bodyId)}"`, 'button-primary')}</div>` : ''}
     <dl class="system-facts">
       ${definition('Host star', star ? visibleStarName(star) : 'Unavailable')}
       ${definition('Orbits', parent?.name || (star ? visibleStarName(star) : 'Unavailable'))}
@@ -416,6 +417,7 @@ function activeSystem(model, systems, view, allowBack) {
   return `<div class="system-topline">
     <div class="system-topline-actions">
       ${allowBack ? action('Galaxy Map', 'map', 'back', '', 'button-text') : ''}
+      ${view.canOpenStellarReport ? action('System report', 'system-report', 'reports', '', 'button-text') : ''}
       ${view.canOpenArtwork ? action('System artwork', 'artwork', 'stars', '', 'button-text') : ''}
     </div>
     <label class="form-field system-picker"><span>Known system</span>${systemSelector(systems, system.systemId)}</label>
@@ -453,7 +455,9 @@ function pickSystem(systems, allowBack, needsSync) {
 }
 
 function dataModel(data) {
-  const stars = new Map((data.stars ?? []).map(star => [star.starId, star]));
+  const stars = new Map((data.stars ?? [])
+    .filter(star => star.systemId === data.system.systemId && Number.isSafeInteger(star.starId))
+    .map(star => [star.starId, star]));
   const starsByComponent = new Map();
   const duplicateComponents = new Set();
   for (const star of stars.values()) {
@@ -484,7 +488,7 @@ function dataModel(data) {
   };
 }
 
-export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier, onOpenArtwork }) {
+export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier, onOpenArtwork, onOpenStellarReport }) {
   let container;
   let listeners;
   let model;
@@ -495,6 +499,7 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
     showStarDetails: false,
     canOpenDossier: typeof onOpenDossier === 'function',
     canOpenArtwork: typeof onOpenArtwork === 'function',
+    canOpenStellarReport: typeof onOpenStellarReport === 'function',
     query: '',
     group: 'all',
     hostFilter: null,
@@ -585,6 +590,14 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
         break;
       case 'artwork':
         if (model) onOpenArtwork?.('system', model.system.systemId);
+        break;
+      case 'system-report':
+        if (model) onOpenStellarReport?.(model.system.systemId, null);
+        break;
+      case 'star-report':
+        if (model && view.showStarDetails && model.stars.has(view.starId)) {
+          onOpenStellarReport?.(model.system.systemId, view.starId);
+        }
         break;
       case 'open':
         openConnection(Number(control.dataset.systemId));
@@ -699,7 +712,7 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
     }, { signal });
   }
 
-  async function mount(target, { systemId = null, bodyId = null, focusNote = false } = {}) {
+  async function mount(target, { systemId = null, bodyId = null, starId = null, focusNote = false } = {}) {
     destroy();
     if (!target) return;
     container = target;
@@ -721,9 +734,9 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
       }
       model = dataModel(result);
       view.bodyId = model.byBody.has(bodyId) ? bodyId : null;
-      view.showStarDetails = false;
+      view.showStarDetails = view.bodyId === null && model.stars.has(starId);
       const bodyStarId = model.byBody.get(view.bodyId)?.starId;
-      view.starId = model.stars.has(bodyStarId) ? bodyStarId : model.stars.keys().next().value;
+      view.starId = view.showStarDetails ? starId : model.stars.has(bodyStarId) ? bodyStarId : model.stars.keys().next().value;
       view.query = '';
       view.group = 'all';
       view.hostFilter = null;
@@ -736,7 +749,7 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
         const scope = view.bodyId != null ? 'body' : 'system';
         container.querySelector('[data-note-scope="' + scope + '"] textarea')?.focus();
       } else {
-        region('heading')?.focus({ preventScroll: true });
+        region(view.showStarDetails ? 'detail' : 'heading')?.focus({ preventScroll: true });
       }
     } catch (error) {
       if (sequence !== activeSequence) return;

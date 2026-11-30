@@ -21,12 +21,13 @@ OPERATIONS = (
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
     "eventReport", "generateEventReport", "eventReportFile", "deleteEventReport", "deleteDossier",
+    "stellarReport", "generateStellarReport", "stellarReportFile", "deleteStellarReport",
     "search", "eventNote", "notifications", "notificationAction",
     "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork", "recordArtworkFile",
     "backupList", "backupCreate", "backupInspect", "backupRestore", "backupExport",
 )
 
-ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateArtwork", "generateRecordArtwork"}
+ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport", "generateArtwork", "generateRecordArtwork"}
 
 
 def log_error(data_dir, operation, error):

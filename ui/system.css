@@ -106,7 +106,7 @@
 
 .system-body-hero { display: flex; align-items: center; gap: 13px; margin-bottom: 15px; }
 .system-body-hero h2 { margin: 2px 0 6px; font-size: clamp(19px, 2.5vw, 28px); overflow-wrap: anywhere; }
-.system-body-actions { margin: -4px 0 12px; }
+.system-detail-actions { margin: -4px 0 12px; }
 .system-body-sphere { width: 52px; aspect-ratio: 1; flex: 0 0 52px; border: 1px solid #72b5ca64; border-radius: 50%; box-shadow: 0 0 16px #4da7d525, inset -9px -8px 17px #151f46; background: radial-gradient(circle at 31% 24%, #c3ecff, #5b9cb3 47%, #2d5275 77%, #1b273c); }
 .system-body-sphere-giant { background: radial-gradient(ellipse at 16% 14%, #fbe7ba9d 0, transparent 56%), repeating-linear-gradient(155deg, #967253 0 6px, #c6a480 6px 11px, #a8755b 11px 13px, #ae9680 13px 17px); }
 .system-body-sphere-ice { background: radial-gradient(circle at 30% 25%, #e9fcff, #97c7db 49%, #45698d 75%, #283651); }

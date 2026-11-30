@@ -17,14 +17,16 @@ const OPERATIONS = new Set([
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
   "eventReport", "generateEventReport", "deleteEventReport", "deleteDossier",
+  "stellarReport", "generateStellarReport", "deleteStellarReport",
   "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
   "backupList", "backupCreate", "backupInspect", "backupRestore"
 ]);
 const LONG_OPERATIONS = new Set([
-  "generateDossier", "generateArtwork", "generateEventReport", "generateRecordArtwork",
+  "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateRecordArtwork",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
+const REPORT_DELETIONS = new Set(["deleteEventReport", "deleteDossier", "deleteStellarReport"]);
 const IMPORT_OPERATIONS = new Map([
   ["importDossier", "report"], ["importArtwork", "artwork"], ["importRecordArtwork", "artwork"]
 ]);
@@ -248,6 +250,10 @@ async function artifact(dataDirectory, query) {
   } else if (Number.isSafeInteger(query.bodyId) && !Object.hasOwn(query, "eventId")) {
     operation = "dossierFile";
     scope = { bodyId: query.bodyId };
+  } else if (Number.isSafeInteger(query.systemId) && !Object.hasOwn(query, "eventId") && !Object.hasOwn(query, "bodyId") &&
+             (query.starId == null || Number.isSafeInteger(query.starId))) {
+    operation = "stellarReportFile";
+    scope = { systemId: query.systemId, starId: query.starId ?? null };
   } else {
     throw new Error("Choose a file belonging to this archive record.");
   }
@@ -421,7 +427,7 @@ function registerIpc(dataDirectory) {
       importSelections.clear();
       backupSelections.clear();
     }
-    if ((operation === "deleteEventReport" || operation === "deleteDossier") && result.ok) {
+    if (REPORT_DELETIONS.has(operation) && result.ok) {
       const { removedFileIds, ...manifest } = result.result;
       const deleted = new Set(removedFileIds);
       for (const [key, item] of previewGrants) {

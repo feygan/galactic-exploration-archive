@@ -87,14 +87,17 @@ function styleLabel(record, report) {
     label(report.template || report.kind) || 'Event report';
 }
 
-function overview(event) {
-  const when = date(event.gameDate, true);
-  const system = Number.isSafeInteger(event.systemId) ? button('system', escape(event.systemName || 'Open system'), 'system') : '';
+function overview(target, subject) {
+  const when = date(target.gameDate, true);
+  const title = label(subject) + ' report';
+  const category = subject === 'event' ? target.categoryLabel || label(target.kind) || 'Event' : title;
+  const system = Number.isSafeInteger(target.systemId) && subject !== 'system'
+    ? button('system', escape(target.systemName || 'Open system'), 'system') : '';
   return '<section class="dossier-banner event-report-banner" aria-labelledby="event-report-title">' +
-    '<div class="dossier-banner-content"><div class="dossier-breadcrumb">' + escape(event.categoryLabel || label(event.kind) || 'Event') +
+    '<div class="dossier-banner-content"><div class="dossier-breadcrumb">' + escape(category) +
     (when ? ' <span aria-hidden="true">/</span> ' + escape(when) : '') + '</div>' +
-    '<h2 id="event-report-title">' + escape(event.title || 'Event report') + '</h2>' +
-    (event.summary ? '<p>' + escape(event.summary) + '</p>' : '') + '</div>' + system + '</section>';
+    '<h2 id="event-report-title">' + escape(target.title || title) + '</h2>' +
+    (target.summary ? '<p>' + escape(target.summary) + '</p>' : '') + '</div>' + system + '</section>';
 }
 
 function reportHistory(record, activeId) {
@@ -111,11 +114,12 @@ function reportHistory(record, activeId) {
     }).join('') + '</div></aside>';
 }
 
-function reportDocument(record, report, file) {
+function reportDocument(record, report, file, subject) {
   const formats = (report.files || []).filter(item => ['application/pdf', 'application/json'].includes(item.mimeType));
-  const method = report.provider === 'openai' ? (report.model || 'OpenAI') : 'Offline template';
+  const method = report.provider === 'openai' ? (report.model || 'OpenAI') : subject === 'event' ? 'Offline template' : 'Offline writing';
+  const title = label(subject) + ' report';
   const details = [report.reportIdentifier, styleLabel(record, report), method, date(report.gameDate, true), report.classification];
-  return '<section class="dossier-document" aria-label="Event report viewer" data-event-report-document>' +
+  return '<section class="dossier-document" aria-label="' + title + ' viewer" data-event-report-document>' +
     '<header class="dossier-document-header"><div class="dossier-document-heading">' + icon('record') +
     '<div><h3>' + escape(report.title || styleLabel(record, report)) + '</h3>' +
     '<p>' + escape(details.filter(Boolean).join(' · ')) + '</p></div></div>' +
@@ -134,29 +138,37 @@ function reportDocument(record, report, file) {
     '<span data-event-report-zoom>Fit width</span>' + tool('zoom-in', 'Zoom in', 'plus') + tool('zoom-fit', 'Fit width', 'fit') + '</div>' +
     '<div class="dossier-document-view-actions">' + tool('print', 'Print report', 'print') +
     tool('expand', 'Full screen', 'expand') + '</div></div>' +
-    '<div class="dossier-document-viewport" tabindex="0" aria-label="Event report preview" data-event-report-viewport>' +
+    '<div class="dossier-document-viewport" tabindex="0" aria-label="' + title + ' preview" data-event-report-viewport>' +
     '<p class="dossier-preview-message" role="status" data-event-report-preview>Loading report.</p>' +
     '<canvas data-event-report-canvas hidden></canvas><pre class="event-report-json" data-event-report-json hidden></pre></div></section>';
 }
 
-function generationForm(record, draft = {}) {
+function defaultClassification(record, template) {
+  return record.reportClassifications?.[template] ?? record.reportClassification ?? '';
+}
+
+function generationForm(record, subject, draft = {}) {
   const previous = record.reports.length > 0;
   const openai = record.providers?.openai;
   const styles = record.templates || [];
-  const artwork = record.artwork || [];
+  const artwork = subject === 'star' ? [] : record.artwork || [];
   const template = styles.some(style => style.id === draft.template) ? draft.template : record.defaultTemplate;
   const provider = openai?.available && openai.textModel && draft.provider === 'openai' ? 'openai' : 'local';
   const classified = draft.overrideClassification;
-  const classification = classified ? draft.classification : record.reportClassifications?.[template];
+  const classification = classified ? draft.classification : defaultClassification(record, template);
+  const introduction = subject === 'event' ? 'Generate a report from the recorded event evidence.' :
+    'Generate an in-universe account of this ' + subject + ' using the recorded archive data.';
+  const offline = subject === 'event' ? 'Offline template' : 'Offline writing';
+  const providerNote = subject === 'event' ? 'OpenAI receives the event evidence to draft the interpretation.' :
+    'OpenAI receives the approved ' + subject + ' records to draft the account.';
   return '<form class="dossier-dialog-form" data-event-report-generation>' +
-    '<p>' + (previous ? 'The new report will become current. Earlier reports will stay in Report history.' :
-      'Generate a report from the recorded event evidence.') + '</p>' +
+    '<p>' + (previous ? 'The new report will become current. Earlier reports will stay in Report history.' : introduction) + '</p>' +
     '<label>Report style<select name="template" autofocus>' +
     styles.map(style => option(style.id, style.label, template)).join('') + '</select></label>' +
-    '<label>Writing method<select name="provider">' + option('local', 'Offline template', provider) +
+    '<label>Writing method<select name="provider">' + option('local', offline, provider) +
     (openai?.available && openai.textModel ? option('openai', 'OpenAI · ' + openai.textModel, provider) : '') + '</select></label>' +
     '<p class="dossier-muted" data-event-report-provider-note' + (provider === 'openai' ? '' : ' hidden') +
-    '>OpenAI receives the event evidence to draft the interpretation.</p>' +
+    '>' + providerNote + '</p>' +
     (artwork.length ? '<label>Report artwork<select name="artworkId">' + option('', 'No artwork', draft.artworkId || '') +
       artwork.map(item => option(item.id, item.name, draft.artworkId)).join('') + '</select></label>' : '') +
     '<label class="event-report-classification-toggle"><input type="checkbox" name="overrideClassification"' +
@@ -169,9 +181,37 @@ function generationForm(record, draft = {}) {
     '</button></footer></form>';
 }
 
-export function createEventReportView({
+const eventView = {
+  read: 'eventReport',
+  generate: 'generateEventReport',
+  remove: 'deleteEventReport',
+  identity: ({ eventId }) => ({ eventId }),
+  target: record => record.event,
+  subject: () => 'event',
+  artwork: ({ eventId }) => ['event', eventId],
+};
+
+const stellarView = {
+  read: 'stellarReport',
+  generate: 'generateStellarReport',
+  remove: 'deleteStellarReport',
+  identity: ({ systemId, starId = null }) => ({ systemId, starId }),
+  target: record => record.target,
+  subject: ({ starId }) => starId == null ? 'system' : 'star',
+  artwork: ({ systemId, starId }) => starId == null ? ['system', systemId] : null,
+};
+
+export function createEventReportView(callbacks) {
+  return createReportView(callbacks, eventView);
+}
+
+export function createStellarReportView(callbacks) {
+  return createReportView(callbacks, stellarView);
+}
+
+function createReportView({
   request, previewFile, saveFile, openExternal, printPdf, onBack, onOpenSystem, onOpenArtwork, onChanged,
-}) {
+}, configuration) {
   let container, scope, listeners, record, selectedId, selectedFile, notice, failed, busy, generationDraft;
   let scopeVersion = 0;
   let loadVersion = 0;
@@ -184,7 +224,9 @@ export function createEventReportView({
   const find = selector => container?.querySelector(selector);
   const activeReport = () => record?.reports.find(report => report.id === selectedId);
   const activeFile = () => activeReport()?.files.find(file => file.id === selectedFile);
-  const payload = file => ({ eventId: scope.eventId, fileId: file.id });
+  const subject = () => configuration.subject(scope.identity);
+  const mayGenerate = () => record?.canGenerate !== false;
+  const payload = file => ({ ...scope.identity, fileId: file.id });
 
   function setPreviewMessage(text, isError = false) {
     const message = find('[data-event-report-preview]');
@@ -232,25 +274,28 @@ export function createEventReportView({
   function draw() {
     if (!container) return;
     clearPreview();
-    const back = button('back', 'Back to event', 'back', 'dossier-quiet');
+    const subjectLabel = subject();
+    const back = button('back', 'Back to ' + subjectLabel, 'back', 'dossier-quiet');
     if (!record) {
       container.innerHTML = '<div class="dossier-page event-report-page"><header class="dossier-shell-top">' + back + '</header>' +
-        '<section class="dossier-empty"><p role="status">' + escape(notice || 'Loading the event report.') + '</p>' +
+        '<section class="dossier-empty"><p role="status">' + escape(notice || 'Loading the ' + subjectLabel + ' report.') + '</p>' +
         (failed ? button('retry', 'Try again', '') : '') + '</section></div>';
       return;
     }
     const report = activeReport();
+    const gallery = onOpenArtwork && configuration.artwork(scope.identity);
+    const generationStatus = mayGenerate() ? '' : '<p class="dossier-muted">Sync the Aurora save to refresh the available report evidence.</p>';
     container.innerHTML = '<div class="dossier-page event-report-page"><header class="dossier-shell-top">' + back + '</header>' +
-      overview(record.event) + '<p class="dossier-feedback" role="status" data-event-report-feedback hidden></p>' +
+      overview(configuration.target(record), subjectLabel) + '<p class="dossier-feedback" role="status" data-event-report-feedback hidden></p>' +
       '<div class="dossier-report-toolbar"><p class="dossier-muted">' +
       (record.reports.length ? record.reports.length + (record.reports.length === 1 ? ' report' : ' reports') : 'No reports archived') +
-      '</p><div class="event-report-toolbar-actions">' + (onOpenArtwork ? button('artwork', 'Event artwork', 'image') : '') +
+      '</p><div class="event-report-toolbar-actions">' + (gallery ? button('artwork', label(gallery[0]) + ' artwork', 'image') : '') +
       button('generate', record.reports.length ? 'Generate another report' : 'Generate report', 'plus',
-        'dossier-primary', busy ? ' disabled' : '') + '</div></div>' +
-      (report ? '<div class="dossier-report-grid">' + reportDocument(record, report, activeFile()) +
+        'dossier-primary', busy || !mayGenerate() ? ' disabled' : '') + '</div></div>' + generationStatus +
+      (report ? '<div class="dossier-report-grid">' + reportDocument(record, report, activeFile(), subjectLabel) +
         reportHistory(record, selectedId) + '</div>' :
-        '<section class="dossier-empty"><span>' + icon('record') + '</span><h3>No event report yet</h3>' +
-        '<p>Generate a report to add it to this event.</p></section>') +
+        '<section class="dossier-empty"><span>' + icon('record') + '</span><h3>No ' + subjectLabel + ' report yet</h3>' +
+        (mayGenerate() ? '<p>Generate a report to add it to this ' + subjectLabel + '.</p>' : '') + '</section>') +
       '<dialog class="dossier-dialog" aria-labelledby="event-report-dialog-title" data-event-report-dialog></dialog></div>';
     setNotice(notice, failed);
     if (report) void preview();
@@ -259,7 +304,7 @@ export function createEventReportView({
   async function load() {
     const attempt = scopeVersion;
     try {
-      const result = await request('eventReport', { eventId: scope.eventId });
+      const result = await request(configuration.read, scope.identity);
       if (attempt !== scopeVersion) return;
       adopt(result, selectedId ?? scope.reportId, selectedFile);
       setNotice();
@@ -344,7 +389,7 @@ export function createEventReportView({
       if (file.mimeType === 'application/json') {
         fetcher = new AbortController();
         const response = await fetch(url, { signal: fetcher.signal });
-        if (!response.ok) throw new Error('The event record is unavailable.');
+        if (!response.ok) throw new Error('The report record is unavailable.');
         const content = await response.json();
         if (attempt !== loadVersion) return;
         const node = find('[data-event-report-json]');
@@ -395,15 +440,17 @@ export function createEventReportView({
         busy = false;
         container.removeAttribute('aria-busy');
         const generate = find('[data-event-report-action="generate"]');
-        if (generate) generate.disabled = false;
+        if (generate) generate.disabled = !mayGenerate();
       }
     }
   }
 
   function startDialog() {
     const dialog = find('[data-event-report-dialog]');
-    if (dialog.open) return;
-    dialog.innerHTML = '<header><h3 id="event-report-dialog-title">Generate event report</h3></header>' + generationForm(record, generationDraft);
+    if (!record || !dialog || dialog.open || !mayGenerate()) return;
+    const subjectLabel = subject();
+    dialog.innerHTML = '<header><h3 id="event-report-dialog-title">Generate ' + subjectLabel +
+      ' report</h3></header>' + generationForm(record, subjectLabel, generationDraft);
     dialog.showModal();
   }
 
@@ -424,16 +471,17 @@ export function createEventReportView({
       event.preventDefault();
       event.stopPropagation();
       if (!dialog.open || busy || attempt !== scopeVersion || activeReport()?.id !== report.id) return;
-      const options = { eventId: scope.eventId, reportId: report.id, confirmDeletion: true };
+      const identity = scope.identity;
+      const options = { ...identity, reportId: report.id, confirmDeletion: true };
       dialog.close();
       void act('Deleting report.', async () => {
-        const result = await request('deleteEventReport', options);
+        const result = await request(configuration.remove, options);
         if (attempt === scopeVersion) {
           adopt(result, result.latestReportId);
           draw();
           (find('[data-event-report-id][aria-pressed="true"]') || find('[data-event-report-action="back"]'))?.focus();
         }
-        if (onChanged) void Promise.resolve().then(() => onChanged({ eventId: options.eventId })).catch(() => {});
+        if (onChanged) void Promise.resolve().then(() => onChanged(identity)).catch(() => {});
       }, 'Report deleted.');
     });
     dialog.showModal();
@@ -443,22 +491,23 @@ export function createEventReportView({
     if (!event.target.matches('[data-event-report-generation]')) return;
     event.preventDefault();
     event.stopPropagation();
-    if (busy) return;
+    if (busy || !mayGenerate()) return;
     const { template, provider, artworkId, classification, overrideClassification } = Object.fromEntries(new FormData(event.target));
     generationDraft = { template, provider, artworkId, classification, overrideClassification };
-    const options = { eventId: scope.eventId, template, provider, confirmRegeneration: record.reports.length > 0 };
+    const identity = scope.identity;
+    const options = { ...identity, template, provider, confirmRegeneration: record.reports.length > 0 };
     if (artworkId) options.artworkId = artworkId;
     if (overrideClassification) options.classification = classification.trim();
     const attempt = scopeVersion;
     find('[data-event-report-dialog]').close();
-    void act('Generating event report.', async () => {
-      const result = await request('generateEventReport', options);
+    void act('Generating ' + subject() + ' report.', async () => {
+      const result = await request(configuration.generate, options);
       if (attempt === scopeVersion) {
         generationDraft = undefined;
         adopt(result, result.latestReportId);
         draw();
       }
-      if (onChanged) void Promise.resolve().then(() => onChanged({ eventId: options.eventId })).catch(() => {});
+      if (onChanged) void Promise.resolve().then(() => onChanged(identity)).catch(() => {});
       return true;
     }, 'Report generated and set current.');
   }
@@ -528,7 +577,7 @@ export function createEventReportView({
   function click(event) {
     const action = event.target.closest('[data-event-report-action]')?.dataset.eventReportAction;
     if (action === 'back') {
-      onBack?.({ eventId: scope.eventId });
+      onBack?.(scope.identity);
       return;
     }
     if (busy) return;
@@ -542,8 +591,12 @@ export function createEventReportView({
       return;
     }
     switch (action) {
-      case 'system': onOpenSystem?.(record.event.systemId); break;
-      case 'artwork': onOpenArtwork?.('event', scope.eventId, { reportId: selectedId }); break;
+      case 'system': onOpenSystem?.(configuration.target(record).systemId); break;
+      case 'artwork': {
+        const gallery = configuration.artwork(scope.identity);
+        if (gallery) onOpenArtwork?.(...gallery, { reportId: selectedId });
+        break;
+      }
       case 'retry': setNotice(); draw(); void load(); break;
       case 'generate': startDialog(); break;
       case 'delete-report': confirmDelete(); break;
@@ -586,18 +639,20 @@ export function createEventReportView({
     }
     if (event.target.matches('[data-event-report-generation] [name="template"]')) {
       const field = find('[data-event-report-classification] input');
-      if (field.disabled) field.value = record.reportClassifications?.[event.target.value] || '';
+      if (field.disabled) field.value = defaultClassification(record, event.target.value);
     }
   }
 
-  function mount(element, { eventId, revision = null, reportId = null }) {
-    if (element === container && scope.eventId === eventId && scope.revision === revision && scope.reportId === reportId) return;
-    const sameEvent = scope?.eventId === eventId;
-    const preserveId = sameEvent && scope?.reportId === reportId ? selectedId : reportId;
-    const preserveFile = sameEvent && scope?.reportId === reportId ? selectedFile : null;
-    const preserveDraft = sameEvent ? generationDraft : undefined;
+  function mount(element, { revision = null, reportId = null, ...options } = {}) {
+    const identity = configuration.identity(options);
+    const key = JSON.stringify(identity);
+    if (element === container && scope?.key === key && scope.revision === revision && scope.reportId === reportId) return;
+    const sameRecord = scope?.key === key;
+    const preserveId = sameRecord && scope.reportId === reportId ? selectedId : reportId;
+    const preserveFile = sameRecord && scope.reportId === reportId ? selectedFile : null;
+    const preserveDraft = sameRecord ? generationDraft : undefined;
     unmount();
-    scope = { eventId, revision, reportId };
+    scope = { identity, key, revision, reportId };
     container = element;
     selectedId = preserveId;
     selectedFile = preserveFile;

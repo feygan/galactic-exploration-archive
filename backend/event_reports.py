@@ -376,7 +376,7 @@ def fact_panel(document, styles, width):
     return table
 
 
-def render_event_pdf(document, *, artwork=None, emblem=None):
+def render_event_pdf(document, *, artwork=None, emblem=None, narrative_first=False):
     """Typeset a selectable-text field report with the existing archive styles."""
     try:
         from reportlab.lib import colors
@@ -420,8 +420,10 @@ def render_event_pdf(document, *, artwork=None, emblem=None):
         elements = [
             Spacer(1, 7), para(document["reportType"].upper(), title_kicker),
             para(document["headline"], styles["title"]), *title_branding(document, styles),
-            Spacer(1, 6), fact_panel(document, styles, width),
         ]
+        facts = fact_panel(document, styles, width)
+        if not narrative_first:
+            elements.extend([Spacer(1, 6), facts])
         supporting = []
         for part in document["sections"]:
             kind = part["kind"]
@@ -459,6 +461,8 @@ def render_event_pdf(document, *, artwork=None, emblem=None):
             else:
                 elements.extend([*supporting, *scene])
             supporting.clear()
+        if narrative_first:
+            elements.extend([para("From the archive", styles["section"]), facts])
         elements.extend(supporting)
         if artwork:
             pdf.addPageTemplates([
@@ -466,8 +470,8 @@ def render_event_pdf(document, *, artwork=None, emblem=None):
                 page_template("plate-landscape", landscape(A4), document, emblem),
             ])
             append_plate(elements, styles, {
-                "bytes": artwork, "kind": "custom", "title": "Event artwork",
-                "caption": "This illustration provides context for the recorded event.",
+                "bytes": artwork, "kind": "custom", "title": document.get("artworkTitle", "Event artwork"),
+                "caption": document.get("artworkCaption", "This illustration provides context for the recorded event."),
             }, following_template="event")
         pdf.build(elements)
         return buffer.getvalue()

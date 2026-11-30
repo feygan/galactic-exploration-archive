@@ -358,6 +358,7 @@ function pageContent(state, view) {
     case 'events': return '<div id="events-view" class="exploration-mount"></div>';
     case 'history': return '<div id="history-view" class="exploration-mount"></div>';
     case 'event-report': return '<div id="event-report-view" class="exploration-mount"></div>';
+    case 'stellar-report': return '<div id="stellar-report-view" class="exploration-mount"></div>';
     case 'search': return '<div id="search-view" class="exploration-mount"></div>';
     case 'notifications': return '<div id="notifications-view" class="exploration-mount"></div>';
     case 'artwork': return '<div id="artwork-view" class="exploration-mount"></div>';
@@ -366,9 +367,11 @@ function pageContent(state, view) {
 }
 
 export function app(state, view) {
-  const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', artwork: 'Archive artwork' }[view.page]
+  const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', artwork: 'Archive artwork',
+    'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? (pages[view.page] ?? pages.dashboard).title;
-  const activePage = { dossier: 'system', 'event-report': 'events', artwork: view.artworkKind === 'event' ? 'events' : 'system' }[view.page] ?? view.page;
+  const activePage = { dossier: 'system', 'event-report': 'events', 'stellar-report': 'system',
+    artwork: view.artworkKind === 'event' ? 'events' : 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
     ${sidebar(state, activePage)}
     <main class="main">

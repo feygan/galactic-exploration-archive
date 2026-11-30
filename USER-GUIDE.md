@@ -66,6 +66,14 @@ Use the artwork controls to import your own image or prepare an editable prompt 
 
 Optional hosted text and image generation uses the explicit model IDs entered in **Settings → AI and artwork**. Set the Windows environment variable `OPENAI_API_KEY`, restart the archive, and enable OpenAI there. The archive sends the approved report facts or the prompt only when you choose the hosted action. Offline generation needs no credentials.
 
+## System and star reports
+
+In **System Explorer**, choose **System report** to write about the whole system. To focus on one star, select it in the orbital view and choose **Open star report** in its details panel. An individual report uses that star as its subject and can describe its known companions and orbits in context.
+
+Choose **Expedition chronicle** for a bridge-side perspective, **Traveller’s gazetteer** for a visiting reader, or **Deep-space feature** for a more reflective account. Offline writing works without API access. Your configured OpenAI narrative model can write a longer, more individual account from the approved save data. Each report opens with the prose and keeps its fictional scene and recorded facts labelled. System reports can include artwork already saved for that system.
+
+Use the report viewer to export its PDF or JSON, browse revisions, or delete a selected version. Find saved reports by name or text in **Search**.
+
 ## Events and reports
 
 Open **Events** to review suggestions from the last and earlier syncs. Choose an event to see its in-game date, source, and available system information. Use **Generate report** to create an offline report or use your configured OpenAI narrative model. Generated reports are available on the event and in the exploration journal.

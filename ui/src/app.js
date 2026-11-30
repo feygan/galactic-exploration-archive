@@ -4,7 +4,7 @@ import { createSystemView } from './system.js';
 import { createDossierView } from './dossier.js';
 import { createEventsView } from './events.js';
 import { createHistoryView } from './history.js';
-import { createEventReportView } from './event-report.js';
+import { createEventReportView, createStellarReportView } from './event-report.js';
 import { createSearchView } from './search.js';
 import { createArtworkView } from './artwork.js';
 import { createNotificationsView } from './notifications.js';
@@ -19,11 +19,12 @@ let state = null;
 let mountedSystemKey = null;
 const alertOperations = new Set([
   'generateDossier', 'importDossier', 'generateArtwork', 'generateEventReport', 'generateRecordArtwork',
-  'deleteDossier', 'deleteEventReport',
+  'deleteDossier', 'deleteEventReport', 'generateStellarReport', 'deleteStellarReport',
 ]);
 const view = {
   page: 'dashboard',
   systemId: null,
+  starId: null,
   bodyId: null,
   focusMapSystemId: null,
   eventId: null,
@@ -33,6 +34,8 @@ const view = {
   eventReportId: null,
   dossierReportId: null,
   eventReportReturn: 'events',
+  stellarReportId: null,
+  stellarReportReturn: 'system',
   searchQuery: null,
   artworkKind: null,
   artworkId: null,
@@ -91,6 +94,7 @@ const reportFiles = {
 const galaxy = createGalaxyView({ request, onOpenSystem: openSystem });
 const system = createSystemView({
   request, onOpenSystem: openSystem, onOpenDossier: openDossier, onBack: openSystemMap, onOpenArtwork: openArtwork,
+  onOpenStellarReport: openStellarReport,
 });
 const dossier = createDossierView({
   request,
@@ -110,6 +114,10 @@ const eventReport = createEventReportView({
   request, ...reportFiles, onOpenSystem: openSystem, onBack: backFromEventReport,
   onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
 });
+const stellarReport = createStellarReportView({
+  request, ...reportFiles, onOpenSystem: openSystem, onBack: backFromStellarReport,
+  onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
+});
 const artwork = createArtworkView({
   request, ...reportFiles, pickFile: options => window.archive.pickFile(options),
   onBack: backFromArtwork, onOpenSystem: openSystem,
@@ -118,7 +126,7 @@ const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem })
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
 const archiveViews = {
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
-  'history-view': history, 'event-report-view': eventReport,
+  'history-view': history, 'event-report-view': eventReport, 'stellar-report-view': stellarReport,
   'search-view': archiveSearch, 'artwork-view': artwork, 'notifications-view': notifications,
 };
 
@@ -147,9 +155,10 @@ function updateNotificationBadge(unread = 0) {
   }
 }
 
-function openSystem(systemId, bodyId = null, focusNote = false) {
+function openSystem(systemId, bodyId = null, focusNote = false, starId = null) {
   view.systemId = systemId;
   view.bodyId = bodyId;
+  view.starId = starId;
   view.focusNote = focusNote;
   navigate('system');
 }
@@ -191,6 +200,19 @@ function backFromEventReport() {
   else navigate(view.eventReportReturn);
 }
 
+function openStellarReport(systemId, starId = null, reportId = null) {
+  view.stellarReportReturn = ['search', 'notifications'].includes(view.page) ? view.page : 'system';
+  view.systemId = systemId;
+  view.starId = starId;
+  view.stellarReportId = reportId;
+  navigate('stellar-report');
+}
+
+function backFromStellarReport({ systemId = view.systemId, starId = view.starId } = {}) {
+  if (view.stellarReportReturn === 'system') openSystem(systemId, null, false, starId);
+  else navigate(view.stellarReportReturn);
+}
+
 function openArtwork(kind, id, { reportId = null } = {}) {
   view.artworkReturn = { page: view.page, reportId };
   view.artworkKind = kind;
@@ -202,6 +224,7 @@ function backFromArtwork() {
   const origin = view.artworkReturn;
   if (!origin) return navigate('dashboard');
   if (origin.page === 'event-report') view.eventReportId = origin.reportId;
+  if (origin.page === 'stellar-report') view.stellarReportId = origin.reportId;
   navigate(origin.page);
 }
 
@@ -212,6 +235,7 @@ function openArchiveItem(item) {
     case 'body': openSystem(item.systemId, item.bodyId, focusNote); break;
     case 'event': openEvent(item.eventId, focusNote); break;
     case 'event-report': openEventReport(item.eventId, item.reportId); break;
+    case 'stellar-report': openStellarReport(item.systemId, item.starId, item.reportId); break;
     case 'dossier': openDossier(item.systemId, item.bodyId, item.reportId); break;
     case 'history-event': openHistory(item.eventId); break;
     case 'milestone': openHistory(null, item.milestoneId); break;
@@ -245,10 +269,11 @@ function renderExploration(previousMount) {
   const revision = state.dashboard?.lastSyncedAt ?? null;
   const component = archiveViews[target.id];
   if (component) {
+    const reportIds = { dossier: view.dossierReportId, 'event-report': view.eventReportId, 'stellar-report': view.stellarReportId };
     component.mount(target, {
-      revision, systemId: view.systemId, bodyId: view.bodyId,
+      revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
       eventId: view.page === 'history' ? view.historyEventId : view.eventId,
-      reportId: view.page === 'dossier' ? view.dossierReportId : view.eventReportId,
+      reportId: reportIds[view.page],
       milestoneId: view.milestoneId,
       focusSystemId: view.focusMapSystemId,
       targetKind: view.artworkKind, targetId: view.artworkId,
@@ -259,9 +284,9 @@ function renderExploration(previousMount) {
     if (view.page === 'events') view.focusNote = false;
     return;
   }
-  const systemKey = JSON.stringify([view.systemId, view.bodyId, revision]);
+  const systemKey = JSON.stringify([view.systemId, view.bodyId, view.starId, revision]);
   if (!preserve || mountedSystemKey !== systemKey) {
-    system.mount(target, { systemId: view.systemId, bodyId: view.bodyId, focusNote: view.focusNote });
+    system.mount(target, { systemId: view.systemId, bodyId: view.bodyId, starId: view.starId, focusNote: view.focusNote });
     view.focusNote = false;
     mountedSystemKey = systemKey;
   }
@@ -529,6 +554,7 @@ async function restoreBackup() {
     view.backups = null;
     view.systemId = null;
     view.bodyId = null;
+    view.starId = null;
     view.eventId = null;
     view.historyEventId = null;
     view.milestoneId = null;

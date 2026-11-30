@@ -16,6 +16,7 @@ import history_assets
 import notes
 import notifications
 import search
+import stellar_reports
 from exploration import galaxy, map_settings, needs_sync, system_detail, update_map_settings
 from source import ArchiveError, open_snapshot
 
@@ -460,6 +461,35 @@ class Archive:
             _revision, record = self.read_record(conn)
             self.require_record(record)
             return history_assets.file(conn, record, self.file.parent, request)
+
+    def stellarReport(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return stellar_reports.manifest(conn, record, request)
+
+    def generateStellarReport(self, request):
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            scope, document, files = stellar_reports.prepare(conn, record, request)
+        with self.connect(write=True) as conn:
+            self.assert_revision(conn, revision)
+            report_id = stellar_reports.save(conn, scope, document, files)
+            self.save_record(conn, revision, record)
+            notifications.add(conn, "report-complete", "Star report ready" if request.get("starId") is not None else "System report ready",
+                              document["title"], key=report_id, action={"kind": "stellar-report", "systemId": request["systemId"],
+                              "starId": request.get("starId"), "reportId": report_id, "label": "Open report"})
+            return stellar_reports.manifest(conn, record, request)
+
+    def stellarReportFile(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return stellar_reports.file(conn, record, self.file.parent, request)
+
+    def deleteStellarReport(self, request):
+        return self.delete_report_version(request, stellar_reports.delete)
 
     def deleteEventReport(self, request):
         return self.delete_report_version(request, history_assets.delete)

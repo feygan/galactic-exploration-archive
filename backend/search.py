@@ -174,6 +174,20 @@ def survey_candidates(conn, record):
             )
 
 
+def stellar_candidates(conn, record):
+    from stellar_reports import visible_reports
+
+    for report in visible_reports(conn, record):
+        document = report["document"]
+        label = "System report" if report["starId"] is None else "Star report"
+        yield "reports", Candidate(
+            report["reportId"], compact(document.get("title")) or report["starName"] or report["systemName"],
+            title_line(label, report_label(document), report["starName"], report["systemName"], document.get("gameDate")),
+            document_text(document), {"kind": "stellar-report", "systemId": report["systemId"],
+                                      "starId": report["starId"], "reportId": report["reportId"]},
+        )
+
+
 def event_candidates(conn, approved_events):
     for event in approved_events.values():
         category = history.CATEGORIES.get(event["kind"], "Event")
@@ -297,7 +311,8 @@ def archive_search(conn, record, request):
     campaign = record["campaign"]
     approved_events = {event["id"]: event for event in history.events(conn, record, {})}
     sources = (
-        system_and_body_candidates(campaign), survey_candidates(conn, record), event_candidates(conn, approved_events),
+        system_and_body_candidates(campaign), survey_candidates(conn, record), stellar_candidates(conn, record),
+        event_candidates(conn, approved_events),
         milestone_candidates(conn, campaign), note_candidates(conn, record),
     )
     for source in sources:
