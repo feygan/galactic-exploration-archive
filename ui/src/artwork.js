@@ -97,6 +97,32 @@ function artworkList(record, entry) {
         '</small></span></button>').join('') + '</div>' : '') + '</aside>';
 }
 
+function governorLocation(portrait) {
+  const setting = portrait?.governorSetting;
+  return [...new Set([setting?.colonyName, setting?.bodyName, setting?.systemName].filter(Boolean))].join(' · ');
+}
+
+function governorContextText(portrait) {
+  const location = governorLocation(portrait);
+  const reference = portrait?.colonyReference?.artworkName;
+  return [location && 'Governor setting · ' + location, reference && 'Colony artwork reference · ' + reference]
+    .filter(Boolean).join(' | ');
+}
+
+function fictionalPresentation(portrait) {
+  const appearance = portrait?.appearance;
+  const label = { male: 'Male', female: 'Female' }[appearance?.presentation];
+  const basis = { name: 'Name cue', fallback: '50/50 selection' }[appearance?.basis];
+  return label ? [label, basis].filter(Boolean).join(' · ') : '';
+}
+
+function commanderReferenceText(portrait) {
+  const image = portrait?.colonyReference?.artworkName;
+  if (image) return ' Include the saved colony image “' + escape(image) + '” as an environmental reference.';
+  if (!portrait || portrait.governorSetting) return ' When available, include an image from the governed colony as an environmental reference.';
+  return '';
+}
+
 function artworkDisplay(record, entry, canUseInReport) {
   if (!entry) return '<section class="dossier-artwork-preview"><div class="dossier-empty">' + icon('image', 30) +
     '<h3>' + (record.classStandard && record.targetKind === 'ship' ? 'No individual ship artwork' : 'No artwork linked') +
@@ -107,11 +133,15 @@ function artworkDisplay(record, entry, canUseInReport) {
   const visualStyle = settings.visualStyleLabel ?? record.visualStyles?.find(item => item.id === settings.visualStyle)?.label;
   const theme = settings.themeLabel ?? record.themes?.find(item => item.id === settings.theme)?.label;
   const biosphere = settings.biosphereLabel ?? record.biospheres?.find(item => item.id === settings.biosphere)?.label;
+  const portrait = record.targetKind === 'commander' ? settings.portrait : null;
+  const age = Number.isFinite(portrait?.ageYears) ? portrait.ageYears + ' years' : '';
   const dimensions = Number.isFinite(settings.width) && Number.isFinite(settings.height) ?
     settings.width + ' × ' + settings.height : '';
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
     [styleLabel(record), style], ['Visual style', visualStyle], [themeLabel(record), theme], ['Biosphere treatment', biosphere],
+    ['Portrait age', age], ['Fictional presentation', fictionalPresentation(portrait)],
+    ['Colony setting', governorLocation(portrait)], ['Colony artwork reference', portrait?.colonyReference?.artworkName],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
   ].filter(([, value]) => value).map(([key, value]) =>
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
@@ -217,10 +247,13 @@ function studio(record, draft) {
   const hasPresets = visualStyle || theme;
   const fields = hasPresets ? '<div class="dossier-artwork-fields record-artwork-presets">' +
     style + visualStyle + theme + biosphere + '</div>' : '';
+  const governorContext = record.targetKind === 'commander' ? governorContextText(draft.portrait) : '';
   return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
     '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
     '<form class="dossier-artwork-form" data-record-artwork-form>' +
     fields + '<div class="dossier-artwork-fields">' + (hasPresets ? '' : style) + imageSettings + '</div>' + source +
+    (record.targetKind === 'commander' ? '<p class="dossier-muted" role="status" data-governor-artwork-context' +
+      (governorContext ? '' : ' hidden') + '>' + escape(governorContext) + '</p>' : '') +
     (record.targetKind === 'fleet' ? '<section data-fleet-class-references>' + classReferencesMarkup(record, draft) + '</section>' : '') +
     (record.targetKind === 'colony' ? '<p class="dossier-muted" data-survey-biosphere-summary' +
       (record.surveyBiosphereSummary ? '' : ' hidden') + '>' + escape(record.surveyBiosphereSummary) + '</p>' : '') +
@@ -260,6 +293,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   let scopeVersion = 0;
   let previewVersion = 0;
   let promptVersion = 0;
+  let portraitVersion = 0;
   let classReferenceVersion = 0;
   let creativeSourceVersion = 0;
   const find = selector => container?.querySelector(selector);
@@ -267,7 +301,17 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
   const freshDraft = () => ({ style: '', visualStyle: null, theme: null, biosphere: null,
     size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
-    sourceReportId: undefined, preparedPrompt: null, referenceArtworkIds: {}, explicitTheme: false, explicitBiosphere: false });
+    sourceReportId: undefined, preparedPrompt: null, portrait: null,
+    referenceArtworkIds: {}, explicitTheme: false, explicitBiosphere: false });
+
+  function setPortraitContext(portrait) {
+    draft.portrait = portrait ?? null;
+    const region = find('[data-governor-artwork-context]');
+    if (!region) return;
+    const context = governorContextText(draft.portrait);
+    region.textContent = context;
+    region.hidden = !context;
+  }
 
   function referenceOptions() {
     if (scope.targetKind !== 'fleet' || !Array.isArray(album.classReferences) || !classReferencesReady(album, draft)) return {};
@@ -435,6 +479,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     draw();
     if (album && album.canPrepareArtwork !== false && Object.hasOwn(reportSourceLabels, album.targetKind) && !draft.prompt) {
       prompt({ focus: false });
+    } else if (album?.targetKind === 'commander' && album.canPrepareArtwork !== false) {
+      prompt({ focus: false, contextOnly: true });
     } else if (album?.targetKind === 'fleet' && !classReferencesReady(album, draft)) {
       refreshClassReferences();
     }
@@ -459,14 +505,15 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     }
   }
 
-  function prompt({ focus = true } = {}) {
+  function prompt({ focus = true, contextOnly = false } = {}) {
     const attempt = scopeVersion;
     const version = ++promptVersion;
+    const portraitRequest = scope.targetKind === 'commander' ? ++portraitVersion : null;
     const { style, visualStyle, theme, biosphere, sourceReportId } = draft;
     const references = referenceOptions();
     const referenceVersion = classReferenceVersion;
     const field = find('[name="prompt"]');
-    if (!focus && draft.preparedPrompt !== null) {
+    if (!focus && !contextOnly && draft.preparedPrompt !== null) {
       draft.prompt = field.value = '';
       draft.preparedPrompt = null;
     }
@@ -478,6 +525,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       const result = await request('recordArtworkPrompt', { ...target(), style, ...(visualStyle ? { visualStyle } : {}), ...(theme ? { theme } : {}),
         ...(biosphere ? { biosphere } : {}), sourceReportId, ...references });
       if (attempt === scopeVersion && referenceVersion === classReferenceVersion) adoptClassReferences(result);
+      if (portraitRequest === portraitVersion && attempt === scopeVersion && draft.sourceReportId === sourceReportId) {
+        setPortraitContext(result.portrait);
+      }
+      if (contextOnly) return true;
       if (!current()) return false;
       draft.prompt = draft.preparedPrompt = result.prompt;
       draft.previousArtworkId = null;
@@ -522,8 +573,9 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const referenceCount = scope.targetKind === 'fleet' ? classReferencesCount(album) : 0;
     const referenceText = referenceCount ? ' Include ' + referenceCount + ' saved ship class ' +
       (referenceCount === 1 ? 'image' : 'images') + ' as visual references.' : '';
+    const portraitReference = scope.targetKind === 'commander' ? commanderReferenceText(draft.portrait) : '';
     dialog.innerHTML = '<header><h3 id="record-artwork-confirm-title">' + (old ? 'Generate another image' : 'Generate image') + '</h3></header>' +
-      '<div class="dossier-dialog-form"><p>Send the current prompt' + context + ' to OpenAI?' + referenceText +
+      '<div class="dossier-dialog-form"><p>Send the current prompt' + context + ' to OpenAI?' + referenceText + portraitReference +
       (old ? ' Earlier artwork stays linked to this record.' : '') + '</p>' +
       '<footer class="dossier-dialog-actions">' + action('cancel', 'Cancel', '') +
       action('confirm', 'Generate image', 'generate', 'dossier-primary') + '</footer></div>';
@@ -615,6 +667,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         if (album.reportSources?.some(report => report.id === reportId)) draft.sourceReportId = reportId;
         else if (album.currentSnapshot !== false) draft.sourceReportId = null;
         if (album.targetKind === 'fleet') draft.referenceArtworkIds = {};
+        if (album.targetKind === 'commander') draft.portrait = null;
         draft.previousArtworkId = entry.id;
         const savedStyle = entry.settings?.style;
         const reusableStyle = album.legacyArtworkTypes?.[savedStyle] ?? savedStyle;
@@ -634,6 +687,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         if (qualities.some(([id]) => id === quality)) draft.quality = quality;
         draw();
         if (album.targetKind === 'fleet' && !classReferencesReady(album, draft)) refreshClassReferences();
+        if (album.targetKind === 'commander') prompt({ focus: false, contextOnly: true });
         find('[name="prompt"]').focus();
         break;
       }
@@ -689,6 +743,13 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       draft.referenceArtworkIds = {};
       if (album.targetKind === 'fleet') refreshClassReferences();
       if (album.targetKind === 'colony') { void refreshColonyCreativeOptions(); return; }
+      if (album.targetKind === 'commander') {
+        setPortraitContext(null);
+        if (draft.prompt && draft.prompt !== draft.preparedPrompt) {
+          prompt({ focus: false, contextOnly: true });
+          return;
+        }
+      }
     }
     if (field.name === 'referenceArtworkId' && event.type === 'change') {
       draft.referenceArtworkIds[field.dataset.fleetReferenceClass] = field.value;
@@ -707,6 +768,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     scope = { targetKind, targetId, revision, returnPage, sourceReportId };
     container = element;
     draft = same ? previous.draft : freshDraft();
+    if (targetKind === 'commander') draft.portrait = null;
     selectedId = same ? previous.selectedId : null;
     listeners = new AbortController();
     const config = { signal: listeners.signal };

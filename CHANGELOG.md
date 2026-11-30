@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.5.2](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.2)
+
+### Commander and governor portraits
+
+- Governor portraits use the assigned colony or confirmed sector headquarters for their setting. Views through windows follow the local terrain, atmosphere, and other available environmental records. When the exterior is uncertain, the portrait uses an enclosed interior.
+- Available artwork from the same colony can be sent as an environmental reference. The prompt uses it to carry over architecture, colour, and landscape details that fit the recorded world.
+- Commander portraits reflect the age recorded for the selected snapshot or report revision. Fictional casting uses recognisable given-name cues, with a stable 50/50 choice when a name is ambiguous or unfamiliar.
+
+[Commander artwork guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.5.2/USER-GUIDE.md#create-personnel-reports-and-portraits)
+
 ## [v2.5.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.1)
 
 ### Photorealistic sci-fi artwork

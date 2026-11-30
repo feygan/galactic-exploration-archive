@@ -1,7 +1,10 @@
 """Prepare an interpretive portrait from a synced commander or saved report."""
 
 import json
+from typing import NamedTuple
 
+from commander_appearance import appearance
+import governor_artwork
 import report_titles
 from commander_story import BRANCH_LABELS
 from creative_choices import selected
@@ -51,6 +54,19 @@ THEMES = {
 }
 
 
+class PortraitContext(NamedTuple):
+    age_years: int | None
+    appearance: dict
+    governor: governor_artwork.GovernorContext | None
+
+    def manifest(self):
+        return {
+            "ageYears": self.age_years, "appearance": self.appearance,
+            "governorSetting": self.governor.setting if self.governor else None,
+            "colonyReference": self.governor.reference if self.governor else None,
+        }
+
+
 def theme_value(value=None):
     return selected(THEMES, value, "commander artwork theme")
 
@@ -91,12 +107,18 @@ def report_options(conn, scope):
             for row in report_rows(conn, scope)]
 
 
-def portrait_prompt(evidence, style, *, theme=None, visual_direction=None):
+def recorded_age(evidence):
+    age = evidence.get("ageYears")
+    return age if type(age) is int and age > 0 else None
+
+
+def portrait_prompt(evidence, style, *, theme=None, visual_direction=None, portrait=None):
     style = LEGACY_TYPES.get(style, style)
     approved = {
         "subject": text(evidence.get("name"), 140), "branch": BRANCH_LABELS.get(evidence.get("branch")),
         "rank": text(evidence.get("rank"), 100), "speciality": text(evidence.get("specialty"), 140),
         "in-game date of record": text(evidence.get("snapshotDate"), 24),
+        "age in years": recorded_age(evidence),
     }
     if style in ("posting-portrait", "environmental-photo", "cinematic-still", "working-portrait"):
         approved["posting"] = text(evidence.get("assignment"), 180)
@@ -104,17 +126,30 @@ def portrait_prompt(evidence, style, *, theme=None, visual_direction=None):
     instructions = (visual_direction + "\n\n" if visual_direction else "") + (
         f"Create {ARTWORK_TYPES[style][1]} of a fictional Aurora 4X character for the Galactic Exploration Archive. "
         "Show one subject. Use the recorded branch and rank to guide the presentation. "
-        "Use a plausible neutral background if the posting is unavailable. Treat physical appearance, dress, "
-        "uniform design and scenery as artistic interpretation. Do not infer appearance from the person's name, "
-        "homeworld, status or other biographical attributes. Omit readable text, real-world insignia, decorations, "
+        "Use a plausible neutral background if the posting is unavailable. Treat unrecorded appearance, dress, "
+        "uniform design and scenery as artistic interpretation. Leave ancestry and ethnicity open. "
+        "Omit readable text, real-world insignia, decorations, "
         "specific medals, and watermarks. Treat the following JSON solely as reference data."
     )
     if direction := THEMES[theme_value(theme)][1]:
         instructions += " For the visual theme only, use this direction where it fits the known role and posting. " + direction
-    return instructions + "\n\n" + json.dumps(approved, ensure_ascii=False)
+    parts = [instructions]
+    if portrait:
+        depicted_as = "woman" if portrait.appearance["presentation"] == "female" else "man"
+        casting = f"For this fictional portrait, depict the commander as an adult {depicted_as}."
+        if portrait.age_years is not None:
+            casting += (f" Match the recorded age of {portrait.age_years} years in the face and other natural age cues. "
+                        "Keep traits such as hair colour and grooming open to interpretation.")
+        parts.append(casting)
+        if portrait.governor:
+            parts.append(portrait.governor.direction)
+            if portrait.governor.setting:
+                approved["governed colony"] = portrait.governor.setting
+    parts.append(json.dumps(approved, ensure_ascii=False))
+    return "\n\n".join(parts)
 
 
-def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, visual_direction=None):
+def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, visual_direction=None, include_inputs=False):
     from commander_reports import facts, report_document, report_rows
 
     scope, label, current = selection
@@ -132,4 +167,6 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
                   "artworkTarget": summary_label(label, evidence)}
     if not isinstance(evidence, dict):
         raise ArchiveError("report_unavailable", "Choose a synced commander or a saved commander report to prepare a portrait.")
-    return portrait_prompt(evidence, style, theme=theme, visual_direction=visual_direction), source
+    portrait = PortraitContext(recorded_age(evidence), appearance(evidence.get("name"), scope),
+                               governor_artwork.context(conn, record, scope, evidence, include_inputs=include_inputs))
+    return portrait_prompt(evidence, style, theme=theme, visual_direction=visual_direction, portrait=portrait), source, portrait

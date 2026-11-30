@@ -65,7 +65,7 @@ def saved_target(conn, scope):
 
 
 def summary_label(detail):
-    return {key: detail.get(key) for key in ("colonyName", "colonyType", "systemName", "bodyName", "gameDate")}
+    return {key: detail.get(key) for key in ("colonyName", "colonyType", "systemId", "systemName", "bodyId", "bodyName", "gameDate")}
 
 
 def report_options(conn, scope):

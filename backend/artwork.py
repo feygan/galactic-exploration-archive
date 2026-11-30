@@ -45,6 +45,7 @@ class ImageBrief(NamedTuple):
     ship_evidence: dict | None = None
     class_references: list | None = None
     creative: dict | None = None
+    portrait: commander_artwork.PortraitContext | None = None
 
 
 def context(conn, record, target_kind, target_id):
@@ -174,7 +175,7 @@ def star_prompt(campaign, detail, style):
     ))
 
 
-def gallery_brief(conn, record, request, style, theme, visual_style, selection=None):
+def gallery_brief(conn, record, request, style, theme, visual_style, selection=None, *, include_inputs=False):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
     source_id = request.get("sourceReportId")
     direction = franchise_styles.direction(visual_style, target_kind)
@@ -187,10 +188,10 @@ def gallery_brief(conn, record, request, style, theme, visual_style, selection=N
     if selection is None:
         selection = gallery.target(conn, record, target_id)
     if target_kind == "commander":
-        prepared, source = gallery.prepared_prompt(
-            conn, record, selection, style, source_id, theme=theme, visual_direction=direction,
+        prepared, source, portrait = gallery.prepared_prompt(
+            conn, record, selection, style, source_id, theme=theme, visual_direction=direction, include_inputs=include_inputs,
         )
-        return ImageBrief(prepared, source)
+        return ImageBrief(prepared, source, portrait=portrait)
     if target_kind in ("ship", "ship-class"):
         prepared, source, evidence = gallery.prepared_prompt(
             conn, record, selection, style, theme, source_id, visual_direction=direction,
@@ -219,6 +220,8 @@ def prompt(conn, record, request):
         result = {"style": style, "prompt": brief.prompt, "visualStyle": visual_style, "theme": theme}
         if brief.creative is not None:
             result.update({key: brief.creative[key] for key in ("theme", "biosphere")})
+        if brief.portrait is not None:
+            result["portrait"] = brief.portrait.manifest()
         if brief.class_references is not None:
             result.update(classReferences=brief.class_references,
                           classReferencesSourceReportId=brief.source_report["id"] if brief.source_report else None,
@@ -309,16 +312,20 @@ def prepare_generation(conn, record, request):
     brief = ImageBrief(artwork_prompt)
     if target_kind in FRANCHISE_GALLERIES:
         visual_style = franchise_styles.selected(request.get("visualStyle"))
-        brief = gallery_brief(conn, record, request, style, theme, visual_style, report_selection)
+        brief = gallery_brief(conn, record, request, style, theme, visual_style, report_selection, include_inputs=True)
         provider_prompt = brief.prompt
         if artwork_prompt != brief.prompt:
             provider_prompt += ("\n\nUse these additional scene notes within the photographic treatment, "
                                 "design direction and evidence of the brief above.\n" + artwork_prompt)
+            if brief.portrait is not None:
+                provider_prompt += "\n\nKeep the portrait's specified age, casting, and any colony setting from the brief."
         if brief.class_references:
             references = fleet_artwork.reference_inputs(conn, report_selection[0], brief.class_references)
             if references:
                 provider_options["references"] = references
                 provider_prompt += fleet_artwork.reference_instructions(brief.class_references)
+        if brief.portrait and (governor := brief.portrait.governor) and governor.inputs:
+            provider_options["references"] = governor.inputs
     elif target_kind == "star":
         prepared = star_prompt(record["campaign"], detail, style)
         if artwork_prompt != prepared:
@@ -345,6 +352,8 @@ def prepare_generation(conn, record, request):
         settings.update(theme=theme, themeLabel=THEME_GALLERIES[target_kind].THEMES[theme][0])
     if visual_style is not None:
         settings.update(visualStyle=visual_style, visualStyleLabel=franchise_styles.STYLES[visual_style].label)
+    if brief.portrait is not None:
+        settings["portrait"] = brief.portrait.manifest()
     if brief.creative is not None:
         settings.update({key: brief.creative[key] for key in ("theme", "themeLabel", "biosphere", "biosphereLabel")})
     if brief.class_references:

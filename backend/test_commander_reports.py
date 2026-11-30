@@ -111,7 +111,15 @@ class CommanderReportTest(unittest.TestCase):
         gallery = self.archive.recordArtwork(self.gallery)
         self.assertEqual(gallery["defaultStyle"], "formal-portrait")
         self.assertEqual(gallery["reportSources"][0]["id"], original["id"])
-        prompt = self.archive.recordArtworkPrompt(prompt_request)["prompt"]
+        prepared = self.archive.recordArtworkPrompt(prompt_request)
+        prompt = prepared["prompt"]
+        age = original_doc["evidence"]["ageYears"]
+        self.assertIsInstance(age, int)
+        self.assertEqual(prepared["portrait"]["ageYears"], age)
+        self.assertEqual(prepared["portrait"]["appearance"], {"presentation": "female", "basis": "name"})
+        self.assertIsNone(prepared["portrait"]["governorSetting"])
+        self.assertIn(f"recorded age of {age} years", prompt)
+        self.assertIn("as an adult woman", prompt)
         for phrase in ("Ada Vale", "Captain", "Naval command", "artistic interpretation", "reflected highlights", "cinematic character still"):
             self.assertIn(phrase, prompt)
         for phrase in ("Reserved", "Service Ribbon", "Good", "Foreign Officer"):
@@ -121,9 +129,13 @@ class CommanderReportTest(unittest.TestCase):
 
         with closing(sqlite3.connect(self.source)) as conn, conn:
             conn.execute("UPDATE FCT_Ranks SET RankName = 'Admiral' WHERE RankID = 5")
+            conn.execute("UPDATE FCT_Commander SET CareerStart = CareerStart - 31536000 WHERE CommanderID = 11")
         self.archive.sync({})
-        current = self.archive.recordArtworkPrompt(self.gallery)["prompt"]
-        self.assertIn("Admiral", current)
+        current = self.archive.recordArtworkPrompt(self.gallery)
+        self.assertIn("Admiral", current["prompt"])
+        self.assertEqual(current["portrait"]["ageYears"], age + 1)
+        self.assertEqual(current["portrait"]["appearance"], prepared["portrait"]["appearance"])
+        self.assertEqual(self.archive.recordArtworkPrompt(prompt_request)["portrait"]["ageYears"], age)
         buffer = BytesIO()
         Image.new("RGB", (64, 64), "steelblue").save(buffer, format="PNG")
         image = {"image_bytes": buffer.getvalue(), "provider": "openai", "model": "gpt-image-1"}
@@ -131,10 +143,12 @@ class CommanderReportTest(unittest.TestCase):
                 patch("ai_provider.generate_artwork", return_value=image) as provider:
             art = self.archive.generateRecordArtwork(prompt_request | {"prompt": prompt})["artwork"][0]
         self.assertEqual(provider.call_args.args[0], prompt)
+        self.assertNotIn("references", provider.call_args.kwargs)
         self.assertEqual(art["commanderArtworkTarget"]["commanderName"], "Ada Vale")
         self.assertEqual(art["commanderArtworkTarget"]["rank"], "Captain")
         self.assertEqual(art["settings"]["style"], "cinematic-still")
         self.assertEqual(art["settings"]["theme"], "noir-atmosphere")
+        self.assertEqual(art["settings"]["portrait"], prepared["portrait"])
 
         with closing(sqlite3.connect(self.source)) as conn, conn:
             conn.execute("DELETE FROM FCT_Commander WHERE CommanderID = 11")

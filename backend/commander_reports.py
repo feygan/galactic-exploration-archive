@@ -73,7 +73,15 @@ def target(conn, record, request, *, require_current=False):
 
 
 def facts(record, label, current):
-    return commander_story.approved_facts(label, current)
+    from governor_artwork import snapshot
+
+    evidence = commander_story.approved_facts(label, current)
+    person = current["commander"]
+    personnel = record["campaign"].get("commanderDirectory", {}).get("records", {})
+    frozen = snapshot(record, personnel.get(str(person.get("commanderId")), person), evidence.get("snapshotDate"))
+    if frozen:
+        evidence["governorPosting"] = frozen
+    return evidence
 
 
 def visible_reports(conn, record):

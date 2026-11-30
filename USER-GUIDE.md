@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.1 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.2 interface.
 
 ## Contents
 
@@ -448,6 +448,10 @@ Select a named commander on a naval command, fleet, or ship, or a governor on a 
 ### Create personnel reports and portraits
 
 Open **Commander reports** on a commander card to generate an offline or hosted profile, view saved revisions, and export PDF or JSON. Choose **Report theme** for the aspect of the person's record you want to explore and **Report style** for how to present it. In **Commander artwork**, choose the **Visual theme** and **Visual style** for a portrait. Appearance and presentation are open to artistic interpretation where the save gives no details. A saved portrait can illustrate a personnel report.
+
+The portrait prompt uses the age from the selected personnel snapshot or saved report. A recognisable given name guides whether the fictional portrait depicts a man or a woman. An unfamiliar or ambiguous name gets a 50/50 choice that stays consistent for the same commander. This is a portrait choice and is saved with generated artwork.
+
+When a governor has a recorded colony or a sector commander has a confirmed headquarters, the portrait uses the setting of that world. The local terrain, atmosphere, and survey evidence guide any exterior seen through a window. The Archive sends suitable saved artwork from the matching colony as an environmental reference when available. An enclosed interior is used when the exterior cannot be established for the selected date.
 
 ## Notes and map markers
 

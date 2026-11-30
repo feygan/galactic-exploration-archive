@@ -153,6 +153,7 @@ def hosted_assessment(evidence, model, preset):
     prompt = evidence | {key: evidence[key][:limit] for key, limit in (
         ("skills", 16), ("traits", 12), ("medals", 12), ("timeline", 16),
     )}
+    prompt.pop("governorPosting", None)
     try:
         instructions = " ".join(filter(None, (NARRATIVE_INSTRUCTIONS, preset["reportThemeDirection"], preset["reportStyleDirection"])))
         reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None)
