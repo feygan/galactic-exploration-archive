@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.1.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.2.0 interface.
 
 ## Contents
 
@@ -60,6 +60,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Naval Organisation](#naval-organisation)
   - [Browse commands and fleets](#browse-commands-and-fleets)
   - [Review the fleet and its orders](#review-the-fleet-and-its-orders)
+  - [Inspect an individual ship](#inspect-an-individual-ship)
   - [Show civilian shipping](#show-civilian-shipping)
 - [Notes and map markers](#notes-and-map-markers)
   - [Create or edit a system note](#create-or-edit-a-system-note)
@@ -71,6 +72,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Link an existing survey](#link-an-existing-survey)
   - [System and star reports](#system-and-star-reports)
   - [Fleet reports](#fleet-reports)
+  - [Ship reports and artwork](#ship-reports-and-artwork)
   - [Event reports and their evidence](#event-reports-and-their-evidence)
   - [Read, print and export reports](#read-print-and-export-reports)
   - [Find, rename and delete report revisions](#find-rename-and-delete-report-revisions)
@@ -143,7 +145,7 @@ The full download includes the Electron and Python runtimes and the PDF viewer. 
 
 For example, if the executable is in `D:\Games\Galactic Exploration Archive`, extract the update into `D:\Games`. The update ZIP already contains a **Galactic Exploration Archive** folder.
 
-After upgrading to v2.1.0, save in Aurora and select **Sync** once to refresh [Naval Organisation](#naval-organisation) with shipping-line assignments.
+After upgrading to v2.2.0, save in Aurora and select **Sync** once to import class designs and individual ship records for [Naval Organisation](#naval-organisation).
 
 ### Where your archive lives
 
@@ -376,6 +378,12 @@ Expand branches in **Command structure** or use **Find a command or fleet** to f
 
 The view reads the last successful import for your selected civilisation. Save in Aurora and sync again to see recent changes. Naval records are read-only in the Archive.
 
+### Inspect an individual ship
+
+Open a fleet or subfleet, choose **Ship roster**, and select a ship. Its class design shows the specified role, capacity and performance, with the fitted components that are recorded in the save. The ship's own card has its assignment and commander, current crew and stores, and recorded armour or component damage when the save provides those records.
+
+Ships of the same class share the design specification. Each has its own condition. The Archive links the vessel to the exact class record saved in Aurora, including refitted classes. Component names and quantities come from the class design. A campaign-designed fitting is identified from its origin and class assignment in the save.
+
 ### Show civilian shipping
 
 Naval Organisation hides fleets run by autonomous civilian shipping lines by default. In **Settings → Naval Organisation**, check **Show civilian shipping** to include them. The setting takes effect when you return to Naval Organisation. Player-operated freighters, transports, and other commercial designs are visible with either setting.
@@ -410,6 +418,7 @@ A report turns information from the last successful **Sync** into a document you
 | System report | In **System Explorer**, select the system and choose **System report**. | The system as a whole, including its known stars, orbital bodies, settlements, survey records, and connections where available. |
 | Star report | In **System Explorer**, select a star and choose **Open star report**. | One stellar component and its known measurements, companions, and orbiting bodies. |
 | Fleet report | In **Naval Organisation**, select a fleet or subfleet and choose **Fleet reports**. | The command, location, ship classes, and assignments recorded for that fleet. |
+| Ship report | In a fleet's **Ship roster**, select a ship and choose **Ship reports**. | The vessel's recorded assignment and condition, its class design, and named fitted systems. |
 | Event report | In **Events**, select an event and choose **Generate report** or **Open reports**. | An in-universe account of one recorded event or archive observation, with the supported evidence and its dates. |
 
 ### Generate a report and choose a writing method
@@ -467,6 +476,12 @@ Choose offline writing or your configured OpenAI model. Use **Report history** t
 
 Open **Fleet artwork** to import an image or prepare a prompt for your configured image model. Rename or delete saved images in the gallery. Select an image as **Report artwork** when generating a report to embed a copy in its PDF. To illustrate a saved report, choose **Use in fleet report** from the gallery, then **Create illustrated revision** to keep its wording and add the picture to a new PDF.
 
+### Ship reports and artwork
+
+From the ship record, open its reports and choose offline writing or the configured OpenAI model. The report uses the class design and the vessel's condition from the date of the last sync. **Report history** holds the saved revisions. Use the usual rename, delete, preview, print, and export controls for each revision.
+
+In **Ship artwork**, set **Artwork type** to **Design schematic** for a technical presentation or **Scenic shot** for a full-scene illustration. Set **Visual theme** independently. Generated schematics show verified specifications alongside an interpretation of the hull and any internal arrangement. You can also import your own artwork, manage it in the ship's gallery, and select it for a report.
+
 ### Event reports and their evidence
 
 **Evidence for reports** in an event's details shows the context available for that event. The Archive can work from a retained Aurora log entry, a civilisation's recorded discovery, or an observation made when comparing syncs. A sync observation uses the day it was observed. Supporting records carry their own dates, so a current observation can appear alongside an earlier event.
@@ -512,7 +527,7 @@ Reports capture the civilisation branding, number, and classification used when 
 
 ## Artwork
 
-The Archive keeps a separate gallery for each body, system, star component, event, and fleet. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
+The Archive keeps a separate gallery for each body, system, star component, event, fleet, and ship. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
 
 ### Open the right gallery
 
@@ -523,6 +538,7 @@ The Archive keeps a separate gallery for each body, system, star component, even
 | Individual star | Select the star in **System Explorer** and click **Star artwork** in its details, or click **Star artwork** from that star's report. A system's stars each have their own gallery. |
 | Event | Select the event and click **Event artwork** in its details or from the event report. |
 | Fleet or subfleet | Open the fleet report and choose **Fleet artwork**. |
+| Individual ship | Select a ship in **Ship roster** and open **Ship artwork**. You can also open it from a ship report. |
 
 The dedicated galleries provide a **Back** button to return to the record or report you came from. Where the gallery provides a system link, use it to inspect the associated location.
 
@@ -545,6 +561,7 @@ Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose
 | Star | **Stellar portrait** centres the full stellar disc. **Photosphere study** moves in close to the limb and visible structure. **Observatory illustration** depicts the selected star in a telescope-style view against deep space. |
 | Event | **Historical reconstruction** depicts the recorded event as a scene. **Editorial illustration** focuses on the verified subject. **Documentary study** uses a restrained style and avoids invented people, ship markings, and organisations. |
 | Fleet | **Fleet formation** gives different classes distinct silhouettes in one group. **Mission scene** centres the recorded assignment. **Fleet portrait** frames a foreground vessel with other ships where the roster supports it. |
+| Ship | **Design schematic** uses technical views and verified specifications. **Scenic shot** depicts the vessel in its operational setting. Select a separate visual theme for the hull and rendering. |
 
 The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the recorded subject, site, participants and outcome where available. The image prompt asks for a single scene that can sit alongside the report's own captions.
 

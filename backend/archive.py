@@ -18,6 +18,8 @@ import naval
 import notes
 import notifications
 import search
+import ship_data
+import ship_reports
 import stellar_reports
 from exploration import galaxy, map_settings, needs_sync, system_detail, update_map_settings
 from source import ArchiveError, open_snapshot
@@ -347,6 +349,11 @@ class Archive:
         self.require_record(record)
         return naval.organisation(record, request)
 
+    def shipDetail(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return ship_data.ship_detail(record, request)
+
     def route(self, request):
         from routing import calculate_route
 
@@ -528,6 +535,38 @@ class Archive:
 
     def renameFleetReport(self, request):
         return self.rename_report_version(request, fleet_reports.rename)
+
+    def shipReport(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return ship_reports.manifest(conn, record, request)
+
+    def generateShipReport(self, request):
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            scope, document, files = ship_reports.prepare(conn, record, request)
+        with self.connect(write=True) as conn:
+            self.assert_revision(conn, revision)
+            report_id = ship_reports.save(conn, scope, document, files)
+            self.save_record(conn, revision, record)
+            notifications.add(conn, "report-complete", "Ship report ready", document["title"], key=report_id,
+                              action={"kind": "ship-report", "shipId": request["shipId"],
+                                      "reportId": report_id, "label": "Open report"})
+            return ship_reports.manifest(conn, record, request)
+
+    def shipReportFile(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return ship_reports.file(conn, record, self.file.parent, request)
+
+    def deleteShipReport(self, request):
+        return self.delete_report_version(request, ship_reports.delete)
+
+    def renameShipReport(self, request):
+        return self.rename_report_version(request, ship_reports.rename)
 
     def deleteStellarReport(self, request):
         return self.delete_report_version(request, stellar_reports.delete)

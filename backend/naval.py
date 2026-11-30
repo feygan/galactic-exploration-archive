@@ -247,6 +247,7 @@ class NavalImport:
             officer = self.officers.get((1, ship_id))
             ship = {
                 "shipId": ship_id, "name": text(row, "ShipName") or f"Ship #{ship_id}",
+                "classId": row["ShipClassID"] or None,
                 "className": text(ship_class, "ClassName"), **officer_fields(officer),
                 "commercial": flag(ship_class["Commercial"]) if ship_class else None,
                 "hullType": text(hull, "Description"),

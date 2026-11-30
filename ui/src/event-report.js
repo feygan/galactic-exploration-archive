@@ -231,6 +231,19 @@ const fleetView = {
   illustrateArchived: true,
 };
 
+const shipView = {
+  read: 'shipReport',
+  generate: 'generateShipReport',
+  rename: 'renameShipReport',
+  remove: 'deleteShipReport',
+  identity: ({ shipId }) => ({ shipId }),
+  target: record => record.target,
+  subject: () => 'ship',
+  artwork: ({ shipId }) => ['ship', shipId],
+  illustratedRevisions: true,
+  illustrateArchived: true,
+};
+
 export function createEventReportView(callbacks) {
   return createReportView(callbacks, eventView);
 }
@@ -241,6 +254,10 @@ export function createStellarReportView(callbacks) {
 
 export function createFleetReportView(callbacks) {
   return createReportView(callbacks, fleetView);
+}
+
+export function createShipReportView(callbacks) {
+  return createReportView(callbacks, shipView);
 }
 
 function createReportView({
@@ -320,6 +337,7 @@ function createReportView({
     const gallery = onOpenArtwork && configuration.artwork(scope.identity);
     const generationStatus = mayGenerate() ? '' : '<p class="dossier-muted">' +
       (subjectLabel === 'fleet' ? 'A fresh report requires this fleet in the current naval snapshot.' :
+        subjectLabel === 'ship' ? 'A fresh report requires this ship in the current naval snapshot.' :
         'Sync the Aurora save to refresh the available report evidence.') + '</p>';
     container.innerHTML = '<div class="dossier-page event-report-page"><header class="dossier-shell-top">' + back + '</header>' +
       overview(configuration.target(record), subjectLabel) + '<p class="dossier-feedback" role="status" data-event-report-feedback hidden></p>' +

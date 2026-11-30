@@ -1,5 +1,16 @@
 # Changelog
 
+## [v2.2.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.2.0)
+
+### Ship records, reports and artwork
+
+- Select an individual ship in a fleet's **Ship roster**. Its record shows the synced class specifications and fitted systems alongside the ship's own assignment, stores, condition, and recorded damage. Named campaign-designed components are included where the save identifies them.
+- Generate ship reports with offline writing or the configured OpenAI narrative model. View saved revisions, rename or delete them, and preview or export PDF and JSON. Ship reports are also available in Archive Search.
+- Import ship artwork or generate a **Design schematic** or **Scenic shot** with a separate visual theme. Generated schematics add verified specs to an illustrated hull. Attach a gallery image to a report revision.
+- Save in Aurora and run **Sync** once after updating to import ship design and condition data. Keep your **ArchiveData** folder.
+
+[Ship records user guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.2.0/USER-GUIDE.md#inspect-an-individual-ship)
+
 ## [v2.1.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.1.0)
 
 ### Fleet reports and artwork

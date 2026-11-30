@@ -14,12 +14,13 @@ const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/bi
 const WORKER = path.join(ROOT, "backend", "main.py");
 const OPERATIONS = new Set([
   "state", "probe", "setup", "sync", "settings",
-  "galaxy", "system", "naval", "mapSettings", "route", "dossier", "dossierPrompt",
+  "galaxy", "system", "naval", "shipDetail", "mapSettings", "route", "dossier", "dossierPrompt",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
   "eventReport", "generateEventReport", "deleteEventReport", "deleteDossier",
   "stellarReport", "generateStellarReport", "deleteStellarReport",
   "fleetReport", "generateFleetReport", "deleteFleetReport", "renameFleetReport",
+  "shipReport", "generateShipReport", "deleteShipReport", "renameShipReport",
   "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
   "apiCreditBalance", "saveApiCreditBalance",
@@ -28,11 +29,11 @@ const OPERATIONS = new Set([
   "backupList", "backupCreate", "backupInspect", "backupRestore"
 ]);
 const LONG_OPERATIONS = new Set([
-  "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport", "generateRecordArtwork",
+  "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport", "generateShipReport", "generateRecordArtwork",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
-  "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteFleetReport", "deleteArtwork", "deleteRecordArtwork",
+  "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteFleetReport", "deleteShipReport", "deleteArtwork", "deleteRecordArtwork",
 ]);
 const IMPORT_OPERATIONS = new Map([
   ["importDossier", "report"], ["importArtwork", "artwork"], ["importRecordArtwork", "artwork"]
@@ -241,18 +242,24 @@ function queuedWorker(operation, payload, directory) {
 async function artifact(dataDirectory, query) {
   const id = value => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/.test(value);
   const fleetId = value => typeof value === "string" && /^(?:fleet|subfleet):[0-9]{1,19}$/.test(value);
+  const shipId = value => Number.isSafeInteger(value) && value > 0;
   if (!query || !id(query.fileId)) {
     throw new Error("Choose a file belonging to this archive record.");
   }
   let operation, scope;
   if (Object.hasOwn(query, "targetKind")) {
     const validTarget = (["system", "star"].includes(query.targetKind) && Number.isSafeInteger(query.targetId)) ||
-      (query.targetKind === "event" && id(query.targetId)) || (query.targetKind === "fleet" && fleetId(query.targetId));
+      (query.targetKind === "event" && id(query.targetId)) || (query.targetKind === "fleet" && fleetId(query.targetId)) ||
+      (query.targetKind === "ship" && shipId(query.targetId));
     if (!validTarget) {
       throw new Error("Choose a file belonging to this archive record.");
     }
     operation = "recordArtworkFile";
     scope = { targetKind: query.targetKind, targetId: query.targetId };
+  } else if (Object.hasOwn(query, "shipId")) {
+    if (!shipId(query.shipId)) throw new Error("Choose a file belonging to this ship.");
+    operation = "shipReportFile";
+    scope = { shipId: query.shipId };
   } else if (Object.hasOwn(query, "fleetId")) {
     if (!fleetId(query.fleetId)) throw new Error("Choose a file belonging to this fleet.");
     operation = "fleetReportFile";

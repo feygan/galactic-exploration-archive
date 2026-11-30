@@ -13,6 +13,10 @@
 .record-artwork-studio > h3 { margin: 0; padding: 12px 13px 0; font-size: 15px; font-weight: 650; }
 .record-artwork-studio > h3 svg { margin-right: 5px; color: var(--dossier-cyan); }
 .record-artwork-prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.record-artwork-themed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 810px) {
+  .record-artwork-themed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 620px) {
   .record-artwork-banner { grid-template-columns: minmax(0, 1fr); justify-items: start; }

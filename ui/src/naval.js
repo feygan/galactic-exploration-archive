@@ -243,7 +243,10 @@ function rosterMarkup(list, limit) {
     + '<th scope="col">Ship</th><th scope="col">Class</th><th scope="col">Commander</th></tr></thead><tbody>'
     + list.slice(0, limit).map(ship => {
       const commander = [ship.commanderRankAbbreviation, ship.commanderName].filter(Boolean).join(' ');
-      return '<tr><th scope="row">' + e(ship.name) + '</th><td>' + e(ship.className || '—')
+      const name = Number.isSafeInteger(ship.shipId) && ship.shipId > 0
+        ? '<button type="button" class="naval-ship-link" data-naval-action="ship" data-naval-key="' + ship.shipId + '">'
+          + e(ship.name) + icon('chevron', 13) + '</button>' : e(ship.name);
+      return '<tr><th scope="row">' + name + '</th><td>' + e(ship.className || '-')
         + '</td><td>' + e(commander || '—') + '</td></tr>';
     }).join('')
     + '</tbody></table></div>' + detailMore(list.length, limit);
@@ -322,7 +325,7 @@ function messageCard(title, text, action = '', error = false) {
     + '<p>' + e(text) + '</p>' + action + '</section>';
 }
 
-export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArtwork }) {
+export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArtwork, onOpenShip }) {
   let root, tree, detail, revision, campaignKey, showCivilianShipping, model, selected;
   let indexSequence = 0, detailSequence = 0;
   let query = '', tab = 'overview', listLimit = listPageSize, detailLimit = detailPageSize;
@@ -521,6 +524,9 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
         break;
       case 'fleet-artwork':
         onOpenArtwork?.('fleet', model.nodes.get(selected).fleetId);
+        break;
+      case 'ship':
+        onOpenShip?.(Number(key));
         break;
       case 'index-retry':
         void loadIndex();

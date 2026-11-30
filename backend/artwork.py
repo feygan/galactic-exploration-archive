@@ -1,4 +1,4 @@
-"""Artwork associated with a visible system, star, fleet or archived event."""
+"""Artwork associated with a visible system, star, fleet, ship or archived event."""
 
 from hashlib import sha256
 import json
@@ -9,6 +9,7 @@ import event_artwork
 import fleet_artwork
 from exploration import ensure_visible
 from history import event_context, table_exists
+import ship_artwork
 from source import ArchiveError
 
 
@@ -29,6 +30,7 @@ STYLES = {
         "documentary-study": ("Documentary study", "a documentary-style study without invented people, ship markings or organisations"),
     },
     "fleet": fleet_artwork.STYLES,
+    "ship": ship_artwork.STYLES,
 }
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
@@ -56,8 +58,11 @@ def context(conn, record, target_kind, target_id):
     elif target_kind == "fleet":
         _scope, detail, current = fleet_artwork.target(conn, record, target_id)
         detail["currentSnapshot"] = current is not None
+    elif target_kind == "ship":
+        _scope, detail, current = ship_artwork.target(conn, record, target_id)
+        detail["currentSnapshot"] = current is not None
     else:
-        raise ArchiveError("selection_invalid", "Select a system, star, fleet or historical event for this artwork.")
+        raise ArchiveError("selection_invalid", "Select a system, star, fleet, ship or historical event for this artwork.")
     identity = (campaign["gameId"], record["settings"]["raceId"], target_kind, str(target_id))
     return identity, detail
 
@@ -83,9 +88,12 @@ def manifest(conn, record, request, *, resolved=None):
         items = [dossier.asset_manifest(row) | json.loads(row["details"]) for row in rows]
     settings = dossier.preferences(record["settings"])
     styles = STYLES[target_kind]
-    if target_kind in ("event", "fleet"):
-        sources = (event_artwork.report_options(conn, target_id) if target_kind == "event"
-                   else fleet_artwork.report_options(conn, (identity[0], identity[1], target_id)))
+    if target_kind in ("event", "fleet", "ship"):
+        if target_kind == "event":
+            sources = event_artwork.report_options(conn, target_id)
+        else:
+            gallery = ship_artwork if target_kind == "ship" else fleet_artwork
+            sources = gallery.report_options(conn, (identity[0], identity[1], target_id))
         requested_report = request.get("sourceReportId")
         source_report = next((item for item in sources if item["id"] == requested_report), None) if requested_report is not None else (
             sources[0] if sources else None
@@ -95,8 +103,11 @@ def manifest(conn, record, request, *, resolved=None):
         detail["reportSources"] = sources
         if source_report:
             detail["sourceReport"] = source_report
-        if target_kind == "fleet":
+        if target_kind in ("fleet", "ship"):
             detail["canPrepareArtwork"] = detail["currentSnapshot"] or bool(sources)
+    if target_kind == "ship":
+        detail["themes"] = [{"id": key, "label": label} for key, (label, _) in ship_artwork.THEMES.items()]
+        detail["defaultTheme"] = ship_artwork.theme_value(None)
     return detail | {
         "targetKind": target_kind, "targetId": target_id,
         "styles": [{"id": key, "label": style_label} for key, (style_label, _) in styles.items()],
@@ -126,6 +137,14 @@ def star_prompt(campaign, detail, style):
 
 def prompt(conn, record, request):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
+    if target_kind == "ship":
+        selection = ship_artwork.target(conn, record, target_id)
+        style = style_value(target_kind, request.get("style"))
+        theme = ship_artwork.theme_value(request.get("theme"))
+        prepared, _source, _evidence = ship_artwork.prepared_prompt(
+            conn, record, selection, style, theme, request.get("sourceReportId"),
+        )
+        return {"style": style, "theme": theme, "prompt": prepared}
     if target_kind == "fleet":
         selection = fleet_artwork.target(conn, record, target_id)
         style = style_value(target_kind, request.get("style"))
@@ -174,6 +193,8 @@ def prepare_import(conn, record, request):
     )
     if identity[2] == "fleet":
         asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
+    elif identity[2] == "ship":
+        asset["details"]["shipArtworkTarget"] = ship_artwork.summary_label(detail)
     return identity, asset
 
 
@@ -181,11 +202,12 @@ def prepare_generation(conn, record, request):
     from ai_provider import AIProviderError, generate_artwork as call_provider
 
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
-    fleet_selection = None
-    if target_kind == "fleet":
-        fleet_selection = fleet_artwork.target(conn, record, target_id)
-        (game_id, race_id, fleet_id), detail, _current = fleet_selection
-        identity = (game_id, race_id, target_kind, fleet_id)
+    report_selection = None
+    if target_kind in ("fleet", "ship"):
+        gallery = ship_artwork if target_kind == "ship" else fleet_artwork
+        report_selection = gallery.target(conn, record, target_id)
+        (game_id, race_id, subject_id), detail, _current = report_selection
+        identity = (game_id, race_id, target_kind, str(subject_id))
     else:
         identity, detail = context(conn, record, target_kind, target_id)
     has_existing = table_exists(conn, "record_artwork") and conn.execute(
@@ -206,6 +228,7 @@ def prepare_generation(conn, record, request):
         raise ArchiveError("input_invalid", "Choose a supported image size and quality.")
     provider_prompt = artwork_prompt
     source_report = None
+    ship_evidence = None
     if target_kind == "star":
         prepared = star_prompt(record["campaign"], detail, style)
         if artwork_prompt != prepared:
@@ -216,12 +239,19 @@ def prepare_generation(conn, record, request):
         prepared = event_artwork.prepared_prompt(event, style, source_report)
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the scene and verified facts above.\n{artwork_prompt}"
-    elif fleet_selection is not None:
+    elif target_kind == "fleet":
         prepared, source_report = fleet_artwork.prepared_prompt(
-            conn, record, fleet_selection, style, request.get("sourceReportId"),
+            conn, record, report_selection, style, request.get("sourceReportId"),
         )
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the fleet record above.\n{artwork_prompt}"
+    elif target_kind == "ship":
+        theme = ship_artwork.theme_value(request.get("theme"))
+        prepared, source_report, ship_evidence = ship_artwork.prepared_prompt(
+            conn, record, report_selection, style, theme, request.get("sourceReportId"),
+        )
+        if artwork_prompt != prepared:
+            provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the ship record above.\n{artwork_prompt}"
     conn.rollback()
     try:
         generated = call_provider(provider_prompt, model=model, size=size, quality=quality)
@@ -229,6 +259,9 @@ def prepare_generation(conn, record, request):
         raise ArchiveError(exc.code, str(exc)) from exc
     content = generated["image_bytes"]
     suffix, mime, width, height = dossier.verify_art(content)
+    if target_kind == "ship" and style == "ship-schematic":
+        content = ship_artwork.design_plate(content, ship_evidence)
+        suffix, mime, width, height = dossier.verify_art(content)
     settings = {
         "method": "generated", "provider": generated["provider"], "requestId": generated.get("request_id"),
         "style": style, "size": size, "quality": generated.get("quality") or quality,
@@ -236,6 +269,8 @@ def prepare_generation(conn, record, request):
     }
     if previous_id:
         settings["previousArtworkId"] = previous_id
+    if target_kind == "ship":
+        settings["theme"] = theme
     if source_report:
         settings["sourceReportId"] = source_report["id"]
         settings["sourceReportTitle"] = source_report["title"]
@@ -243,8 +278,10 @@ def prepare_generation(conn, record, request):
     asset = dossier.new_asset(
         "artwork", name, content, mime, suffix, model=generated["model"], prompt=artwork_prompt, settings=settings,
     )
-    if fleet_selection is not None:
+    if target_kind == "fleet":
         asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
+    elif target_kind == "ship":
+        asset["details"]["shipArtworkTarget"] = ship_artwork.summary_label(detail)
     return identity, asset
 
 

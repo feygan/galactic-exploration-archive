@@ -10,7 +10,8 @@ const sizes = [
   ['1024x1536', 'Portrait · 1024 × 1536'], ['auto', 'Automatic'],
 ];
 const qualities = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['auto', 'Automatic']];
-const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot' };
+const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot', ship: 'Ship snapshot' };
+const liveShipOrFleet = kind => kind === 'fleet' || kind === 'ship';
 const icons = {
   back: '<path d="M19 12H5m5-5-5 5 5 5"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.4"/><path d="m4 17 5-5 4 4 2-2 5 5"/>',
@@ -50,7 +51,8 @@ function errorText(error) {
 }
 
 function overview(record) {
-  const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork', fleet: 'Fleet artwork' }[record.targetKind];
+  const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork', fleet: 'Fleet artwork',
+    ship: 'Ship artwork' }[record.targetKind];
   const when = date(record.gameDate, true);
   const system = record.targetKind !== 'system' && Number.isSafeInteger(record.systemId) ?
     action('system', escape(record.systemName || 'Open system'), 'system') : '';
@@ -77,11 +79,13 @@ function artworkDisplay(record, entry, canUseInReport) {
     '<h3>No artwork linked</h3><p>Import an image or prepare an illustration prompt for this record.</p></div></section>';
   const settings = entry.settings || {};
   const style = record.styles?.find(item => item.id === settings.style)?.label;
+  const theme = record.themes?.find(item => item.id === settings.theme)?.label;
   const dimensions = Number.isFinite(settings.width) && Number.isFinite(settings.height) ?
     settings.width + ' × ' + settings.height : '';
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
-    ['Style', style], ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
+    [record.targetKind === 'ship' ? 'Artwork type' : 'Style', style], ['Visual theme', theme],
+    ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
   ].filter(([, value]) => value).map(([key, value]) =>
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
   return '<section class="dossier-artwork-preview" aria-label="Selected artwork">' +
@@ -100,23 +104,28 @@ function artworkDisplay(record, entry, canUseInReport) {
 function studio(record, draft) {
   if (record.canPrepareArtwork === false) {
     return '<section class="dossier-artwork-studio record-artwork-studio">' +
-      '<h3>Artwork source unavailable</h3><p class="dossier-muted">A new illustration needs a current fleet snapshot or a saved fleet report.</p></section>';
+      '<h3>Artwork source unavailable</h3><p class="dossier-muted">A new illustration needs a current snapshot or a saved report.</p></section>';
   }
   const model = record.providers?.openai;
   const ready = model?.available && model.imageModel;
   const reports = record.reportSources ?? [];
-  const liveSources = record.targetKind === 'fleet' && record.currentSnapshot === false ? [] :
+  const liveSources = liveShipOrFleet(record.targetKind) && record.currentSnapshot === false ? [] :
     [['', reportSourceLabels[record.targetKind] ?? 'Record']];
   const source = reports.length ? '<label>Illustration source<select name="sourceReportId">' +
     options([...liveSources, ...reports.map(report => [report.id, report.title])], draft.sourceReportId ?? '') + '</select></label>' : '';
   const context = generationContext(record.targetKind, draft.sourceReportId);
+  const theme = record.themes?.length ? '<label>Visual theme<select name="theme">'
+    + options(record.themes.map(item => [item.id, item.label]), draft.theme) + '</select></label>' : '';
+  const styleLabel = record.targetKind === 'ship' ? 'Artwork type' : 'Visual style';
   return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
     '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
     '<form class="dossier-artwork-form" data-record-artwork-form>' +
-    '<div class="dossier-artwork-fields">' +
-    '<label>Visual style<select name="style">' + options(record.styles.map(item => [item.id, item.label]), draft.style) + '</select></label>' +
+    '<div class="dossier-artwork-fields' + (theme ? ' record-artwork-themed' : '') + '">' +
+    '<label>' + styleLabel + '<select name="style">' + options(record.styles.map(item => [item.id, item.label]), draft.style) + '</select></label>' + theme +
     '<label>Image size<select name="size">' + options(sizes, draft.size) + '</select></label>' +
     '<label>Quality<select name="quality">' + options(qualities, draft.quality) + '</select></label></div>' + source +
+    (record.targetKind === 'ship' ? '<p class="dossier-muted" data-ship-schematic-note' +
+      (draft.style === 'ship-schematic' ? '' : ' hidden') + '>The Archive adds recorded class figures and component names to the generated drawing.</p>' : '') +
     '<label>Image prompt<textarea name="prompt" rows="7" maxlength="4000" required>' + escape(draft.prompt) + '</textarea></label>' +
     '<div class="dossier-artwork-actions">' + action('prepare', 'Load prepared prompt', 'generate') +
     (ready ? '<button type="submit" class="dossier-button dossier-primary">' + icon('generate') + ' Generate image</button>' : '') + '</div>' +
@@ -128,6 +137,7 @@ function studio(record, draft) {
 function generationContext(kind, reportId) {
   if (kind === 'event') return ' with the selected event evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'fleet') return ' with the synced fleet evidence' + (reportId ? ' and report passage' : '');
+  if (kind === 'ship') return ' with the synced ship and class evidence' + (reportId ? ' and report passage' : '');
   return kind === 'star' ? ' with the selected star’s catalogue details' : '';
 }
 
@@ -147,7 +157,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   const find = selector => container?.querySelector(selector);
   const selected = () => album?.artwork.find(item => item.id === selectedId);
   const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
-  const freshDraft = () => ({ style: '', size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
+  const freshDraft = () => ({ style: '', theme: null, size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
     sourceReportId: undefined, preparedPrompt: null });
 
   function feedback(message = '', failed = false) {
@@ -163,20 +173,21 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   function adopt(result, newest = false) {
     album = result;
     if (draft.sourceReportId === undefined) {
-      const preferSnapshot = album.targetKind === 'fleet' && album.currentSnapshot !== false && scope.sourceReportId == null;
+      const preferSnapshot = liveShipOrFleet(album.targetKind) && album.currentSnapshot !== false && scope.sourceReportId == null;
       draft.sourceReportId = preferSnapshot ? null : album.sourceReport?.id ?? null;
     }
-    if (album.targetKind === 'fleet' && album.currentSnapshot === false &&
+    if (liveShipOrFleet(album.targetKind) && album.currentSnapshot === false &&
         !album.reportSources?.some(report => report.id === draft.sourceReportId)) {
       draft.sourceReportId = album.sourceReport?.id ?? null;
     }
     if (!album.styles.some(style => style.id === draft.style)) draft.style = album.defaultStyle;
+    if (!album.themes?.some(theme => theme.id === draft.theme)) draft.theme = album.defaultTheme ?? null;
     if (newest || !selected()) selectedId = album.artwork[0]?.id ?? null;
   }
 
   function draw() {
     previewVersion += 1;
-    const backTo = { 'event-report': 'event report', 'fleet-report': 'fleet report' }[scope.returnPage] ??
+    const backTo = { 'event-report': 'event report', 'fleet-report': 'fleet report', 'ship-report': 'ship report' }[scope.returnPage] ??
       (scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : scope.targetKind);
     const back = action('back', 'Back to ' + backTo, 'back', 'dossier-quiet');
     const head = '<div class="dossier-page record-artwork-page"><header class="dossier-shell-top">' + back + '</header>';
@@ -258,7 +269,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   function prompt({ focus = true } = {}) {
     const attempt = scopeVersion;
     const version = ++promptVersion;
-    const { style, sourceReportId } = draft;
+    const { style, theme, sourceReportId } = draft;
     const field = find('[name="prompt"]');
     if (!focus && draft.preparedPrompt !== null) {
       draft.prompt = field.value = '';
@@ -266,9 +277,9 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     }
     const prior = draft.prompt;
     const current = () => attempt === scopeVersion && version === promptVersion &&
-      draft.prompt === prior && draft.style === style && draft.sourceReportId === sourceReportId;
+      draft.prompt === prior && draft.style === style && draft.theme === theme && draft.sourceReportId === sourceReportId;
     async function prepare() {
-      const result = await request('recordArtworkPrompt', { ...target(), style, sourceReportId });
+      const result = await request('recordArtworkPrompt', { ...target(), style, ...(theme ? { theme } : {}), sourceReportId });
       if (!current()) return false;
       draft.prompt = draft.preparedPrompt = result.prompt;
       draft.previousArtworkId = null;
@@ -358,9 +369,9 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       case 'cancel': find('[data-record-artwork-confirm]').close(); break;
       case 'confirm': {
         find('[data-record-artwork-confirm]').close();
-        const { style, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
+        const { style, theme, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
         update('generateRecordArtwork', {
-          style, size, quality, prompt: value, previousArtworkId, sourceReportId,
+          style, ...(theme ? { theme } : {}), size, quality, prompt: value, previousArtworkId, sourceReportId,
           confirmRegeneration: album.artwork.length > 0,
         }, 'Generating image.', 'Image generated and linked.');
         break;
@@ -375,6 +386,9 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         } else if (scope.targetKind === 'fleet' && item) {
           onUseInReport?.({ fleetId: scope.targetId, artworkId: item.id,
             reportId: scope.sourceReportId ?? draft.sourceReportId });
+        } else if (scope.targetKind === 'ship' && item) {
+          onUseInReport?.({ shipId: scope.targetId, artworkId: item.id,
+            reportId: scope.sourceReportId ?? draft.sourceReportId });
         }
         break;
       }
@@ -388,6 +402,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         else if (album.currentSnapshot !== false) draft.sourceReportId = null;
         draft.previousArtworkId = entry.id;
         if (album.styles.some(item => item.id === entry.settings?.style)) draft.style = entry.settings.style;
+        if (album.themes?.some(item => item.id === entry.settings?.theme)) draft.theme = entry.settings.theme;
         if (sizes.some(([id]) => id === entry.settings?.size)) draft.size = entry.settings.size;
         const quality = entry.settings?.requestedQuality || entry.settings?.quality;
         if (qualities.some(([id]) => id === quality)) draft.quality = quality;
@@ -410,9 +425,12 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const field = event.target;
     if (!field.closest('[data-record-artwork-form]')) return;
     if (field.name === 'prompt') promptVersion += 1;
-    if (['style', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
+    if (['style', 'theme', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
+    if (field.name === 'style' && album.targetKind === 'ship') {
+      find('[data-ship-schematic-note]').hidden = draft.style !== 'ship-schematic';
+    }
     if (field.name === 'sourceReportId') draft.sourceReportId = field.value || null;
-    if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) && ['sourceReportId', 'style'].includes(field.name) &&
+    if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) && ['sourceReportId', 'style', 'theme'].includes(field.name) &&
         (!draft.prompt || draft.prompt === draft.preparedPrompt)) prompt({ focus: false });
   }
 

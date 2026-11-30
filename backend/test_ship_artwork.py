@@ -1,0 +1,82 @@
+"""Ship-specific artwork controls, evidence and gallery scope."""
+
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from archive import Archive
+from ship_artwork import specification_rows
+from source import ArchiveError
+from test_archive import make_game_file
+from test_naval import add_naval_fixture
+
+
+class ShipArtworkTest(TestCase):
+    def setUp(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Artwork runtime dependency unavailable")
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        folder = Path(scratch.name)
+        source = folder / "source.db"
+        make_game_file(source)
+        add_naval_fixture(source)
+        self.archive = Archive(folder / "archive")
+        self.archive.setup({"databasePath": str(source), "gameId": 8, "raceId": 123})
+        self.ship = {"targetKind": "ship", "targetId": 31}
+        self.other_ship = self.ship | {"targetId": 32}
+        buffer = BytesIO()
+        Image.new("RGB", (125, 80), "#496a80").save(buffer, format="PNG")
+        self.image = folder / "ship_image.png"
+        self.image.write_bytes(buffer.getvalue())
+
+    def test_independent_controls_and_schematic_output(self):
+        gallery = self.archive.recordArtwork(self.ship)
+        self.assertEqual(gallery["defaultStyle"], "ship-schematic")
+        self.assertEqual(gallery["defaultTheme"], "archive-standard")
+        self.assertEqual({option["id"] for option in gallery["styles"]}, {"ship-schematic", "ship-scene"})
+        self.assertGreaterEqual(len(gallery["themes"]), 4)
+
+        schematic = self.ship | {"style": "ship-schematic", "theme": "industrial-modular"}
+        scenic = self.ship | {"style": "ship-scene", "theme": "retro-futurist", "confirmRegeneration": True}
+        audit = []
+        response = {"image_bytes": self.image.read_bytes(), "provider": "openai", "model": "fixture-image"}
+        with patch("dossier.provider_model", return_value="fixture-image"), patch(
+            "ai_provider.generate_artwork", return_value=response,
+        ) as provider:
+            for request in (schematic, scenic):
+                prompt = self.archive.recordArtworkPrompt(request)
+                self.assertEqual(prompt["theme"], request["theme"])
+                self.assertIn("Fixture Pathfinder class", prompt["prompt"])
+                gallery = self.archive.generateRecordArtwork(request | {"prompt": prompt["prompt"]})
+                self.assertEqual(provider.call_args.args[0], prompt["prompt"])
+                artwork = gallery["artwork"][0]
+                self.assertEqual(artwork["settings"]["style"], request["style"])
+                self.assertEqual(artwork["settings"]["theme"], request["theme"])
+                audit.append((artwork["settings"], self.archive.recordArtworkFile(self.ship | {"fileId": artwork["id"]})))
+        self.assertGreater(audit[0][0]["width"], 125)
+        self.assertGreater(audit[0][0]["height"], 80)
+        self.assertNotEqual(Path(audit[0][1]["path"]).read_bytes(), self.image.read_bytes())
+        self.assertEqual(Path(audit[1][1]["path"]).read_bytes(), self.image.read_bytes())
+        self.assertIn(("Design speed", "1,861 km/s"), specification_rows({"speedKmS": 1861}))
+        with self.assertRaises(ArchiveError) as failure:
+            self.archive.recordArtworkPrompt(self.ship | {"theme": "not-a-theme"})
+        self.assertEqual(failure.exception.code, "input_invalid")
+
+    def test_import_and_lifecycle_stay_scoped_to_the_individual_ship(self):
+        gallery = self.archive.importRecordArtwork(self.ship | {"filePath": str(self.image)})
+        [image] = gallery["artwork"]
+        file_id = {"fileId": image["id"]}
+        self.assertEqual(self.archive.recordArtwork(self.other_ship)["artwork"], [])
+        with self.assertRaises(ArchiveError) as failure:
+            self.archive.recordArtworkFile(self.other_ship | file_id)
+        self.assertEqual(failure.exception.code, "file_unavailable")
+        renamed = self.archive.renameRecordArtwork(self.ship | file_id | {"title": "Hull portrait"})
+        self.assertEqual(renamed["artwork"][0]["name"], "Hull portrait.png")
+        path = self.archive.recordArtworkFile(self.ship | file_id)["path"]
+        self.assertEqual(Path(path).read_bytes(), self.image.read_bytes())
+        self.assertEqual(self.archive.deleteRecordArtwork(self.ship | file_id | {"confirm": True})["artwork"], [])

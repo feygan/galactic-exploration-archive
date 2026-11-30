@@ -422,6 +422,8 @@ function pageContent(state, view) {
     case 'event-report': return '<div id="event-report-view" class="exploration-mount"></div>';
     case 'stellar-report': return '<div id="stellar-report-view" class="exploration-mount"></div>';
     case 'fleet-report': return '<div id="fleet-report-view" class="exploration-mount"></div>';
+    case 'ship': return '<div id="ship-view" class="exploration-mount"></div>';
+    case 'ship-report': return '<div id="ship-report-view" class="exploration-mount"></div>';
     case 'search': return '<div id="search-view" class="exploration-mount"></div>';
     case 'notifications': return '<div id="notifications-view" class="exploration-mount"></div>';
     case 'artwork': return '<div id="artwork-view" class="exploration-mount"></div>';
@@ -431,11 +433,13 @@ function pageContent(state, view) {
 
 export function app(state, view) {
   const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', 'fleet-report': 'Fleet report',
-    artwork: view.artworkKind === 'fleet' ? 'Fleet artwork' : 'Archive artwork',
+    ship: 'Ship details', 'ship-report': 'Ship report',
+    artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork' })[view.artworkKind] ?? 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? (pages[view.page] ?? pages.dashboard).title;
   const activePage = { dossier: 'system', 'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
-    artwork: ({ event: 'events', fleet: 'naval' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
+    ship: 'naval', 'ship-report': 'naval',
+    artwork: ({ event: 'events', fleet: 'naval', ship: 'naval' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
     ${sidebar(state, activePage, view.apiCredits)}
     <main class="main">
