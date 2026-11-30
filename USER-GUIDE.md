@@ -95,6 +95,9 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Settings](#settings)
   - [Database and event suggestions](#database-and-event-suggestions)
   - [AI and artwork](#ai-and-artwork)
+    - [Choose a narrative model](#choose-a-narrative-model)
+    - [Choose an image model](#choose-an-image-model)
+    - [Check model access for your API project](#check-model-access-for-your-api-project)
   - [API credit estimate](#api-credit-estimate)
   - [Civilisation identity](#civilisation-identity)
   - [Report defaults](#report-defaults)
@@ -500,7 +503,7 @@ You can edit the prompt or write your own, up to 4,000 characters. Load a fresh 
 
 ### Generate an image with OpenAI
 
-1. Under **Settings → AI and artwork**, enable **OpenAI generation**, enter an **Image model**, and use **Save AI settings**. The Archive also needs your `OPENAI_API_KEY` in its Windows environment. See the guide's Settings section for setup.
+1. Under **Settings → AI and artwork**, enable **OpenAI generation**, enter an **Image model**, and use **Save AI settings**. The Archive also needs your `OPENAI_API_KEY` in its Windows environment. See [AI and artwork](#ai-and-artwork) for setup and [Choose an image model](#choose-an-image-model) for model IDs.
 2. In the gallery, choose an **Image size** of **Landscape** (1536 × 1024), **Square** (1024 × 1024), **Portrait** (1024 × 1536), or **Automatic**. Choose **Low**, **Medium**, **High**, or **Automatic** for **Quality**. The default form uses landscape and medium quality.
 3. Review **Image prompt**, click **Generate image**, and confirm the request. Star requests also provide the selected star's catalogue details. Hosted generation can incur OpenAI API charges.
 4. The new image becomes a gallery entry. Earlier images remain available.
@@ -642,12 +645,59 @@ The Archive can generate reports locally with its templates. Enabling OpenAI add
 
 1. In Windows, open **Edit environment variables for your account** and create a user variable named `OPENAI_API_KEY` with your OpenAI API key as its value.
 2. Close and reopen the Archive so the new process can read the variable. The **AI and artwork** card tells you whether the key is available to the current session.
-3. Check **Enable OpenAI generation**. Enter the API model ID you want to use in **Narrative model**, **Image model**, or both. The IDs must be available to the API project that owns the key.
+3. Check **Enable OpenAI generation**. Paste an exact API model ID, such as `gpt-6.2-sol`, into the field for the feature you want to use. Use **Narrative model** for report writing and **Image model** for artwork. You can configure either field on its own.
 4. Select **Save AI settings**. When generating a report or image, choose the hosted option explicitly.
 
 Each model field controls its own feature. A configured text model enables narrative writing. A configured image model enables artwork generation. An OpenAI request uses the selected report evidence or image prompt. Opening, browsing or syncing the Archive does not generate an OpenAI request.
 
 The API key belongs in the Windows environment. On another PC, configure it for that PC before using hosted generation.
+
+#### Choose a narrative model
+
+Start with **GPT-6.2 Sol** for everyday reports. The Archive sends narrative requests to OpenAI's Responses API, so the chosen model must support text output on `POST /v1/responses`. These model IDs were checked on 30 November 2026. [OpenAI model selection guide](https://developers.openai.com/api/docs/guides/model-selection) · [OpenAI model catalogue](https://developers.openai.com/api/docs/models/all)
+
+| Exact ID for **Narrative model** | When to choose it |
+| --- | --- |
+| `gpt-6.2-sol` | Start here for planetary dossiers, system reports and most event narratives. |
+| `gpt-6.2-astra` | Use for intricate campaign events involving several people, places or related records. It has higher token rates than Sol. |
+| `gpt-6.1-terra` | Try for short dispatches or survey summaries where speed matters. |
+| `gpt-6-luna` | Use for simple, frequent reports where API cost matters most. |
+
+If your API project already uses an earlier model, these IDs also appear in OpenAI's catalogue. The Archive has a time limit on narrative requests, and Pro models can take several minutes. Use a starting choice above if a report times out or comes back incomplete. [OpenAI model catalogue](https://developers.openai.com/api/docs/models/all) · [GPT-5.5 Pro](https://developers.openai.com/api/docs/models/gpt-5.5-pro)
+
+| Family | Earlier API IDs |
+| --- | --- |
+| GPT-6 and GPT-6.1 | `gpt-6-astra`, `gpt-6-sol`, `gpt-6.1-sol` |
+| GPT-5.6 | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` |
+| GPT-5.5 | `gpt-5.5`, `gpt-5.5-pro` |
+| GPT-5.4 | `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.4-mini` |
+| GPT-5.2 | `gpt-5.2`, `gpt-5.2-pro` |
+
+#### Choose an image model
+
+Start with **GPT-Image-2.6 Flare** for routine gallery images. Choose **Sunburst** if you want a detailed cover or a composition with several elements. The Archive requests PNG artwork via `POST /v1/images/generations`. [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation) · [Image API reference](https://developers.openai.com/api/reference/resources/images/methods/generate)
+
+| Exact ID for **Image model** | When to choose it |
+| --- | --- |
+| `gpt-image-2.6-flare` | Quick iterations on planet views, system art and scene drafts. |
+| `gpt-image-2.6-sunburst` | Detailed report covers and complex scenes. |
+| `gpt-image-2.5-flare` | Everyday artwork if your project has access to the 2.5 family. |
+| `gpt-image-2.5-sunburst` | Detailed artwork if your project has access to the 2.5 family. |
+
+Use a 2.6 or 2.5 ID for a new setup. OpenAI lists `gpt-image-2`, `gpt-image-1.5` and `gpt-image-1-mini` as deprecated. [OpenAI model catalogue](https://developers.openai.com/api/docs/models/all)
+
+#### Check model access for your API project
+
+The public catalogue describes the models OpenAI offers. Your API key is tied to a project, and access depends on that project's permissions and any model-specific requirements. Some image models may require organisation verification. [OpenAI model availability](https://developers.openai.com/api/docs/guides/rate-limits#model-availability) · [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation)
+
+To see which model IDs OpenAI returns for your key, open a new PowerShell window after adding `OPENAI_API_KEY` to Windows. This read-only request uses the configured variable and prints the model IDs. [List models API reference](https://developers.openai.com/api/reference/resources/models/methods/list)
+
+```powershell
+$models = Invoke-RestMethod -Uri 'https://api.openai.com/v1/models' -Headers @{ Authorization = "Bearer $env:OPENAI_API_KEY" }
+$models.data.id | Sort-Object
+```
+
+Match the ID to the feature's endpoint before saving it. If the button is available but OpenAI rejects generation, check the exact spelling, the key's project permissions and its API usage limits. Check current rates with OpenAI when comparing models. The Archive's credit tracker can mark a request as unpriced if its local pricing table lacks the selected model. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing) · [API credit estimate](#api-credit-estimate)
 
 ### API credit estimate
 
@@ -729,7 +779,7 @@ Save in Aurora and sync. Check the selected civilisation’s discoveries, survey
 
 ### OpenAI generation is unavailable
 
-Check that **Settings → AI and artwork** sees the Windows environment variable, **Enable OpenAI generation** is on, and the relevant model ID is saved. Reopen the app after setting the key. If OpenAI rejects the request, check that the selected API project has access to the model and a usable balance. You can still use offline writing and import local artwork.
+Check that **Settings → AI and artwork** sees the Windows environment variable, **Enable OpenAI generation** is on, and the relevant model ID is saved. Reopen the app after setting the key. If OpenAI rejects the request, check the model's endpoint, your project's permissions and its available API balance. You can still use offline writing and import local artwork. [Check model access for your API project](#check-model-access-for-your-api-project)
 
 ### A report or image is missing after an update
 
