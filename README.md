@@ -2,6 +2,8 @@
 
 A Windows companion for Aurora 4X that turns your civilisation’s records into an explorable archive. Browse the galaxy, open individual systems, and preserve your campaign in reports and artwork.
 
+Aurora Electrons inspired the Archive’s layout and does an outstanding job of making Aurora 4X’s complex data easy to explore. The Archive is the roleplay side of that pairing, turning the records from your save into in-universe reports, artwork, and a history of your civilisation. [Aurora Electrons](https://github.com/rubybrowncoat/Aurora-Electrons)
+
 ## Download for Windows
 
 **Current release · v1.5.0**
