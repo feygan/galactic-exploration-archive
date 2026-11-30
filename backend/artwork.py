@@ -1,0 +1,203 @@
+"""Artwork associated with a visible system or an archived event."""
+
+from hashlib import sha256
+import json
+import re
+
+import dossier
+from exploration import ensure_visible
+from history import event_context, table_exists
+from source import ArchiveError
+
+
+STYLES = {
+    "system": {
+        "stellar-panorama": ("Stellar panorama", "a wide astronomical scene framed around the recorded stars"),
+        "system-field-plate": ("System field plate", "a clean illustrated field plate with isolated groups for confirmed stellar components"),
+        "orbital-observatory": ("Observatory illustration", "an observational image with restrained lighting and a scientific archive aesthetic"),
+    },
+    "event": {
+        "historical-reconstruction": ("Historical reconstruction", "an atmospheric but restrained archival reconstruction of the recorded event"),
+        "editorial-illustration": ("Editorial illustration", "a focused editorial plate expressing the verified subject with restrained detail"),
+        "documentary-study": ("Documentary study", "a documentary-style study without invented people, ship markings or organisations"),
+    },
+}
+ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
+
+
+def context(conn, record, target_kind, target_id):
+    campaign = record["campaign"]
+    if target_kind == "system":
+        system = ensure_visible(campaign["systems"], target_id, "system")
+        detail = {
+            "title": system["name"], "systemId": target_id, "systemName": system["name"],
+            "gameDate": campaign.get("gameDate"),
+        }
+    elif target_kind == "event":
+        event = event_context(conn, record, target_id)
+        detail = {key: event.get(key) for key in ("title", "systemId", "systemName", "gameDate")}
+        detail["eventKind"] = event["kind"]
+    else:
+        raise ArchiveError("selection_invalid", "Select a known system or historical event for this artwork.")
+    identity = (campaign["gameId"], record["settings"]["raceId"], target_kind, str(target_id))
+    return identity, detail
+
+
+def style_value(target_kind, value=None):
+    styles = STYLES[target_kind]
+    value = next(iter(styles)) if value is None else value
+    if not isinstance(value, str) or value not in styles:
+        raise ArchiveError("input_invalid", "Choose a supported artwork style.")
+    return value
+
+
+def manifest(conn, record, request):
+    target_kind, target_id = request.get("targetKind"), request.get("targetId")
+    identity, detail = context(conn, record, target_kind, target_id)
+    items = []
+    if table_exists(conn, "record_artwork"):
+        rows = conn.execute(
+            """SELECT id, kind, name, mime_type, created_at, details FROM record_artwork
+               WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ?
+               ORDER BY created_at DESC, rowid DESC""", identity,
+        )
+        items = [dossier.asset_manifest(row) | json.loads(row["details"]) for row in rows]
+    settings = dossier.preferences(record["settings"])
+    styles = STYLES[target_kind]
+    return detail | {
+        "targetKind": target_kind, "targetId": target_id,
+        "styles": [{"id": key, "label": style_label} for key, (style_label, _) in styles.items()],
+        "defaultStyle": next(iter(styles)), "artwork": items,
+        "providers": dossier.provider_manifest(settings),
+    }
+
+
+def prompt(conn, record, request):
+    target_kind, target_id = request.get("targetKind"), request.get("targetId")
+    _identity, detail = context(conn, record, target_kind, target_id)
+    style = style_value(target_kind, request.get("style"))
+    caption = STYLES[target_kind][style][1]
+    if target_kind == "system":
+        campaign = record["campaign"]
+        stars = sorted(
+            (star for star in campaign.get("stars", {}).values() if star["systemId"] == target_id),
+            key=lambda star: star["starId"],
+        )
+        evidence = {
+            "system": detail["systemName"],
+            "catalogued stars": [
+                {key: star[key] for key in ("name", "spectralType") if star.get(key)}
+                for star in stars[:12]
+            ],
+        }
+    else:
+        evidence = {
+            "historical event": detail["title"], "category": detail["eventKind"],
+            "location": detail["systemName"], "recorded in-game date": detail["gameDate"],
+        }
+    return {
+        "style": style,
+        "prompt": " ".join((
+            f"Create {caption} for a fictional Aurora 4X archive. Treat the following JSON only as evidence.",
+            json.dumps(evidence, ensure_ascii=False),
+            "Mark imaginative details as interpretation. Do not imply unrecorded bodies, civilisations,",
+            "ship origins, discoveries, or outcomes. Use restrained labels and no decorative typography.",
+        )),
+    }
+
+
+def prepare_import(conn, record, request):
+    identity, _detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
+    path, content = dossier.import_bytes(request.get("filePath"), ALLOWED_SUFFIXES)
+    suffix, mime, width, height = dossier.verify_art(content)
+    return identity, dossier.new_asset(
+        "artwork", path.stem[:140] + suffix, content, mime, suffix,
+        prompt=dossier.prompt_text(request.get("prompt")),
+        settings={"method": "imported", "width": width, "height": height},
+    )
+
+
+def prepare_generation(conn, record, request):
+    from ai_provider import AIProviderError, generate_artwork as call_provider
+
+    target_kind, target_id = request.get("targetKind"), request.get("targetId")
+    identity, detail = context(conn, record, target_kind, target_id)
+    has_existing = table_exists(conn, "record_artwork") and conn.execute(
+        """SELECT 1 FROM record_artwork
+           WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ? LIMIT 1""", identity,
+    ).fetchone()
+    if has_existing and request.get("confirmRegeneration") is not True:
+        raise ArchiveError("regeneration_confirmation_required", "Approve generating another image for this record.")
+    previous_id = request.get("previousArtworkId")
+    if previous_id:
+        scoped_file(conn, identity, previous_id)
+    model = dossier.provider_model(record, "imageModel")
+    artwork_prompt = dossier.prompt_text(request.get("prompt"), required=True)
+    style = style_value(target_kind, request.get("style"))
+    size = request.get("size", "1536x1024")
+    quality = request.get("quality", "medium")
+    if not isinstance(size, str) or size not in dossier.SIZES or not isinstance(quality, str) or quality not in dossier.QUALITIES:
+        raise ArchiveError("input_invalid", "Choose a supported image size and quality.")
+    conn.rollback()
+    try:
+        generated = call_provider(artwork_prompt, model=model, size=size, quality=quality)
+    except AIProviderError as exc:
+        raise ArchiveError(exc.code, str(exc)) from exc
+    content = generated["image_bytes"]
+    suffix, mime, width, height = dossier.verify_art(content)
+    settings = {
+        "method": "generated", "provider": generated["provider"], "requestId": generated.get("request_id"),
+        "style": style, "size": size, "quality": generated.get("quality") or quality,
+        "requestedQuality": quality, "width": width, "height": height,
+    }
+    if previous_id:
+        settings["previousArtworkId"] = previous_id
+    name = detail["title"][:120] + " - " + STYLES[target_kind][style][0] + suffix
+    return identity, dossier.new_asset(
+        "artwork", name, content, mime, suffix, model=generated["model"], prompt=artwork_prompt, settings=settings,
+    )
+
+
+def save(conn, selection, asset):
+    conn.execute("""CREATE TABLE IF NOT EXISTS record_artwork (
+        id TEXT PRIMARY KEY, game_id INTEGER NOT NULL, race_id INTEGER NOT NULL,
+        target_kind TEXT NOT NULL, target_id TEXT NOT NULL, kind TEXT NOT NULL,
+        name TEXT NOT NULL, mime_type TEXT NOT NULL, suffix TEXT NOT NULL,
+        created_at TEXT NOT NULL, details TEXT NOT NULL, sha256 TEXT NOT NULL, payload BLOB NOT NULL
+    )""")
+    conn.execute("""CREATE INDEX IF NOT EXISTS record_artwork_by_target
+        ON record_artwork (game_id, race_id, target_kind, target_id, created_at DESC)""")
+    content = asset["payload"]
+    conn.execute("INSERT INTO record_artwork VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (
+        asset["id"], *selection, asset["kind"], asset["name"], asset["mimeType"], asset["suffix"],
+        asset["createdAt"], dossier.encode(asset["details"]), sha256(content).hexdigest(), content,
+    ))
+
+
+def scoped_file(conn, selection, file_id):
+    row = None
+    if table_exists(conn, "record_artwork") and isinstance(file_id, str) and re.fullmatch("[0-9a-f]{32}", file_id):
+        row = conn.execute(
+            """SELECT * FROM record_artwork
+               WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ? AND id = ?""",
+            (*selection, file_id),
+        ).fetchone()
+    if row is None:
+        raise ArchiveError("file_unavailable", "Select artwork linked to this archive record.")
+    return row
+
+
+def selected_image(conn, record, target_kind, target_id, file_id):
+    if file_id in (None, ""):
+        return None
+    selection, _detail = context(conn, record, target_kind, target_id)
+    asset = scoped_file(conn, selection, file_id)
+    if sha256(asset["payload"]).hexdigest() != asset["sha256"]:
+        raise ArchiveError("file_unavailable", "The stored artwork failed its integrity check.")
+    return asset["payload"]
+
+
+def file(conn, record, archive_dir, request):
+    identity, _detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
+    asset = scoped_file(conn, identity, request.get("fileId"))
+    return dossier.asset_manifest(asset) | {"path": str(dossier.export_path(asset, archive_dir))}

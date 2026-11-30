@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.archive-dev/
+ArchiveData/
+node_modules/
+*.zip
+backend/vendor/
+ui/vendor/

@@ -1,0 +1,351 @@
+const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+
+const localDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const gameDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+const sizes = [
+  ['1536x1024', 'Landscape · 1536 × 1024'], ['1024x1024', 'Square · 1024 × 1024'],
+  ['1024x1536', 'Portrait · 1024 × 1536'], ['auto', 'Automatic'],
+];
+const qualities = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['auto', 'Automatic']];
+const icons = {
+  back: '<path d="M19 12H5m5-5-5 5 5 5"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.4"/><path d="m4 17 5-5 4 4 2-2 5 5"/>',
+  system: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>',
+  upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/>',
+  download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  external: '<path d="M13 4h7v7m0-7-9 9m6-1v8H4V7h8"/>',
+  generate: '<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/>',
+};
+
+function icon(name, size = 16) {
+  return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
+}
+
+function action(name, title, symbol, classes = '') {
+  return '<button type="button" class="dossier-button ' + classes + '" data-record-artwork-action="' + name + '">' +
+    (symbol ? icon(symbol) : '') + '<span>' + title + '</span></button>';
+}
+
+function date(value, inGame = false) {
+  if (!value) return '';
+  const parsed = new Date(String(value).length === 10 ? value + 'T00:00:00Z' : value);
+  return Number.isFinite(parsed.getTime()) ? (inGame ? gameDate : localDate).format(parsed) : String(value);
+}
+
+function options(values, current) {
+  return values.map(([value, label]) => '<option value="' + escape(value) + '"' +
+    (value === current ? ' selected' : '') + '>' + escape(label) + '</option>').join('');
+}
+
+function errorText(error) {
+  return String(error?.message || 'The artwork action could not be completed.')
+    .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
+}
+
+function overview(record) {
+  const type = record.targetKind === 'system' ? 'System artwork' : 'Event artwork';
+  const when = date(record.gameDate, true);
+  const system = record.targetKind === 'event' && Number.isSafeInteger(record.systemId) ?
+    action('system', escape(record.systemName || 'Open system'), 'system') : '';
+  return '<section class="dossier-banner record-artwork-banner" aria-labelledby="record-artwork-title">' +
+    '<div class="dossier-banner-content"><div class="dossier-breadcrumb">' + type +
+    (when ? ' <span aria-hidden="true">/</span> ' + escape(when) : '') + '</div>' +
+    '<h2 id="record-artwork-title">' + escape(record.title) + '</h2></div>' + system + '</section>';
+}
+
+function artworkList(record, entry) {
+  return '<aside class="dossier-artwork-side record-artwork-list" aria-labelledby="record-artwork-list-title"><header>' +
+    '<h3 id="record-artwork-list-title">Linked artwork</h3>' + action('import', 'Import image', 'upload') + '</header>' +
+    (record.artwork.length ?
+      '<div class="dossier-artwork-list">' + record.artwork.map(item =>
+        '<button type="button" data-record-artwork-id="' + escape(item.id) + '" aria-pressed="' + (entry?.id === item.id) + '">' +
+        icon('image') + '<span><strong>' + escape(item.name) + '</strong><small>' +
+        escape(item.model || 'Imported image') + (item.createdAt ? ' · ' + escape(date(item.createdAt)) : '') +
+        '</small></span></button>').join('') + '</div>' : '') + '</aside>';
+}
+
+function artworkDisplay(record, entry) {
+  if (!entry) return '<section class="dossier-artwork-preview"><div class="dossier-empty">' + icon('image', 30) +
+    '<h3>No artwork linked</h3><p>Import an image or prepare an illustration prompt for this record.</p></div></section>';
+  const settings = entry.settings || {};
+  const style = record.styles?.find(item => item.id === settings.style)?.label;
+  const dimensions = Number.isFinite(settings.width) && Number.isFinite(settings.height) ?
+    settings.width + ' × ' + settings.height : '';
+  const metadata = [
+    ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
+    ['Style', style], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
+  ].filter(([, value]) => value).map(([key, value]) =>
+    '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
+  return '<section class="dossier-artwork-preview" aria-label="Selected artwork">' +
+    '<div class="dossier-artwork-stage record-artwork-stage" data-record-artwork-preview><p role="status">Loading image.</p></div>' +
+    '<div class="dossier-artwork-meta"><h3>' + escape(entry.name) + '</h3><dl>' + metadata + '</dl>' +
+    (entry.prompt ? '<details><summary>Saved prompt</summary><p class="record-artwork-prompt-text">' + escape(entry.prompt) + '</p></details>' : '') +
+    '<div class="dossier-artwork-actions">' + action('export', 'Export image', 'download') +
+    action('external', 'Open externally', 'external') +
+    (entry.prompt ? action('reuse', 'Reuse prompt', 'generate') : '') + '</div></div></section>';
+}
+
+function studio(record, draft) {
+  const model = record.providers?.openai;
+  const ready = model?.available && model.imageModel;
+  return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
+    '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
+    '<form class="dossier-artwork-form" data-record-artwork-form>' +
+    '<div class="dossier-artwork-fields">' +
+    '<label>Visual style<select name="style">' + options(record.styles.map(item => [item.id, item.label]), draft.style) + '</select></label>' +
+    '<label>Image size<select name="size">' + options(sizes, draft.size) + '</select></label>' +
+    '<label>Quality<select name="quality">' + options(qualities, draft.quality) + '</select></label></div>' +
+    '<label>Image prompt<textarea name="prompt" rows="7" maxlength="4000" required>' + escape(draft.prompt) + '</textarea></label>' +
+    '<div class="dossier-artwork-actions">' + action('prepare', 'Load prepared prompt', 'generate') +
+    (ready ? '<button type="submit" class="dossier-button dossier-primary">' + icon('generate') + ' Generate image</button>' : '') + '</div>' +
+    '<p class="dossier-muted">' + (ready ? 'Generation sends this prompt to ' + escape(model.imageModel) + '.' :
+      'Enable OpenAI and save an image model in Settings to generate artwork. Image imports and prepared prompts work offline.') +
+    '</p></form></section>';
+}
+
+function approvedImageUrl(value) {
+  const url = new URL(value, location.href);
+  if (url.protocol !== location.protocol || url.host !== location.host || !url.pathname.startsWith('/artifacts/')) {
+    throw new Error('The archive could not verify the artwork preview location.');
+  }
+  return url.href;
+}
+
+export function createArtworkView({ request, pickFile, previewFile, saveFile, openExternal, onBack, onOpenSystem }) {
+  let container, scope, album, draft, selectedId, listeners, notice, noticeError, working;
+  let scopeVersion = 0;
+  let previewVersion = 0;
+  const find = selector => container?.querySelector(selector);
+  const selected = () => album?.artwork.find(item => item.id === selectedId);
+  const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
+  const freshDraft = () => ({ style: '', size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null });
+
+  function feedback(message = '', failed = false) {
+    notice = message;
+    noticeError = failed;
+    const node = find('[data-record-artwork-feedback]');
+    if (!node) return;
+    node.textContent = message;
+    node.hidden = !message;
+    node.classList.toggle('is-error', failed);
+  }
+
+  function adopt(result, newest = false) {
+    album = result;
+    if (!album.styles.some(style => style.id === draft.style)) draft.style = album.defaultStyle;
+    if (newest || !selected()) selectedId = album.artwork[0]?.id ?? null;
+  }
+
+  function draw() {
+    previewVersion += 1;
+    const back = action('back', scope.targetKind === 'system' ? 'Back to system' : 'Back to event', 'back', 'dossier-quiet');
+    const head = '<div class="dossier-page record-artwork-page"><header class="dossier-shell-top">' + back + '</header>';
+    if (!album) {
+      container.innerHTML = head + '<section class="dossier-empty"><p role="status">' +
+        escape(notice || 'Loading artwork.') + '</p>' + (noticeError ? action('retry', 'Try again', '') : '') + '</section></div>';
+      return;
+    }
+    const entry = selected();
+    container.innerHTML = head + overview(album) +
+      '<p class="dossier-feedback" role="status" data-record-artwork-feedback hidden></p>' +
+      '<div class="dossier-artwork-gallery">' + artworkDisplay(album, entry) + artworkList(album, entry) + '</div>' +
+      studio(album, draft) + '<dialog class="dossier-dialog" aria-labelledby="record-artwork-confirm-title" data-record-artwork-confirm></dialog></div>';
+    feedback(notice, noticeError);
+    if (entry) void showImage(entry);
+  }
+
+  async function showImage(entry) {
+    const attempt = previewVersion;
+    const panel = find('[data-record-artwork-preview]');
+    if (!panel) return;
+    let rendered;
+    const fallback = () => {
+      if (attempt !== previewVersion) return;
+      const message = document.createElement('p');
+      message.textContent = 'Preview unavailable. Export or open the image externally.';
+      panel.replaceChildren(message);
+    };
+    try {
+      const artifact = await previewFile({ ...target(), fileId: entry.id });
+      if (attempt !== previewVersion) return;
+      rendered = document.createElement('img');
+      rendered.alt = entry.name || 'Linked artwork';
+      rendered.addEventListener('error', fallback, { once: true });
+      rendered.src = approvedImageUrl(artifact.url);
+      panel.replaceChildren(rendered);
+    } catch {
+      fallback();
+    }
+  }
+
+  async function load() {
+    const attempt = scopeVersion;
+    try {
+      const result = await request('recordArtwork', target());
+      if (attempt !== scopeVersion) return;
+      adopt(result);
+    } catch (error) {
+      if (attempt !== scopeVersion) return;
+      feedback(errorText(error), true);
+    }
+    draw();
+  }
+
+  async function act(message, callback, success = '') {
+    if (working) return;
+    const attempt = scopeVersion;
+    working = true;
+    container.setAttribute('aria-busy', 'true');
+    feedback(message);
+    try {
+      const result = await callback();
+      if (attempt === scopeVersion) feedback(result === false ? '' : success);
+    } catch (error) {
+      if (attempt === scopeVersion) feedback(errorText(error), true);
+    } finally {
+      if (attempt === scopeVersion) {
+        working = false;
+        container.removeAttribute('aria-busy');
+      }
+    }
+  }
+
+  function prompt() {
+    const attempt = scopeVersion;
+    const style = draft.style;
+    const prior = draft.prompt;
+    void act('Preparing prompt.', async () => {
+      const result = await request('recordArtworkPrompt', { ...target(), style });
+      if (attempt !== scopeVersion || draft.prompt !== prior || draft.style !== style) return false;
+      draft.prompt = result.prompt;
+      draft.previousArtworkId = null;
+      find('[name="prompt"]').value = result.prompt;
+      find('[name="prompt"]').focus();
+      return true;
+    });
+  }
+
+  function update(operation, data, message, success) {
+    const attempt = scopeVersion;
+    void act(message, async () => {
+      const result = await request(operation, { ...target(), ...data });
+      if (attempt === scopeVersion) {
+        adopt(result, true);
+        draw();
+      }
+      return true;
+    }, success);
+  }
+
+  async function importImage() {
+    const attempt = scopeVersion;
+    let filePath;
+    await act('Selecting image.', async () => { filePath = await pickFile({ kind: 'artwork' }); });
+    if (attempt === scopeVersion && filePath) update('importRecordArtwork', { filePath }, 'Importing image.', 'Image linked.');
+  }
+
+  function confirmGeneration(event) {
+    if (!event.target.matches('[data-record-artwork-form]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (working) return;
+    const old = album.artwork.length > 0;
+    const dialog = find('[data-record-artwork-confirm]');
+    dialog.innerHTML = '<header><h3 id="record-artwork-confirm-title">' + (old ? 'Generate another image' : 'Generate image') + '</h3></header>' +
+      '<div class="dossier-dialog-form"><p>Send the current prompt to OpenAI?' +
+      (old ? ' Earlier artwork stays linked to this record.' : '') + '</p>' +
+      '<footer class="dossier-dialog-actions">' + action('cancel', 'Cancel', '') +
+      action('confirm', 'Generate image', 'generate', 'dossier-primary') + '</footer></div>';
+    dialog.showModal();
+  }
+
+  function click(event) {
+    const name = event.target.closest('[data-record-artwork-action]')?.dataset.recordArtworkAction;
+    if (name === 'back') { onBack?.(target()); return; }
+    if (working) return;
+    const chosen = event.target.closest('[data-record-artwork-id]');
+    if (chosen) {
+      selectedId = chosen.dataset.recordArtworkId;
+      draw();
+      find('[data-record-artwork-id][aria-pressed="true"]')?.focus();
+      return;
+    }
+    switch (name) {
+      case 'retry': feedback(); draw(); void load(); break;
+      case 'system': onOpenSystem?.(album.systemId); break;
+      case 'import': void importImage(); break;
+      case 'prepare': prompt(); break;
+      case 'cancel': find('[data-record-artwork-confirm]').close(); break;
+      case 'confirm': {
+        find('[data-record-artwork-confirm]').close();
+        const { style, size, quality, prompt: value, previousArtworkId } = draft;
+        update('generateRecordArtwork', {
+          style, size, quality, prompt: value, previousArtworkId,
+          confirmRegeneration: album.artwork.length > 0,
+        }, 'Generating image.', 'Image generated and linked.');
+        break;
+      }
+      case 'reuse': {
+        const entry = selected();
+        if (!entry?.prompt) break;
+        draft.prompt = entry.prompt;
+        draft.previousArtworkId = entry.id;
+        if (album.styles.some(item => item.id === entry.settings?.style)) draft.style = entry.settings.style;
+        if (sizes.some(([id]) => id === entry.settings?.size)) draft.size = entry.settings.size;
+        const quality = entry.settings?.requestedQuality || entry.settings?.quality;
+        if (qualities.some(([id]) => id === quality)) draft.quality = quality;
+        draw();
+        find('[name="prompt"]').focus();
+        break;
+      }
+      case 'export':
+      case 'external': {
+        const item = selected();
+        const destination = name === 'export' ? saveFile : openExternal;
+        if (item && destination) void act(name === 'export' ? 'Selecting export location.' : 'Opening image.',
+          () => destination({ ...target(), fileId: item.id }), name === 'export' ? 'Image exported.' : '');
+        break;
+      }
+    }
+  }
+
+  function edit(event) {
+    const field = event.target;
+    if (!field.closest('[data-record-artwork-form]')) return;
+    if (['style', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
+  }
+
+  function mount(element, { targetKind, targetId, revision = null }) {
+    const same = scope?.targetKind === targetKind && scope?.targetId === targetId;
+    if (element === container && same && scope.revision === revision) return;
+    const previous = { draft, selectedId };
+    unmount();
+    scope = { targetKind, targetId, revision };
+    container = element;
+    draft = same ? previous.draft : freshDraft();
+    selectedId = same ? previous.selectedId : null;
+    listeners = new AbortController();
+    const config = { signal: listeners.signal };
+    container.addEventListener('click', click, config);
+    container.addEventListener('input', edit, config);
+    container.addEventListener('change', edit, config);
+    container.addEventListener('submit', confirmGeneration, config);
+    draw();
+    void load();
+  }
+
+  function unmount() {
+    scopeVersion += 1;
+    previewVersion += 1;
+    listeners?.abort();
+    find('[data-record-artwork-confirm]')?.close();
+    container?.removeAttribute('aria-busy');
+    container = scope = album = selectedId = null;
+    notice = '';
+    noticeError = working = false;
+  }
+
+  return { mount, unmount };
+}

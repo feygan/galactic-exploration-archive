@@ -1,0 +1,602 @@
+"""Body-linked, append-only survey documents and artwork in the archive."""
+
+from datetime import datetime, timezone
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
+
+import branding
+from exploration import ensure_visible
+from source import ArchiveError, DOSSIER_EVIDENCE_VERSION, finite_number
+
+
+DEFAULT_SETTINGS = {"useOpenAI": False, "textModel": "", "imageModel": ""}
+STYLES = {
+    "Scientific survey plate": "a natural planetary-science survey plate with restrained annotation",
+    "Orbital panorama": "a regional orbital panorama with diagnostic terrain and natural illumination",
+    "Terrain cutaway": "an educational terrain cutaway with conjectural structure expressly marked as interpretive",
+}
+ARTWORK_FORMATS = {"PNG": (".png", "image/png"), "JPEG": (".jpg", "image/jpeg"), "WEBP": (".webp", "image/webp")}
+MAX_BYTES = 32 * 1024 * 1024
+MODEL_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}\Z")
+SIZES = {"1024x1024", "1536x1024", "1024x1536", "auto"}
+QUALITIES = {"auto", "low", "medium", "high"}
+
+
+def installed(conn):
+    return conn is not None and conn.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'survey_reports'"
+    ).fetchone() is not None
+
+
+def install(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS survey_reports (
+        id TEXT PRIMARY KEY, body_id INTEGER NOT NULL, system_id INTEGER NOT NULL, star_id INTEGER,
+        kind TEXT NOT NULL, created_at TEXT NOT NULL, game_date TEXT, title TEXT NOT NULL,
+        document TEXT, evidence TEXT, provider TEXT, model TEXT,
+        identity TEXT NOT NULL
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS survey_assets (
+        id TEXT PRIMARY KEY, body_id INTEGER NOT NULL, report_id TEXT, kind TEXT NOT NULL,
+        name TEXT NOT NULL, mime_type TEXT NOT NULL, suffix TEXT NOT NULL,
+        created_at TEXT NOT NULL, details TEXT, identity TEXT NOT NULL,
+        sha256 TEXT NOT NULL, payload BLOB NOT NULL
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS survey_reports_by_body ON survey_reports(body_id, created_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS survey_assets_by_body ON survey_assets(body_id, kind, report_id)")
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def provider_manifest(settings):
+    from ai_provider import provider_status
+
+    status = provider_status()
+    return {
+        "local": {"available": True},
+        "openai": {
+            "keyAvailable": status["configured"], "enabled": settings["useOpenAI"],
+            "available": status["configured"] and settings["useOpenAI"],
+            "textModel": settings["textModel"], "imageModel": settings["imageModel"],
+            "textModelSuggestion": status["text_model_suggestion"],
+            "imageModelSuggestion": status["image_model_suggestion"],
+        },
+    }
+
+
+def preferences(settings):
+    return DEFAULT_SETTINGS | settings.get("dossier", {})
+
+
+def public_preferences(settings):
+    value = preferences(settings)
+    return value | {"openAIKeyAvailable": provider_manifest(value)["openai"]["keyAvailable"]}
+
+
+def change_preferences(settings, update):
+    if not isinstance(update, dict):
+        raise ArchiveError("input_invalid", "Dossier preferences must be an object with model names and an opt-in setting.")
+    current = preferences(settings)
+    if "useOpenAI" in update:
+        if type(update["useOpenAI"]) is not bool:
+            raise ArchiveError("input_invalid", "The OpenAI setting requires a true or false value.")
+        current["useOpenAI"] = update["useOpenAI"]
+    for field in ("textModel", "imageModel"):
+        if field in update:
+            value = update[field]
+            if not isinstance(value, str) or value and MODEL_PATTERN.fullmatch(value) is None:
+                raise ArchiveError("input_invalid", "Use a valid OpenAI model identifier.")
+            current[field] = value
+    settings["dossier"] = current
+
+
+def context(record, body_id, *, generating=False):
+    campaign, settings = record["campaign"], record["settings"]
+    body = ensure_visible(campaign["bodies"], body_id, "celestial body")
+    system = campaign["systems"][str(body["systemId"])]
+    star = campaign.get("stars", {}).get(str(body["starId"]))
+    ready = campaign.get("dossierEvidenceVersion") == DOSSIER_EVIDENCE_VERSION
+    if generating and not ready:
+        raise ArchiveError("sync_required", "Press Sync to load the scientific evidence for planetary dossiers.")
+    if generating and (star is None or star["systemId"] != body["systemId"]):
+        raise ArchiveError("body_identity_unavailable", "This body's host star cannot be verified from the cached save.")
+    selection = {
+        "gameId": settings["gameId"], "raceId": settings["raceId"], "systemId": body["systemId"],
+        "starId": body["starId"], "bodyId": body["bodyId"],
+    }
+    return campaign, body, star, system, selection, ready
+
+
+def report_rows(conn, body_id, selection):
+    if not installed(conn):
+        return []
+    rows = conn.execute("SELECT * FROM survey_reports WHERE body_id = ? ORDER BY game_date DESC, created_at DESC, rowid DESC", (body_id,))
+    return [row for row in rows if json.loads(row["identity"]) == selection]
+
+
+def asset_manifest(row):
+    return {
+        "id": row["id"], "name": row["name"], "kind": row["kind"], "mimeType": row["mime_type"],
+        "createdAt": row["created_at"],
+    }
+
+
+def asset_rows(conn, body_id, selection):
+    if not installed(conn):
+        return []
+    rows = conn.execute("""SELECT id, report_id, mime_type, name, kind, created_at, details, identity FROM survey_assets
+        WHERE body_id = ? ORDER BY created_at DESC, rowid DESC""", (body_id,))
+    return [row for row in rows if json.loads(row["identity"]) == selection]
+
+
+def observation_state(body, star, system, campaign):
+    atmosphere = body.get("atmosphere") or {}
+    gas_rows = atmosphere.get("gases")
+    gases = None if gas_rows is None else {
+        row["name"]: [rounded(row.get("percentage"), 3), rounded(row.get("partialPressureAtm"), 6), row.get("frozenOut")]
+        for row in gas_rows
+    }
+    minerals = body.get("minerals")
+    deposits = None if minerals is None else {
+        str(row["materialId"]): [rounded(row.get("amount"), 0), rounded(row.get("accessibility"), 3)]
+        for row in minerals
+    }
+    colonies = [
+        {"name": c["name"], "population": rounded(c["population"], 3), "terraformingStatus": c.get("terraformingStatus")}
+        for c in campaign["colonies"].values() if c["bodyId"] == body["bodyId"] and c["systemId"] == body["systemId"]
+    ]
+    values = {
+        "systemName": system["name"], "bodyName": body["name"],
+        "hostType": (star or {}).get("spectralType"), "hostLuminosity": rounded((star or {}).get("luminositySolar"), 5),
+        "terrain": body.get("dominantTerrain"), "surfaceTemperatureC": rounded(body.get("surfaceTemperatureC"), 1),
+        "atmospherePressureAtm": rounded(body.get("atmospherePressureAtm"), 4), "gases": gases,
+        "hydrospherePercent": rounded(body.get("hydrospherePercent"), 2), "hydrosphereTypeCode": body.get("hydrosphereTypeCode"),
+        "surveyed": body["surveyed"], "minerals": deposits, "ruins": body.get("ruins"),
+        "constructs": body.get("constructs"), "colonies": colonies,
+    }
+    return values
+
+
+def rounded(value, digits):
+    number = finite_number(value)
+    return round(number, digits) if number is not None else None
+
+
+CHANGE_GROUPS = (
+    ("Recorded body or system name changed.", ("bodyName", "systemName")),
+    ("Host-star classification or luminosity changed.", ("hostType", "hostLuminosity")),
+    ("Dominant terrain changed.", ("terrain",)),
+    ("Mean surface temperature changed.", ("surfaceTemperatureC",)),
+    ("Atmospheric pressure or composition changed.", ("atmospherePressureAtm", "gases")),
+    ("Hydrosphere coverage or classification changed.", ("hydrospherePercent", "hydrosphereTypeCode")),
+    ("Geological survey or known deposits changed.", ("surveyed", "minerals")),
+    ("Known archaeological records changed.", ("ruins", "constructs")),
+    ("Player colony or terraforming records changed.", ("colonies",)),
+)
+
+
+def stale_reasons(previous, current):
+    if not previous:
+        return []
+    return [
+        label for label, keys in CHANGE_GROUPS
+        if any(key in previous and previous[key] != current[key] for key in keys)
+    ]
+
+
+def stale_reports(conn, record):
+    if not installed(conn) or record["campaign"].get("dossierEvidenceVersion") != DOSSIER_EVIDENCE_VERSION:
+        return []
+    rows = conn.execute("SELECT DISTINCT body_id FROM survey_reports")
+    reviews = []
+    for row in rows:
+        body_id = row["body_id"]
+        if str(body_id) not in record["campaign"]["bodies"]:
+            continue
+        campaign, body, star, system, selection, _ready = context(record, body_id)
+        latest = next((value for value in report_rows(conn, body_id, selection) if value["evidence"]), None)
+        if latest is None:
+            continue
+        reasons = stale_reasons(json.loads(latest["evidence"]), observation_state(body, star, system, campaign))
+        if reasons:
+            reviews.append({
+                "bodyId": body_id, "systemId": system["systemId"], "name": body["name"],
+                "reportId": latest["id"], "title": latest["title"], "reasons": reasons,
+            })
+    return reviews
+
+
+def read_dossier(conn, record, body_id):
+    campaign, body, star, system, selection, ready = context(record, body_id)
+    observations = observation_state(body, star, system, campaign)
+    assets = asset_rows(conn, body_id, selection)
+    reports = []
+    review = None
+    for row in report_rows(conn, body_id, selection):
+        evidence = json.loads(row["evidence"]) if row["evidence"] else None
+        document = json.loads(row["document"]) if row["document"] else None
+        reasons = stale_reasons(evidence, observations) if ready else []
+        if evidence and review is None:
+            review = reasons
+        reports.append({
+            "id": row["id"], "kind": row["kind"], "title": row["title"],
+            "createdAt": row["created_at"], "gameDate": row["game_date"], "provider": row["provider"], "model": row["model"],
+            "reportIdentifier": (document or {}).get("reportIdentifier"),
+            "classification": (document or {}).get("classification"),
+            "baselineAvailable": bool(document and document.get("baseline")), "stale": bool(reasons), "staleReasons": reasons,
+            "files": [asset_manifest(asset) for asset in assets if asset["report_id"] == row["id"]],
+        })
+    report_latest = reports[0] if reports else None
+    artwork = [asset_manifest(row) | json.loads(row["details"] or "{}") for row in assets if row["kind"] == "artwork"]
+    return {
+        "bodyId": body_id, "bodyName": body["name"] or f"Body #{body_id}",
+        "systemId": system["systemId"], "systemName": system["name"],
+        "starId": body["starId"], "starName": star["name"] if star else None,
+        "gameDate": campaign["gameDate"],
+        "needsSync": not ready, "canGenerate": ready and star is not None,
+        "stale": bool(review), "staleReasons": review or [],
+        "latestReportId": report_latest["id"] if report_latest else None,
+        "baselineAvailable": any(report["baselineAvailable"] for report in reports),
+        "reportClassification": branding.settings_profile(record)["classifications"]["dossier"],
+        "reports": reports, "artwork": artwork, "providers": provider_manifest(preferences(record["settings"])),
+    }
+
+
+def provider_model(record, family):
+    current = preferences(record["settings"])
+    openai = provider_manifest(current)["openai"]
+    model = current[family]
+    if not openai["available"] or not model:
+        raise ArchiveError(
+            "provider_unavailable", "Enable OpenAI, configure the model in Settings, and set OPENAI_API_KEY before requesting it.",
+        )
+    return model
+
+
+def save_report(conn, selection, item):
+    install(conn)
+    conn.execute("""
+        INSERT INTO survey_reports (id, body_id, system_id, star_id, kind, created_at, game_date,
+            title, document, evidence, provider, model, identity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        item["id"], selection["bodyId"], selection["systemId"], selection["starId"], item["kind"],
+        item["createdAt"], item["gameDate"], item["title"], encode(item["document"]) if item["document"] else None,
+        encode(item["evidence"]) if item["evidence"] else None, item["provider"], item["model"], encode(selection),
+    ))
+    for asset in item["assets"]:
+        save_asset(conn, selection, asset, item["id"])
+
+
+def save_asset(conn, selection, asset, report_id=None):
+    conn.execute("""
+        INSERT INTO survey_assets (id, body_id, report_id, kind, name, mime_type, suffix,
+            created_at, details, identity, sha256, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        asset["id"], selection["bodyId"], report_id, asset["kind"], asset["name"], asset["mimeType"], asset["suffix"],
+        asset["createdAt"], encode(asset["details"]), encode(selection), sha256(asset["payload"]).hexdigest(), asset["payload"],
+    ))
+
+
+def new_asset(kind, name, content, mime_type, suffix, *, model=None, prompt=None, settings=None):
+    if not content or len(content) > MAX_BYTES:
+        raise ArchiveError("file_size", "Survey files must be non-empty and no larger than 32 MB.")
+    safe_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)[:160]
+    return {
+        "id": uuid4().hex, "name": safe_name, "kind": kind, "payload": content, "mimeType": mime_type,
+        "suffix": suffix, "createdAt": timestamp(),
+        "details": {"model": model, "prompt": prompt, "settings": settings or {}} if kind == "artwork" else {},
+    }
+
+
+def timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def file_row(conn, selection, file_id):
+    if not isinstance(file_id, str) or re.fullmatch("[0-9a-f]{32}", file_id) is None:
+        raise ArchiveError("file_unavailable", "Select a file linked to the requested body.")
+    row = conn.execute("SELECT * FROM survey_assets WHERE id = ? AND body_id = ?", (file_id, selection["bodyId"])).fetchone() if installed(conn) else None
+    if row is None or json.loads(row["identity"]) != selection:
+        raise ArchiveError("file_unavailable", "Select a file linked to the requested body.")
+    return row
+
+
+def export_path(row, archive_dir):
+    root = Path(archive_dir).resolve()
+    managed_path = root / "dossier-files"
+    directory = managed_path.resolve()
+    if directory != managed_path:
+        raise ArchiveError("file_unavailable", "The survey files directory is outside this archive.")
+    suffix = row["suffix"]
+    if suffix not in {".pdf", ".json", ".jpg", ".png", ".webp"}:
+        raise ArchiveError("file_unavailable", "The requested file format is unsupported.")
+    target = directory / (row["id"] + suffix)
+    if target.resolve().parent != directory or target.is_symlink():
+        raise ArchiveError("file_unavailable", "The requested survey file path is outside this archive.")
+    payload = row["payload"]
+    if sha256(payload).hexdigest() != row["sha256"]:
+        raise ArchiveError("file_unavailable", "The stored survey file failed its integrity check.")
+    directory.mkdir(parents=True, exist_ok=True)
+    if target.is_file() and target.stat().st_size == len(payload) and sha256(target.read_bytes()).hexdigest() == row["sha256"]:
+        return target
+    with NamedTemporaryFile(prefix=".survey-", dir=directory, delete=False) as temp:
+        temp_path = Path(temp.name)
+        temp.write(payload)
+    try:
+        temp_path.replace(target)
+    finally:
+        temp_path.unlink(missing_ok=True)
+    return target
+
+
+def import_bytes(path_value, extensions):
+    if not isinstance(path_value, str) or not path_value.strip():
+        raise ArchiveError("file_unavailable", "Choose a supported local file.")
+    try:
+        path = Path(path_value).resolve(strict=True)
+        if path.suffix.lower() not in extensions or not path.is_file():
+            raise ArchiveError("file_format", "The selected file type is unsupported.")
+        with path.open("rb") as handle:
+            content = handle.read(MAX_BYTES + 1)
+    except (OSError, RuntimeError) as exc:
+        raise ArchiveError("file_unavailable", "The selected file could not be read.") from exc
+    if not content or len(content) > MAX_BYTES:
+        raise ArchiveError("file_size", "Survey files must be non-empty and no larger than 32 MB.")
+    return path, content
+
+
+def verify_art(content):
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(BytesIO(content)) as image:
+            format_name, width, height = image.format, image.width, image.height
+            if format_name not in ARTWORK_FORMATS or width * height > 32_000_000:
+                raise ArchiveError("file_format", "Artwork must be a PNG, JPEG or WEBP image with no more than 32 million pixels.")
+            image.verify()
+    except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        raise ArchiveError("file_format", "The artwork file is corrupt or cannot be read.") from exc
+    suffix, mime_type = ARTWORK_FORMATS[format_name]
+    return suffix, mime_type, width, height
+
+
+def known_parent(campaign, body):
+    if body.get("bodyClass") != 2:
+        return None
+    parent = campaign["bodies"].get(str(body.get("parentBodyId")))
+    if (parent and parent["bodyId"] != body["bodyId"] and parent["systemId"] == body["systemId"]
+            and parent["starId"] == body["starId"]):
+        return parent.get("name")
+    return None
+
+
+def dossier_prompt(record, request):
+    from survey_report import observations_for, priorities
+
+    campaign, body, star, system, _selection, _ready = context(record, request.get("bodyId"), generating=True)
+    style = request.get("style") or next(iter(STYLES))
+    if not isinstance(style, str) or style not in STYLES:
+        raise ArchiveError("input_invalid", "Choose a supported planetary artwork style.")
+    observations = observations_for(body, star, system, None)
+    focus, _plan = priorities(observations)
+    pressure = observations["atmospherePressureAtm"]
+    parent = known_parent(campaign, body)
+    giant = observations["gaseousBody"]
+    temperature_label = "Recorded model temperature" if giant else "Mean surface temperature"
+    atmosphere = [gas["name"] for gas in observations["gases"] if not gas["frozenOut"] and
+                  (gas["partialPressureAtm"] or gas["percentage"] or 0) > 0][:3]
+    facts = [
+        f"Body type: {body['bodyType']}." if body.get("bodyType") else "",
+        f"Dominant terrain in the game record: {observations['dominantTerrain']}." if observations["dominantTerrain"] else "",
+        f"{temperature_label}: {rounded(body.get('surfaceTemperatureC'), 1)} °C." if body.get("surfaceTemperatureC") is not None else "",
+        f"Total atmosphere pressure: {rounded(pressure, 4)} atm." if pressure is not None else "",
+        "Principal recorded gases: " + ", ".join(atmosphere) + "." if (giant or pressure) and atmosphere else "",
+        f"Hydrosphere coverage: {rounded(observations['hydrospherePercent'], 2)}%." if observations["hydrospherePercent"] is not None else "",
+        f"Stellar illumination: type {star['spectralType']}." if star.get("spectralType") else "",
+    ]
+    if giant:
+        view = "Use a wide orbital or atmospheric-limb view. Illustrate large-scale atmospheric structure without depicting solid ground."
+    elif pressure == 0:
+        view = "Show sharp illumination and shadows under a dark sky. Avoid haze, clouds or weather. Depict any volatile deposits as hypothetical."
+    else:
+        view = "Give the main view a regional scale. Keep atmospheric colour and any fluid phase consistent with the observations."
+    prompt = " ".join((
+        f"Known location: {body['name']}, {system['name']}, hosted by {star['name']}.",
+        *((f"Recorded parent body: {parent}.",) if parent else ()),
+        f"Create {STYLES[style]} for a fictional Aurora 4X scientific archive.",
+        f"Focus the plate on {focus.lower()}.",
+        *(value for value in facts if value),
+        view,
+        "Keep the scene consistent with the recorded environment and mark invented geography as interpretation.",
+        "Do not show people, settlements, spacecraft, machinery, or equipment. Avoid unverified terrain materials, gases, or native life.",
+    ))
+    return {"prompt": prompt, "style": style}
+
+
+def safe_filename(body_name, game_date, suffix):
+    title = "_".join((body_name, "Planetary_Survey", game_date or "Undated"))
+    return title + suffix
+
+
+def suggested_baseline(rows):
+    from survey_report import validate_baseline
+
+    previous = None
+    for row in rows:
+        if row["document"] is None:
+            continue
+        document = json.loads(row["document"])
+        if validate_baseline(document.get("baseline")):
+            previous = document
+            break
+    if previous is None:
+        return None
+    latest = next((row for row in rows if row["evidence"] and row["game_date"]), None)
+    if latest is not None and latest["game_date"] >= (previous.get("evidence", {}).get("gameDate") or ""):
+        earlier = json.loads(latest["document"]) if latest["document"] else {}
+        report_evidence = earlier.get("evidence") or {}
+        report_evidence = json.loads(latest["identity"]) | report_evidence
+        report_evidence.setdefault("gameDate", latest["game_date"])
+        report_evidence.setdefault("observations", json.loads(latest["evidence"]))
+        previous = previous | {"evidence": report_evidence}
+    return previous
+
+
+def generated_report(conn, record, request):
+    from ai_provider import AIProviderError, generate_narrative
+    from survey_report import prepare_survey, render_survey_pdf
+
+    campaign, body, star, system, selection, _ready = context(record, request.get("bodyId"), generating=True)
+    mode, provider = request.get("mode", "initial"), request.get("provider", "local")
+    if mode not in ("initial", "resurvey") or provider not in ("local", "openai"):
+        raise ArchiveError("input_invalid", "Choose a supported report mode and generation provider.")
+    rows = report_rows(conn, selection["bodyId"], selection)
+    if rows and request.get("confirmRegeneration") is not True:
+        raise ArchiveError("regeneration_confirmation_required", "Approve a new dossier revision before generating another report.")
+    previous = suggested_baseline(rows)
+    if mode == "initial" and previous is not None:
+        raise ArchiveError("baseline_exists", "A verified initial biosphere assessment already exists. Generate a resurvey to preserve it.")
+    if mode == "resurvey" and previous is None:
+        raise ArchiveError("baseline_required", "Generate an initial survey or import a verified survey baseline before requesting a resurvey.")
+
+    artwork = None
+    if request.get("artworkId") is not None:
+        asset = file_row(conn, selection, request["artworkId"])
+        if asset["kind"] != "artwork":
+            raise ArchiveError("file_format", "Choose an artwork file linked to this body.")
+        artwork = [{
+            "bytes": asset["payload"], "title": "Planetary plate",
+            "caption": "Interpretive artwork from this body's archive.", "kind": "planet",
+        }]
+    conn.rollback()
+    imprint = branding.allocate_report(record, "dossier", request.get("classification"))
+    approved_campaign = {key: campaign[key] for key in ("gameId", "gameName", "gameDate", "identity")}
+    approved_campaign["raceId"] = selection["raceId"]
+    approved_campaign["colonies"] = {
+        key: value for key, value in campaign["colonies"].items()
+        if value["bodyId"] == body["bodyId"] and value["systemId"] == body["systemId"]
+    }
+    document = prepare_survey(
+        campaign=approved_campaign, body=body | {"parentBodyName": known_parent(campaign, body)},
+        star=star, system=system, mode=mode, previous=previous,
+        report_metadata=imprint,
+    )
+    model = None
+    if provider == "openai":
+        model = provider_model(record, "textModel")
+        narrative_body = body
+        if document["evidence"]["observations"]["gaseousBody"]:
+            narrative_body = body | {
+                "atmospherePressureAtm": None, "hydrospherePercent": None, "dominantTerrain": None,
+                "atmosphere": (body.get("atmosphere") or {}) | {"pressureAtm": None},
+            }
+        try:
+            result = generate_narrative(
+                {"system": system, "body": narrative_body, "star": star, "gameDate": campaign["gameDate"]}, model=model,
+            )
+        except AIProviderError as exc:
+            raise ArchiveError(exc.code, str(exc)) from exc
+        document["sections"].append({
+            "title": "AI-assisted interpretation", "kind": "creative",
+            "paragraphs": ["The following is interpretive writing. It does not add confirmed game findings.", result["text"]],
+        })
+        document["ai"] = {key: result[key] for key in ("provider", "model", "request_id") if key in result}
+        model = result["model"]
+    observations = observation_state(body, star, system, campaign)
+    document["archiveIdentity"] = selection
+    document["archiveObservations"] = observations
+    if artwork is not None:
+        document["artworkId"] = request["artworkId"]
+    try:
+        pdf = render_survey_pdf(document, artwork=artwork, emblem=branding.emblem_bytes(record))
+    except (OSError, ImportError, ValueError) as exc:
+        raise ArchiveError("report_render_failed", "The report could not be rendered. The existing dossier was preserved.") from exc
+    title = document["title"]
+    body_name = body["name"]
+    game_date = campaign["gameDate"]
+    assets = [
+        new_asset("pdf", safe_filename(body_name, game_date, ".pdf"), pdf, "application/pdf", ".pdf"),
+        new_asset("json", safe_filename(body_name, game_date, ".json"), encode(document).encode("utf-8"), "application/json", ".json"),
+    ]
+    return selection, {
+        "id": uuid4().hex, "kind": mode, "createdAt": timestamp(), "gameDate": game_date, "title": title,
+        "provider": provider, "model": model, "document": document, "evidence": observations, "assets": assets,
+    }
+
+
+def imported_report(conn, record, request):
+    from legacy_dossier import legacy_json, legacy_pdf
+
+    campaign, body, star, system, selection, _ready = context(record, request.get("bodyId"))
+    if request.get("confirmLink") is not True:
+        raise ArchiveError("link_confirmation_required", "Confirm that the selected file belongs to this body.")
+    path, content = import_bytes(request.get("filePath"), {".pdf", ".json"})
+    suffix = path.suffix.lower()
+    if installed(conn):
+        digest = sha256(content).hexdigest()
+        duplicate = conn.execute("SELECT 1 FROM survey_assets WHERE body_id = ? AND sha256 = ?", (body["bodyId"], digest)).fetchone()
+        if duplicate:
+            raise ArchiveError("file_already_imported", "An identical file is already linked to this body's dossier.")
+    conn.rollback()
+    if suffix == ".pdf":
+        baseline, evidence, game_date = legacy_pdf(content, campaign, body, star, system)
+        mime = "application/pdf"
+    else:
+        baseline, evidence, game_date = legacy_json(content, campaign, body, star, system, selection)
+        mime = "application/json"
+    document = None
+    if baseline is not None:
+        document = {"baseline": baseline, "evidence": selection | {"gameDate": game_date, "observations": evidence or {}}}
+    return selection, {
+        "id": uuid4().hex, "kind": "imported", "createdAt": timestamp(), "gameDate": game_date,
+        "title": path.stem.replace("_", " "), "document": document, "evidence": evidence,
+        "provider": None, "model": None, "assets": [new_asset(suffix[1:], path.name, content, mime, suffix)],
+    }
+
+
+def prompt_text(value, *, required=False):
+    if value is None and not required:
+        return None
+    if not isinstance(value, str) or len(value) > 4000 or "\0" in value or required and not value.strip():
+        raise ArchiveError("input_invalid", "Artwork prompts must contain up to 4,000 characters.")
+    return value.strip()
+
+
+def import_artwork(record, request):
+    _campaign, _body, _star, _system, selection, _ready = context(record, request.get("bodyId"))
+    path, content = import_bytes(request.get("filePath"), {".png", ".jpeg", ".jpg", ".webp"})
+    suffix, mime, width, height = verify_art(content)
+    asset = new_asset("artwork", path.name, content, mime, suffix, prompt=prompt_text(request.get("prompt")),
+                      settings={"method": "imported", "width": width, "height": height})
+    return selection, asset
+
+
+def generate_artwork(record, request):
+    from ai_provider import AIProviderError, generate_artwork as call_provider
+
+    _campaign, body, _star, _system, selection, _ready = context(record, request.get("bodyId"), generating=True)
+    model = provider_model(record, "imageModel")
+    prompt = prompt_text(request.get("prompt"), required=True)
+    style = request.get("style") or next(iter(STYLES))
+    size, quality = request.get("size", "1024x1024"), request.get("quality", "auto")
+    if not isinstance(style, str) or style not in STYLES:
+        raise ArchiveError("input_invalid", "Choose a supported planetary artwork style.")
+    if not isinstance(size, str) or size not in SIZES or not isinstance(quality, str) or quality not in QUALITIES:
+        raise ArchiveError("input_invalid", "Choose a supported image size and quality.")
+    try:
+        generated = call_provider(prompt, model=model, size=size, quality=quality)
+    except AIProviderError as exc:
+        raise ArchiveError(exc.code, str(exc)) from exc
+    suffix, mime, width, height = verify_art(generated["image_bytes"])
+    metadata = {
+        "provider": generated["provider"], "requestId": generated.get("request_id"), "size": size,
+        "quality": quality, "style": style, "width": width, "height": height,
+    }
+    name = f"{body['name'].replace(' ', '_')}_Survey_Plate{suffix}"
+    return selection, new_asset("artwork", name, generated["image_bytes"], mime, suffix, model=generated["model"], prompt=prompt, settings=metadata)

@@ -1,0 +1,29 @@
+.event-report-banner {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: center;
+}
+
+.event-report-banner h2 { font-size: clamp(25px, 3.2vw, 36px); }
+.event-report-banner p { max-width: 70ch; line-height: 1.5; }
+.event-report-page .dossier-report-toolbar { padding-bottom: 0; }
+.event-report-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.dossier-dialog-form .event-report-classification-toggle { display: flex; align-items: center; gap: 8px; }
+.dossier-dialog-form [data-event-report-classification][hidden] { display: none; }
+.event-report-page .dossier-document-heading { min-width: 0; }
+.event-report-page .dossier-document-heading p { overflow-wrap: anywhere; }
+.event-report-page .dossier-document-heading h3 { overflow-wrap: anywhere; }
+.event-report-page .dossier-history-state { flex-shrink: 0; }
+
+.event-report-json {
+  margin: 0;
+  padding: 4px;
+  color: #d5e6f3;
+  font: 12px/1.55 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+  .event-report-banner { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}

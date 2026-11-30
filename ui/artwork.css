@@ -1,0 +1,19 @@
+.record-artwork-banner {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: center;
+  min-height: 108px;
+}
+
+.record-artwork-banner h2 { font-size: clamp(25px, 3.2vw, 37px); }
+.record-artwork-list .dossier-artwork-list { max-height: 520px; overflow: auto; }
+.record-artwork-stage { min-height: 132px; }
+.record-artwork-stage img { display: block; width: 100%; max-height: min(66vh, 650px); object-fit: contain; }
+.record-artwork-stage p { padding: 14px; text-align: center; color: var(--dossier-muted); }
+.record-artwork-studio > h3 { margin: 0; padding: 12px 13px 0; font-size: 15px; font-weight: 650; }
+.record-artwork-studio > h3 svg { margin-right: 5px; color: var(--dossier-cyan); }
+.record-artwork-prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 620px) {
+  .record-artwork-banner { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}

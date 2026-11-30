@@ -1,0 +1,517 @@
+const iconPaths = {
+  archive: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-44 12 12)"/>',
+  dashboard: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
+  map: '<path d="m6 7 6 9m0 0 6-8M6 7l12 1"/><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><circle cx="18.5" cy="7.5" r="2.5"/>',
+  system: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v2.5m0 16v2.5M1.5 12H4m16 0h2.5"/>',
+  events: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
+  history: '<path d="M3.5 4.5h17v15h-17zM3.5 9h17M8 2.5v4m8-4v4M8 13h2m4 0h2m-8 3h2m4 0h2"/>',
+  search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/>',
+  notifications: '<path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 7h16s-2-1-2-7m-8 10a2 2 0 0 0 4 0"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3m0 13v3m-9.5-9.5h3m13 0h3M5.3 5.3l2.1 2.1m9.2 9.2 2.1 2.1m0-13.4-2.1 2.1m-9.2 9.2-2.1 2.1"/><circle cx="12" cy="12" r="7"/>',
+  refresh: '<path d="M19.5 8.5A8 8 0 0 0 6 5.5L3.5 8m0 0V3.5m0 4.5H8m-3.5 7.5A8 8 0 0 0 18 18.5l2.5-2.5m0 0h-4.5m4.5 0v4.5"/>',
+  sliders: '<path d="M4 6h5m4 0h7M4 12h8m4 0h4M4 18h2m4 0h10"/><circle cx="11" cy="6" r="2"/><circle cx="14" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>',
+  stars: '<path d="m11 2 2.3 6.7L20 11l-6.7 2.3L11 20l-2.3-6.7L2 11l6.7-2.3L11 2Zm7 14v5m-2.5-2.5h5m-.5-15v4m-2-2h4"/>',
+  planet: '<circle cx="12" cy="12" r="6.5"/><path d="M6.3 9C3 10.6 1.2 12.6 2 14.1c1 2 6.1 1.6 11.5-.9s8.9-6.1 7.9-8.1c-.6-1.1-2.4-1.4-4.8-1"/>',
+  moon: '<path d="M20.5 14.3A9 9 0 0 1 9.7 3.5a8.8 8.8 0 1 0 10.8 10.8Z"/>',
+  connection: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 12h9m-5-3 3 3-3 3"/>',
+  colonies: '<path d="M3.5 20.5h17m-15 0V10l6.5-5 6.5 5v10m-9 0v-5h5v5M18.5 7V4"/>',
+  followups: '<path d="M4 7h16v13H4zM3 7l2-4h14l2 4m-13.5 6L11 16l5-6"/>',
+  reports: '<path d="M6 3.5h8l4 4v13H6zm7.5 0V8H18m-9 4h6m-6 4h6"/>',
+  arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  back: '<path d="M20 12H4m6-6-6 6 6 6"/>',
+  up: '<path d="m6 14 6-6 6 6"/>',
+  down: '<path d="m6 10 6 6 6-6"/>',
+  check: '<path d="m5 12 5 5L19 7"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  database: '<ellipse cx="12" cy="5.8" rx="7.5" ry="3.2"/><path d="M4.5 5.8v12.4c0 1.8 3.4 3.3 7.5 3.3s7.5-1.5 7.5-3.3V5.8m-15 6.2c0 1.8 3.4 3.3 7.5 3.3s7.5-1.5 7.5-3.3"/>',
+  folder: '<path d="M3.5 6h6l2 2h9v10.5h-17z"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 1.8"/>',
+  alert: '<path d="m12 3 9 17H3L12 3Zm0 6v4m0 3.5h.01"/>',
+  info: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5m0-8.5h.01"/>',
+  shield: '<path d="m12 2.5 7 3v6.3c0 4.5-2.5 7.8-7 9.7-4.5-1.9-7-5.2-7-9.7V5.5l7-3Z"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+};
+
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export function escapeText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, symbol => entities[symbol]);
+}
+
+const integer = new Intl.NumberFormat('en-GB');
+const decimal = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
+const gameCalendar = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const localCalendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+
+function number(value) {
+  return Number.isFinite(value) ? integer.format(value) : '—';
+}
+
+function gameDate(value) {
+  if (!value) return 'Date unavailable';
+  const day = String(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (!day) return escapeText(value);
+  const date = new Date(day + 'T00:00:00Z');
+  return Number.isNaN(date.getTime()) ? escapeText(value) : gameCalendar.format(date);
+}
+
+function localDate(value) {
+  if (!value) return 'Awaiting first sync';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? escapeText(value) : localCalendar.format(date);
+}
+
+export function icon(name, size = 20) {
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${iconPaths[name] ?? iconPaths.info}</svg>`;
+}
+
+function mark() {
+  return `<span class="brand-mark">${icon('archive', 30)}</span>`;
+}
+
+function motif() {
+  return `<div class="orbital-motif" aria-hidden="true"><span class="orbit orbit-outer"></span><span class="orbit orbit-middle"></span><span class="orbit orbit-inner"></span><span class="orbit-axis orbit-axis-x"></span><span class="orbit-axis orbit-axis-y"></span><span class="orbit-star orbit-star-main"></span><span class="orbit-star orbit-star-secondary"></span><span class="orbit-star orbit-star-tertiary"></span></div>`;
+}
+
+export const widgetCatalog = {
+  exploration: { title: 'Exploration overview', icon: 'stars' },
+  survey: { title: 'Survey progress', icon: 'system' },
+  discoveries: { title: 'Recent discoveries', icon: 'stars' },
+  events: { title: 'Significant events', icon: 'events' },
+  suggestions: { title: 'Outstanding event suggestions', icon: 'followups' },
+  reports: { title: 'Reports requiring updates', icon: 'reports' },
+  notifications: { title: 'Archive alerts', icon: 'notifications' },
+};
+
+export function defaultWidgets() {
+  return Object.keys(widgetCatalog).map(id => ({ id, visible: true }));
+}
+
+export function dashboardWidgets(preferences) {
+  const supplied = Array.isArray(preferences) ? preferences : [];
+  const seen = new Set();
+  const saved = supplied.filter(item => {
+    if (!item || !Object.hasOwn(widgetCatalog, item.id) || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+  return [...saved.map(item => ({ id: item.id, visible: item.visible === true })), ...defaultWidgets().filter(item => !seen.has(item.id))];
+}
+
+const pages = {
+  dashboard: { title: 'Exploration Dashboard', label: 'Dashboard', icon: 'dashboard' },
+  map: { title: 'Galaxy Map', label: 'Galaxy Map', icon: 'map' },
+  system: { title: 'System Explorer', label: 'System Explorer', icon: 'system' },
+  events: { title: 'Events', label: 'Events', icon: 'events' },
+  history: { title: 'Historical Archive', label: 'Historical Archive', icon: 'history' },
+  search: { title: 'Archive Search', label: 'Search', icon: 'search' },
+  notifications: { title: 'Notification Centre', label: 'Notifications', icon: 'notifications' },
+  settings: { title: 'Settings', label: 'Settings', icon: 'settings' },
+};
+
+function button(action, label, iconName, className = '', attributes = '') {
+  return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${iconName ? icon(iconName, 17) : ''}<span>${label}</span></button>`;
+}
+
+function iconButton(action, label, iconName, attributes = '') {
+  return `<button type="button" class="icon-button" aria-label="${escapeText(label)}" title="${escapeText(label)}" data-action="${action}" ${attributes}>${icon(iconName, 18)}</button>`;
+}
+
+function notice(message, tone = 'error') {
+  if (!message) return '';
+  return `<div class="notice notice-${tone}" role="${tone === 'error' ? 'alert' : 'status'}">${icon(tone === 'error' ? 'alert' : tone === 'success' ? 'check' : 'info', 18)}<span>${escapeText(message)}</span></div>`;
+}
+
+export function loading(message = 'Opening the archive…', error = '') {
+  return `<main class="splash"><div class="splash-card">${mark()}<h1>Galactic Exploration Archive</h1>${error ? notice(error) + button('retry', 'Try again', 'refresh') : `<p role="status">${escapeText(message)}</p>`}</div></main>`;
+}
+
+function sidebar(state, page) {
+  const name = state.settings?.branding?.name || state.identity?.raceTitle || state.identity?.raceName || 'Campaign';
+  const unread = state.unreadNotifications || 0;
+  return `<aside class="sidebar">
+    <div class="brand">${mark()}<span>Galactic Exploration<br><strong>Archive</strong></span></div>
+    <nav class="nav" aria-label="Archive sections">
+      ${Object.entries(pages).map(([id, item]) => `<button type="button" class="nav-item" data-action="navigate" data-page="${id}" aria-label="${item.label}${id === 'notifications' && unread ? `, ${unread} unread` : ''}" title="${item.label}" ${page === id ? 'aria-current="page"' : ''}>${icon(item.icon, 19)}<span>${item.label}</span>${id === 'notifications' && unread ? `<span class="notification-count" aria-hidden="true">${number(unread)}</span>` : ''}</button>`).join('')}
+    </nav>
+    <div class="sidebar-footer">
+      <div class="sidebar-empire" title="${escapeText(name)}">${icon('shield', 18)}<span>${escapeText(name)}</span></div>
+      ${button('summary', 'Latest sync summary', 'history', 'button-text', `aria-label="Latest sync summary" title="Latest sync summary" ${state.syncSummary ? '' : 'disabled'}`)}
+    </div>
+  </aside>`;
+}
+
+function metric(label, value, iconName) {
+  return `<div class="metric"><span class="metric-icon">${icon(iconName, 17)}</span><span class="metric-value">${number(value)}</span><span class="metric-label">${label}</span></div>`;
+}
+
+function explorations(data) {
+  return `<div class="metric-grid">
+    ${metric('Discovered systems', data.discoveredSystems, 'stars')}
+    ${metric('Known planets', data.knownPlanets, 'planet')}
+    ${metric('Known moons', data.knownMoons, 'moon')}
+    ${metric('Known connections', data.knownJumpConnections, 'connection')}
+    ${metric('Colonies', data.colonies, 'colonies')}
+  </div>`;
+}
+
+function survey(data) {
+  if (!Number.isFinite(data.surveyedBodies)) return `<p class="empty-text">Geological survey data is unavailable in this save.</p>`;
+  if (!data.totalBodies) return `<p class="empty-text">No known bodies are available for the survey tally.</p>`;
+  const percentage = data.surveyedBodies * 100 / data.totalBodies;
+  const percentageLabel = percentage > 99.9 && percentage < 100 ? '>99.9' : decimal.format(percentage);
+  return `<div class="survey-block">
+    <div class="survey-count"><strong>${percentageLabel}<span>%</span></strong><span>${number(data.surveyedBodies)} of ${number(data.totalBodies)} known bodies</span></div>
+    <progress value="${escapeText(data.surveyedBodies)}" max="${escapeText(data.totalBodies)}" aria-label="Geological survey progress"></progress>
+    <p>Geological survey coverage across known systems.</p>
+  </div>`;
+}
+
+function recentDiscoveries(data) {
+  const records = data.recentDiscoveries ?? [];
+  if (!records.length) return `<p class="empty-text">No system discoveries are available from this save.</p>`;
+  return `<ul class="record-list">${records.slice(0, 4).map(record => `<li><span class="record-dot"></span><span class="record-name">${escapeText(record.name)}</span><span class="record-date">${gameDate(record.gameDate)}</span></li>`).join('')}</ul>`;
+}
+
+function recentEvents(data) {
+  const events = data.significantEvents ?? [];
+  if (!events.length) return `<p class="empty-text">No verified significant events were imported from the retained log.</p>`;
+  return `<ul class="record-list event-list">${events.slice(0, 5).map(event => `<li><span class="record-dot amber"></span><span class="record-name">${escapeText(event.title)}</span><span class="record-date">${gameDate(event.gameDate)}</span></li>`).join('')}</ul>`;
+}
+
+function outstanding(value, description) {
+  return value == null ? `<p class="empty-text">${description}</p>` : `<strong class="outstanding-count">${number(value)}</strong>`;
+}
+
+const widgetRenderers = {
+  exploration: explorations,
+  survey,
+  discoveries: recentDiscoveries,
+  events: recentEvents,
+  suggestions: data => outstanding(data.outstandingSuggestions, 'Sync to populate the Event Inbox.') +
+    button('navigate', 'Open Event Inbox', 'events', 'button-text', 'data-page="events"'),
+  reports: data => outstanding(data.reportsNeedingUpdates, 'Sync to check existing dossiers against the latest survey data.'),
+  notifications: data => outstanding(data.unreadNotifications, 'No unread notifications.') +
+    button('navigate', 'Open Notification Centre', 'notifications', 'button-text', 'data-page="notifications"'),
+};
+
+function widget(id, data) {
+  const entry = widgetCatalog[id];
+  return `<section class="widget widget-${id}" aria-labelledby="widget-${id}"><div class="widget-header">${icon(entry.icon, 18)}<h2 id="widget-${id}">${entry.title}</h2></div>${widgetRenderers[id](data)}</section>`;
+}
+
+function dashboard(state) {
+  if (!state.dashboard) return `<div class="widget">${notice('No campaign snapshot is available. Sync to import the current save.', 'info')}</div>`;
+  const data = { ...state.dashboard, unreadNotifications: state.unreadNotifications || 0 };
+  const branding = state.settings?.branding;
+  const name = branding?.name || state.identity?.raceTitle || data.gameName;
+  const widgets = dashboardWidgets(state.settings?.widgets).filter(item => item.visible);
+  return `<section class="campaign-banner" aria-label="Campaign">
+      ${motif()}
+      <div class="campaign-content"><span class="campaign-caption">${icon('shield', 15)} ${escapeText(branding?.shortName || state.identity?.raceName || 'Campaign')}</span>
+        <h2>${escapeText(name)}</h2>
+        <p>${gameDate(data.gameDate)}${branding?.species ? ' <span aria-hidden="true">·</span> ' + escapeText(branding.species) : ''}</p>
+        ${branding?.motto ? `<p class="campaign-motto">${escapeText(branding.motto)}</p>` : ''}
+      </div>
+    </section>
+    <div class="overview-tools"><div class="sync-timestamp">${icon('clock', 16)} <span>Last synced <strong>${localDate(data.lastSyncedAt)}</strong></span></div>${button('customise', 'Customise dashboard', 'sliders', 'button-text')}</div>
+    <div class="widgets">${widgets.length ? widgets.map(item => widget(item.id, data)).join('') : `<section class="widget widget-exploration"><h2>Dashboard widgets hidden</h2>${button('customise', 'Choose widgets', 'sliders', 'button-text')}</section>`}</div>`;
+}
+
+function field(label, name, value, options = {}) {
+  const { type = 'text', required = false, placeholder = '', maxlength = 120, disabled = false } = options;
+  return `<label class="form-field"><span>${label}</span><input name="${name}" type="${type}" value="${escapeText(value)}" placeholder="${escapeText(placeholder)}" maxlength="${maxlength}" ${required ? 'required' : ''} ${disabled ? 'disabled' : ''}></label>`;
+}
+
+function brandingFields(branding = {}) {
+  return `<div class="form-grid">
+    ${field('Civilisation name', 'name', branding.name, { required: true })}
+    ${field('Short name', 'shortName', branding.shortName)}
+    ${field('Species', 'species', branding.species)}
+    ${field('Motto', 'motto', branding.motto)}
+    ${field('Organisation', 'organisation', branding.organisation)}
+    ${field('Department', 'department', branding.department)}
+    ${field('Accent colour (hex)', 'accentColor', branding.accentColor, { placeholder: '#55d6df', maxlength: 7 })}
+  </div>`;
+}
+
+const reportCategories = {
+  dossier: 'Planetary dossiers', scientific: 'Scientific', military: 'Military',
+  diplomatic: 'Diplomatic', colonial: 'Colonial', exploration: 'Exploration',
+};
+const reviewLabels = {
+  raceTitle: 'Civilisation title', raceName: 'Civilisation short name', species: 'Species',
+  accentColor: 'Accent colour', flagFile: 'Aurora emblem',
+};
+
+function reportsSettings(branding, disabled) {
+  return `<section class="widget settings-card" id="settings-reports">
+    <div class="widget-header">${icon('reports', 18)}<h2>Reports</h2></div>
+    <form data-form="save-report-settings">
+      <div class="form-grid">
+        ${field('Report letterhead', 'letterhead', branding.letterhead, { maxlength: 240, disabled })}
+        ${field('Report ID prefix', 'reportPrefix', branding.reportPrefix, { maxlength: 24, disabled })}
+        <label class="form-field"><span>Number of digits</span><input type="number" name="reportNumberWidth" min="1" max="12" value="${Number(branding.reportNumberWidth ?? 4)}" required ${disabled ? 'disabled' : ''}></label>
+        <label class="form-field"><span>Next report number</span><input type="number" name="reportNextNumber" min="1" value="${Number(branding.reportNextNumber ?? 1)}" required ${disabled ? 'disabled' : ''}></label>
+      </div>
+      <h3>Default classifications</h3><div class="form-grid">${Object.entries(reportCategories).map(([key, label]) => field(label, `classification-${key}`, branding.classifications?.[key], { maxlength: 80, disabled })).join('')}</div>
+      <p class="field-note">Leave the prefix blank to turn off numbering. Defaults apply to future reports.</p>
+      <button class="button button-primary" type="submit" ${disabled ? 'disabled' : ''}>Save report settings</button>
+    </form>
+  </section>`;
+}
+
+function backupSettings(settings, view) {
+  const prefs = settings.backups ?? {};
+  const list = view.backups?.backups ?? [];
+  return `<section class="widget settings-card" id="settings-backups">
+    <div class="widget-header">${icon('followups', 18)}<h2>Backups</h2></div>
+    <form data-form="save-backup-settings"><div class="form-grid">
+      <label class="check-line"><input type="checkbox" name="automatic" ${prefs.automatic ? 'checked' : ''}> Back up before sync changes</label>
+      <label class="form-field"><span>Backups to retain</span><input type="number" name="retention" min="1" max="30" value="${Number(prefs.retention ?? 5)}" required></label>
+    </div><button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save backup preferences</button></form>
+    <div class="settings-actions">
+      ${button('backup-create', 'Backup now', 'database', '', view.busy ? 'disabled' : '')}
+      ${button('backup-pick', 'Open backup file', 'folder', '', view.busy ? 'disabled' : '')}
+      ${view.backups ? '' : button('backup-list', 'Show saved backups', '', 'button-text', view.busy ? 'disabled' : '')}
+    </div>
+    ${view.backups && !list.length ? '<p class="field-note">No saved backups yet.</p>' : ''}
+    ${list.length ? `<ul class="settings-backup-list">${list.map(item => `<li><strong>${escapeText(item.filename)}</strong><time datetime="${escapeText(item.createdAt)}">${localDate(item.createdAt)}</time>
+      ${button('backup-inspect', 'Restore', '', 'button-text', `data-backup-id="${escapeText(item.id)}" ${view.busy ? 'disabled' : ''}`)}
+      ${button('backup-export', 'Export', '', 'button-text', `data-backup-id="${escapeText(item.id)}" ${view.busy ? 'disabled' : ''}`)}</li>`).join('')}</ul>` : ''}
+  </section>`;
+}
+
+function settingsPage(state, view) {
+  const settings = state.settings;
+  const path = view.databasePath ?? settings.databasePath;
+  const dossier = view.dossierPreferences ?? settings.dossier ?? {};
+  const categories = state.eventCategories ?? [];
+  const sections = { database: 'Database', appearance: 'Appearance', ai: 'AI and artwork', reports: 'Reports',
+    events: 'Events', identity: 'Civilisation identity', backups: 'Backups', general: 'General' };
+  return `<div class="settings-stack">
+    <nav class="settings-jump" aria-label="Settings sections">${Object.entries(sections).map(([id, name]) => `<a href="#settings-${id}" data-settings-section="${id}">${name}</a>`).join('')}</nav>
+    <section class="widget settings-card" id="settings-database">
+      <div class="widget-header">${icon('database', 18)}<h2>Aurora database</h2></div>
+      <p>Change the save location for this campaign. Press Sync after saving the path to import its data.</p>
+      <form data-form="save-database"><div class="path-row">
+        ${field('Database file', 'databasePath', path, { required: true, maxlength: 1200, disabled: view.busy })}
+        ${button('browse-settings', 'Browse', 'folder', '', view.busy ? 'disabled' : '')}
+      </div><p class="field-note">Archive data is stored separately from Aurora.</p>
+      <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save database location</button></form>
+    </section>
+    <section class="widget settings-card" id="settings-events" aria-labelledby="event-settings-heading">
+      <div class="widget-header">${icon('events', 18)}<h2 id="event-settings-heading" tabindex="-1">Event suggestions</h2></div>
+      <p>Choose which types of events should appear in your inbox. All recorded events stay available in the Historical Archive.</p>
+      ${categories.length ? `<div class="form-grid">${categories.map(category => `<label class="check-line">
+        <input type="checkbox" data-change="event-category" data-event-kind="${escapeText(category.id)}"
+          ${category.ignored ? '' : 'checked'} ${view.busy ? 'disabled' : ''}> ${escapeText(category.label)}
+      </label>`).join('')}</div>` : '<p class="field-note">Sync the archive to review available event categories.</p>'}
+    </section>
+    <section class="widget settings-card" id="settings-ai">
+      <div class="widget-header">${icon('reports', 18)}<h2>AI and artwork</h2></div>
+      <p>Offline reports use the archive's survey template. Enable OpenAI for optional narrative and image generation.</p>
+      <form data-form="save-dossier-settings">
+        <label class="check-line"><input type="checkbox" name="useOpenAI" ${dossier.useOpenAI ? 'checked' : ''} ${view.busy ? 'disabled' : ''}> Enable OpenAI generation</label>
+        <div class="form-grid">
+          ${field('Narrative model', 'textModel', dossier.textModel, { maxlength: 100, disabled: view.busy })}
+          ${field('Image model', 'imageModel', dossier.imageModel, { maxlength: 100, disabled: view.busy })}
+        </div>
+        <p class="field-note">${settings.dossier?.openAIKeyAvailable ? 'An OpenAI API key is available to this session.' : 'Set OPENAI_API_KEY in Windows and restart the app to use OpenAI.'} Enter the API model IDs available to your account.</p>
+        <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save AI settings</button>
+      </form>
+    </section>
+    <section class="widget settings-card" id="settings-identity">
+      <div class="widget-header">${icon('shield', 18)}<h2>Civilisation identity</h2></div>
+      <form data-form="save-branding">${brandingFields(view.branding ?? settings.branding)}
+      ${settings.branding?.flagFile ? `<p class="field-note">Aurora emblem file <strong>${escapeText(settings.branding.flagFile)}</strong></p>` : ''}
+      <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save identity</button></form>
+      <div class="settings-actions">
+        ${settings.branding?.emblem?.dataUrl ? `<img class="settings-emblem" src="${escapeText(settings.branding.emblem.dataUrl)}" alt="Custom civilisation emblem">` : ''}
+        ${button('choose-emblem', 'Import emblem', 'folder', '', view.busy ? 'disabled' : '')}
+        ${settings.branding?.emblem ? button('remove-emblem', 'Remove emblem', '', 'button-text', view.busy ? 'disabled' : '') : ''}
+      </div>
+      ${state.identityReview?.length ? `<h3>Aurora identity changes</h3><ul class="settings-review-list">${state.identityReview.map(change => `<li><strong>${escapeText(reviewLabels[change.field] ?? change.field)}</strong> · ${escapeText(change.previous ?? 'Blank')} → ${escapeText(change.current ?? 'Blank')}
+        ${button('identity-approve', 'Approve', 'check', 'button-text', `data-identity-field="${escapeText(change.field)}" ${view.busy ? 'disabled' : ''}`)}
+        ${button('identity-reject', 'Reject', '', 'button-text', `data-identity-field="${escapeText(change.field)}" ${view.busy ? 'disabled' : ''}`)}</li>`).join('')}</ul>` : ''}
+    </section>
+    ${reportsSettings(settings.branding ?? {}, view.busy)}
+    <section class="widget settings-card" id="settings-appearance">
+      <div class="widget-header">${icon('sliders', 18)}<h2>Appearance</h2></div>
+      <label class="check-line"><input id="reduce-motion" type="checkbox" data-change="motion" ${settings.appearance?.reduceMotion ? 'checked' : ''} ${view.busy ? 'disabled' : ''}> Reduce interface motion</label>
+      ${button('customise', 'Customise dashboard', 'dashboard', 'button-text')}
+    </section>
+    ${backupSettings(settings, view)}
+    <section class="widget settings-card" id="settings-general">
+      <div class="widget-header">${icon('settings', 18)}<h2>General</h2></div>
+      <label class="check-line"><input type="checkbox" data-change="sync-notifications" ${settings.notifications?.syncResults === false ? '' : 'checked'} ${view.busy ? 'disabled' : ''}> Show sync warnings and dossier update alerts in the Notification Centre</label>
+    </section>
+  </div>`;
+}
+
+function pageContent(state, view) {
+  switch (view.page) {
+    case 'dashboard': return dashboard(state);
+    case 'settings': return settingsPage(state, view);
+    case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';
+    case 'system': return '<div id="system-view" class="exploration-mount"></div>';
+    case 'dossier': return '<div id="dossier-view" class="exploration-mount"></div>';
+    case 'events': return '<div id="events-view" class="exploration-mount"></div>';
+    case 'history': return '<div id="history-view" class="exploration-mount"></div>';
+    case 'event-report': return '<div id="event-report-view" class="exploration-mount"></div>';
+    case 'search': return '<div id="search-view" class="exploration-mount"></div>';
+    case 'notifications': return '<div id="notifications-view" class="exploration-mount"></div>';
+    case 'artwork': return '<div id="artwork-view" class="exploration-mount"></div>';
+    default: return dashboard(state);
+  }
+}
+
+export function app(state, view) {
+  const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', artwork: 'Archive artwork' }[view.page]
+    ?? (pages[view.page] ?? pages.dashboard).title;
+  const activePage = { dossier: 'system', 'event-report': 'events', artwork: view.artworkKind === 'event' ? 'events' : 'system' }[view.page] ?? view.page;
+  return `<div class="app-shell">
+    ${sidebar(state, activePage)}
+    <main class="main">
+      <header class="page-header"><h1 tabindex="-1">${title}</h1><div class="page-actions">
+        ${view.busy === 'sync' ? '<span class="busy-text" role="status">Reading Aurora save…</span>' : ''}
+        ${button('sync', view.busy === 'sync' ? 'Syncing…' : 'Sync', 'refresh', 'button-primary', view.busy ? 'disabled' : '')}
+      </div></header>
+      ${notice(view.error)}
+      ${notice(view.message, 'success')}
+      ${pageContent(state, view)}
+    </main>
+  </div>`;
+}
+
+function setupDatabase(view) {
+  const probe = view.probe;
+  const game = probe?.games.find(item => item.gameId === view.gameId);
+  const players = game?.players ?? [];
+  const selected = players.find(item => item.raceId === view.raceId);
+  return `<form data-form="probe-database" class="wizard-form">
+    <p>Select the SQLite database used by your Aurora campaign. The archive opens it in read-only mode.</p>
+    <div class="path-row">
+      ${field('Aurora database file', 'databasePath', view.databasePath, { required: true, placeholder: 'Path to AuroraDB.db', maxlength: 1200, disabled: view.busy })}
+      ${button('browse-setup', 'Browse', 'folder', '', view.busy ? 'disabled' : '')}
+    </div>
+    ${probe ? `<div class="form-grid">
+      <label class="form-field"><span>Saved game</span><select id="setup-game" data-change="setup-game">${probe.games.map(item => `<option value="${escapeText(item.gameId)}" ${item.gameId === view.gameId ? 'selected' : ''}>${escapeText(item.gameName)}</option>`).join('')}</select></label>
+      <label class="form-field"><span>Player civilisation</span><select id="setup-race" data-change="setup-race" ${players.length ? '' : 'disabled'}>${players.length ? players.map(item => `<option value="${escapeText(item.raceId)}" ${item.raceId === view.raceId ? 'selected' : ''}>${escapeText(item.raceTitle || item.raceName)}</option>`).join('') : '<option>No player civilisations found</option>'}</select></label>
+    </div>${game?.gameDate ? `<p class="field-note">In-game date <strong>${gameDate(game.gameDate)}</strong></p>` : ''}` : ''}
+    ${notice(view.error)}
+    <div class="wizard-actions">
+      <button class="button ${probe ? '' : 'button-primary'}" type="submit" ${view.busy ? 'disabled' : ''}>${icon('database', 17)} ${view.busy === 'probe' ? 'Validating…' : probe ? 'Revalidate' : 'Validate database'}</button>
+      ${probe ? button('setup-next', 'Continue', 'arrow', 'button-primary', selected && !view.busy ? '' : 'disabled') : ''}
+    </div>
+  </form>`;
+}
+
+function setupIdentity(view) {
+  return `<form data-form="import-campaign" class="wizard-form">
+    <p>Review the identity supplied by Aurora. Fill in any additional details you want to use in the archive.</p>
+    ${brandingFields(view.branding)}
+    ${view.branding.flagFile ? `<p class="field-note">Aurora emblem file <strong>${escapeText(view.branding.flagFile)}</strong></p>` : ''}
+    ${notice(view.error)}
+    <div class="wizard-actions">
+      ${button('setup-back', 'Back', 'back', '', view.busy ? 'disabled' : '')}
+      <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>${icon('database', 17)} ${view.busy === 'setup' ? 'Importing current save…' : 'Import campaign'}</button>
+    </div>
+  </form>`;
+}
+
+export function setup(view) {
+  return `<main class="setup-shell">
+    <aside class="setup-intro"><div class="brand">${mark()}<span>Galactic Exploration<br><strong>Archive</strong></span></div>${motif()}
+      <ol class="setup-steps" aria-label="Setup steps">
+        <li ${view.step === 1 ? 'aria-current="step"' : 'class="complete"'}><span>${view.step === 1 ? '1' : icon('check', 14)}</span>Connect Aurora save</li>
+        <li ${view.step === 2 ? 'aria-current="step"' : ''}><span>2</span>Confirm identity</li>
+      </ol>
+    </aside>
+    <section class="setup-main">
+      <h1 tabindex="-1">${view.step === 1 ? 'Connect your Aurora save' : 'Confirm civilisation identity'}</h1>
+      ${view.step === 1 ? setupDatabase(view) : setupIdentity(view)}
+      ${view.step === 1 ? button('backup-pick', 'Restore an archive backup', 'folder', 'button-text', view.busy ? 'disabled' : '') : ''}
+    </section>
+  </main>`;
+}
+
+function dialogHeading(title, closeAttributes = '') {
+  return `<header class="dialog-header"><h2 id="dialog-title">${title}</h2>${iconButton('close-dialog', 'Close dialog', 'close', closeAttributes)}</header>`;
+}
+
+export function restoreDialog(review, busy, error) {
+  return `${dialogHeading('Restore archive backup', busy ? 'disabled' : '')}
+    <div class="dialog-content"><dl>
+      <dt>File</dt><dd>${escapeText(review.filename)}</dd>
+      <dt>Campaign</dt><dd>${escapeText(review.campaignName)}</dd>
+      <dt>Civilisation</dt><dd>${escapeText(review.civilisation)}</dd>
+      <dt>In-game date</dt><dd>${gameDate(review.gameDate)}</dd>
+    </dl><p>Restoring replaces the current archive. If an archive already exists, the app saves a safety copy first.</p>
+    ${notice(error)}</div>
+    <footer class="dialog-footer">
+      ${button('close-dialog', 'Cancel', '', '', busy ? 'disabled' : '')}
+      ${button('backup-restore', busy ? 'Restoring…' : 'Restore backup', 'database', 'button-primary', busy ? 'disabled' : '')}
+    </footer>`;
+}
+
+function summarySection(label, items, describe) {
+  const records = items ?? [];
+  return `<details class="summary-section"><summary><span>${label}</span><strong>${number(records.length)}</strong>${icon('chevron', 15)}</summary>
+    ${records.length ? `<ul>${records.map(item => `<li>${describe(item)}</li>`).join('')}</ul>` : '<p>None in this sync.</p>'}
+  </details>`;
+}
+
+function reportReview(item) {
+  const title = escapeText(item.title || item.name || 'Report');
+  const link = Number.isSafeInteger(item.systemId) && Number.isSafeInteger(item.bodyId)
+    ? `<button type="button" class="button button-text" data-action="open-review-dossier" data-system-id="${item.systemId}" data-body-id="${item.bodyId}">${title}</button>`
+    : title;
+  const reasons = Array.isArray(item.reasons) && item.reasons.length
+    ? ' · ' + item.reasons.map(escapeText).join(' ')
+    : '';
+  return link + reasons;
+}
+
+function linkedEvent(item) {
+  const title = escapeText(item.title);
+  return typeof item.id === 'string'
+    ? `<button type="button" class="button button-text" data-action="open-sync-event" data-event-id="${escapeText(item.id)}">${title}</button>`
+    : title;
+}
+
+export function syncSummary(summary) {
+  return `${dialogHeading('Latest sync summary')}<div class="dialog-content">
+    <p class="summary-date">${icon('clock', 16)} ${localDate(summary.syncedAt)} <span>· Aurora date ${gameDate(summary.gameDate)}</span>${summary.initialImport ? '<span>· Initial import</span>' : ''}</p>
+    <div class="summary-sections">
+      ${summarySection('Newly discovered systems', summary.newSystems, item => escapeText(item.name))}
+      ${summarySection('New jump connections', summary.newJumpConnections, item => escapeText(item.fromName) + ' ↔ ' + escapeText(item.toName))}
+      ${summarySection('Survey changes', summary.surveyChanges, item => escapeText(item.name) + ' · ' + number(item.newSurveyCount) + ' newly surveyed')}
+      ${summarySection('Colony changes', summary.colonyChanges, item => escapeText(item.name) + (item.kind ? ' · ' + escapeText(item.kind) : ''))}
+      ${summarySection('Civilisation identity changes', summary.identityChanges, item => escapeText(item.field) + ' · ' + escapeText(item.previous || 'Unrecorded') + ' → ' + escapeText(item.current || 'Unrecorded'))}
+      ${summarySection('Newly detected events', summary.newEvents, linkedEvent)}
+      ${summarySection('Reports needing attention', summary.reportsNeedingAttention, reportReview)}
+      ${summarySection('Historical milestones', summary.newMilestones, item => escapeText(item.title))}
+      ${summarySection('Warnings and incomplete data', summary.warnings, item => escapeText(item))}
+    </div>
+  </div><footer class="dialog-actions">${button('close-dialog', 'Done', '', 'button-primary')}</footer>`;
+}
+
+export function customise(widgets, busy, error) {
+  return `${dialogHeading('Customise dashboard', busy ? 'disabled' : '')}<div class="dialog-content">
+    <p>Choose which widgets are visible and change their display order.</p>
+    ${notice(error)}
+    <ul class="widget-editor">${widgets.map((item, index) => {
+      const entry = widgetCatalog[item.id];
+      return `<li>
+        <label class="check-line"><input type="checkbox" data-change="widget-visibility" data-id="${item.id}" ${item.visible ? 'checked' : ''} ${busy ? 'disabled' : ''}> ${entry.title}</label>
+        <div class="reorder-buttons">
+          ${iconButton('widget-up', 'Move ' + entry.title + ' up', 'up', `data-id="${item.id}" ${busy || index === 0 ? 'disabled' : ''}`)}
+          ${iconButton('widget-down', 'Move ' + entry.title + ' down', 'down', `data-id="${item.id}" ${busy || index === widgets.length - 1 ? 'disabled' : ''}`)}
+        </div>
+      </li>`;
+    }).join('')}</ul>
+  </div><footer class="dialog-actions">
+    ${button('widgets-reset', 'Restore defaults', 'refresh', 'button-text', busy ? 'disabled' : '')}
+    ${button('widgets-save', busy ? 'Saving…' : 'Save layout', 'check', 'button-primary', busy ? 'disabled' : '')}
+  </footer>`;
+}

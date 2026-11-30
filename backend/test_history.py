@@ -1,0 +1,342 @@
+"""Regression coverage for event visibility, historical snapshots and report scope."""
+
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from archive import Archive
+from source import ArchiveError
+from test_archive import make_game_file
+
+
+class HistoryTest(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
+        self.source = directory / "source.db"
+        self.archive = Archive(directory / "archive")
+        make_game_file(self.source)
+        self.archive.setup({"databasePath": str(self.source), "gameId": 8, "raceId": 123})
+
+    def research_events(self):
+        return self.archive.events({"category": "research"})["events"]
+
+    def test_inbox_filters_dismisses_and_suppresses_without_losing_history(self):
+        [initial] = self.research_events()
+        eid = initial["id"]
+        self.archive.eventAction({"eventId": eid, "action": "saveToJournal"})
+        self.archive.eventAction({"eventId": eid, "action": "dismiss"})
+        self.archive.eventPreferences({"kind": "research", "ignored": True})
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 518400, 7, 60, 'Research into Valid project completed', 2, 0),
+                    (8, 123, 0, 518400, 7, 60, 'Research into Valid project completed', 2, 0),
+                    (8, 123, 1, 518400, 7, 60, 'Research into Spacemaster secret completed', 2, 0),
+                    (8, 123, 0, 518400, 7, 60, 'Research into Undiscovered secret completed', 3, 0);
+            """)
+        self.archive.sync({})
+        self.archive.sync({})
+        new, old = self.research_events()
+        self.assertEqual(new["summary"], "Aurora recorded completion of Valid project.")
+        self.assertEqual(old["inboxStatus"], "dismissed")
+        self.assertEqual(new["inboxStatus"], "ignored")
+        self.assertTrue(old["journal"])
+        self.assertEqual([item["id"] for item in self.archive.history({"category": "research"})["journal"]], [eid])
+        report = self.archive.history({"category": "research", "systemId": 2, "startDate": "2050-01-07"})
+        self.assertEqual([item["id"] for item in report["timeline"]], [new["id"]])
+        self.archive.eventPreferences({"kind": "research", "ignored": False})
+        self.assertEqual(self.research_events()[0]["inboxStatus"], "ignored")
+        self.archive.eventAction({"eventId": new["id"], "action": "restore"})
+        self.assertEqual(self.research_events()[0]["inboxStatus"], "pending")
+
+    def test_discovery_dates_and_original_snapshots_survive_later_syncs(self):
+        historical = self.archive.history({})
+        [first] = historical["snapshots"]
+        self.archive.sync({})
+        self.assertEqual(self.archive.history({})["snapshots"], [first])
+        discovery = next(item for item in historical["milestones"] if item["systemId"] == 2)
+        self.assertEqual(discovery["gameDate"], "2050-01-02")
+        self.assertIsNone(discovery["snapshotId"])
+        listed = next(item for item in historical["journal"] if item["id"] == discovery["id"])
+        self.assertEqual(listed["journalReason"], "discovery")
+
+        first_data = self.archive.historyMap({"snapshotId": first["id"]})
+        self.archive.mapSettings({"positions": [{"systemId": 1, "x": 100, "y": 200}]})
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 345600;
+                INSERT INTO FCT_RaceSysSurvey VALUES (8, 123, 4, 'New world', '05 January 2050', 345600);
+            """)
+        self.archive.sync({})
+        current = self.archive.history({})
+        self.assertEqual(len(current["snapshots"]), 2)
+        newest = current["snapshots"][0]
+        self.assertNotEqual(first["id"], newest["id"])
+        self.assertEqual(first_data, self.archive.historyMap({"snapshotId": first["id"]}))
+        latest_systems = self.archive.historyMap({"snapshotId": newest["id"]})["systems"]
+        self.assertEqual(next(system for system in latest_systems if system["systemId"] == 1)["x"], 100)
+        created = self.archive.createMilestone({"title": "First chart", "snapshotId": first["id"], "systemId": 1})
+        manual = next(item for item in created["milestones"] if item["provenance"] == "manual")
+        self.assertEqual(manual["snapshotId"], first["id"])
+        self.assertEqual(manual["gameDate"], first["gameDate"])
+        self.assertEqual(manual["title"], "First chart")
+
+    def test_legacy_log_rows_backfill_in_place_after_manual_sync(self):
+        [old] = self.research_events()
+        with closing(sqlite3.connect(self.archive.file)) as conn, conn:
+            doc = conn.execute("SELECT document FROM archive_record").fetchone()[0]
+            legacy = json.loads(doc)
+            legacy.pop("historyVersion")
+            legacy.pop("latestSnapshotId")
+            conn.execute("UPDATE archive_record SET document = ?", (json.dumps(legacy),))
+            conn.execute("DROP TABLE historical_discoveries")
+            conn.execute("DROP TABLE historical_maps")
+            stripped = {key: old[key] for key in ("id", "kind", "title", "gameDate", "systemId")}
+            conn.execute("UPDATE historical_events SET document = ?", (json.dumps(stripped),))
+        before = self.source.read_bytes()
+        self.assertEqual(self.research_events()[0]["id"], old["id"])
+        self.assertFalse(self.archive.history({})["initialized"])
+        self.assertFalse(self.archive.history({})["snapshots"])
+        refreshed = self.archive.sync({})
+        self.assertEqual(refreshed["syncSummary"]["newEvents"], [])
+        self.assertTrue(self.archive.history({})["initialized"])
+        self.assertEqual(self.research_events()[0]["id"], old["id"])
+        self.assertEqual(self.source.read_bytes(), before)
+
+    def test_report_revisions_and_asset_access_are_event_scoped(self):
+        [research] = self.research_events()
+        event_id = research["id"]
+        other = self.archive.events({"category": "discovery"})["events"][0]["id"]
+        with patch("event_reports.render_event_pdf", return_value=b"%PDF-test\n"):
+            report = self.archive.generateEventReport({"eventId": event_id})
+            self.assertEqual(report["event"]["inboxStatus"], "generated")
+            self.assertFalse(report["event"]["journal"])
+            entry = next(item for item in self.archive.history({})["journal"] if item["id"] == event_id)
+            self.assertEqual(entry["journalReason"], "report")
+            self.assertEqual(len(report["reports"]), 1)
+            file = next(file for file in report["reports"][0]["files"] if file["kind"] == "pdf")
+            resolved = self.archive.eventReportFile({"eventId": event_id, "fileId": file["id"]})
+            self.assertEqual(Path(resolved["path"]).read_bytes(), b"%PDF-test\n")
+            with self.assertRaises(ArchiveError):
+                self.archive.eventReportFile({"eventId": other, "fileId": file["id"]})
+            with self.assertRaises(ArchiveError) as unconfirmed:
+                self.archive.generateEventReport({"eventId": event_id})
+            self.assertEqual(unconfirmed.exception.code, "regeneration_confirmation_required")
+            second = self.archive.generateEventReport({"eventId": event_id, "confirmRegeneration": True})
+            self.assertEqual(len(second["reports"]), 2)
+            self.assertEqual(second["reports"][1]["id"], report["reports"][0]["id"])
+
+    def test_new_catalogue_entries_stay_player_scoped_and_deduplicate(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO DIM_EventType VALUES
+                    (1, 'Production'), (2, 'Ship Construction'), (66, 'Mineral Exhausted'), (376, 'All Minerals Exhausted'),
+                    (99, 'Commander Health'), (292, 'Retirement');
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 518400, 7, 1, 'Production of Mine completed at Home', 1, 0),
+                    (8, 123, 0, 518400, 7, 1, 'Production of Mine completed at Home', 1, 0),
+                    (8, 123, 1, 518400, 7, 1, 'Production of Secret completed at Home', 1, 0),
+                    (8, 123, 0, 518400, 7, 2, 'Surveyor (Scout) built at Home and assigned to Earth Shipyard', 1, 0),
+                    (8, 123, 0, 518400, 7, 66, 'Deposits of Sorium have been exhausted on Body #100', 1, 0),
+                    (8, 123, 0, 518400, 7, 376, 'Deposits of Corundium have been exhausted on Body #100. This body is now exhausted of all deposits.', 1, 0),
+                    (8, 123, 0, 518400, 7, 99, 'Commander Sample has been killed in an accident. Assignment prior to death: Locker', 0, 0),
+                    (8, 123, 0, 518400, 7, 292, 'Administrator Sample has retired from government service at the age of 61. Current Assignment: Locker', 0, 0),
+                    (8, 456, 0, 518400, 7, 292, 'Commander Foreign has retired from the service at the age of 60.', 0, 0),
+                    (8, 123, 0, 518400, 7, 99, 'Commander Hidden has died of natural causes.', 3, 0);
+            """)
+        change = self.archive.sync({})
+        self.assertEqual(len(change["syncSummary"]["newEvents"]), 6)
+        checks = {
+            "production": ("productionItem", "Mine"),
+            "ship-construction": ("shipClass", "Scout"),
+            "commander-health": ("healthObservation", "been killed in an accident"),
+            "retirement": ("ageYears", 61),
+        }
+        for kind, (field, value) in checks.items():
+            [event] = self.archive.events({"category": kind})["events"]
+            self.assertEqual(event["evidence"][field], value)
+        minerals = self.archive.events({"category": "mineral-exhaustion"})["events"]
+        self.assertEqual({event["evidence"]["mineral"] for event in minerals}, {"Sorium", "Corundium"})
+        self.assertTrue(all(event["evidence"]["bodyName"] == "Body #100" for event in minerals))
+        self.assertEqual(self.archive.sync({})["syncSummary"]["newEvents"], [])
+
+    def test_colony_appearance_and_first_population_are_distinct_observations(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                CREATE TABLE FCT_Population (
+                    GameID INTEGER, RaceID INTEGER, PopulationID INTEGER, PopName TEXT, SystemID INTEGER,
+                    SystemBodyID INTEGER, Population REAL, Capital INTEGER
+                );
+                CREATE TABLE DIM_PlanetaryInstallation (
+                    PlanetaryInstallationID INTEGER, Name TEXT, MiningProductionValue REAL, MassRefuelling REAL
+                );
+                CREATE TABLE FCT_PopulationInstallations (
+                    GameID INTEGER, PopID INTEGER, PlanetaryInstallationID INTEGER, Amount REAL
+                );
+                INSERT INTO DIM_PlanetaryInstallation VALUES
+                    (12, 'Automated Mine', 1, 0), (43, 'Refuelling Station', 0, 1);
+                INSERT INTO FCT_Population VALUES (8, 123, 10, 'Existing Refuelling Site', 1, 100, 0, 0);
+            """)
+        self.archive.sync({})
+        self.assertFalse(self.archive.events({"category": "colony"})["events"])
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 345600;
+                INSERT INTO FCT_Population VALUES
+                    (8, 123, 11, 'New Mine', 1, 101, 0, 0),
+                    (8, 456, 12, 'Foreign Site', 1, 101, 100, 0),
+                    (8, 123, 13, 'Unexplored Site', 3, 102, 10, 0);
+                INSERT INTO FCT_PopulationInstallations VALUES
+                    (8, 11, 12, 300), (8, 11, 43, 2), (8, 12, 43, 99);
+            """)
+        new = self.archive.sync({})["syncSummary"]["newEvents"]
+        self.assertEqual([event["kind"] for event in new], ["colony"])
+        [appearance] = self.archive.events({"category": "colony"})["events"]
+        self.assertEqual(appearance["bodyId"], 101)
+        summary = appearance["evidence"]["colonyProfile"]
+        self.assertEqual(summary["label"], "Resource extraction outpost")
+        self.assertEqual(summary["populationMillions"], 0)
+        self.assertEqual([row["amount"] for row in summary["facilities"]], [300, 2])
+        self.assertFalse(self.archive.events({"category": "colony-population"})["events"])
+        with patch("event_reports.render_event_pdf", return_value=b"%PDF-test\n"):
+            report = self.archive.generateEventReport({"eventId": appearance["id"]})["reports"][0]
+        json_id = next(file["id"] for file in report["files"] if file["kind"] == "json")
+        decoded = self.archive.eventReportFile({"eventId": appearance["id"], "fileId": json_id})
+        document = json.loads(Path(decoded["path"]).read_text(encoding="utf-8"))
+        self.assertEqual(document["template"], "colonial")
+        self.assertEqual(document["evidence"]["colonyProfile"]["facilities"][0]["name"], "Automated Mine")
+
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 432000;
+                UPDATE FCT_Population SET Population = 0.25 WHERE PopulationID = 11;
+                INSERT INTO FCT_Population VALUES (8, 123, 14, 'Arrivals Landing', 1, 100, 1.75, 0);
+                INSERT INTO FCT_PopulationInstallations VALUES (8, 14, 43, 2);
+            """)
+        second = self.archive.sync({})["syncSummary"]["newEvents"]
+        self.assertEqual(len(second), 3)
+        sequence = [event["kind"] for event in second if "Arrivals Landing" in event["title"]]
+        self.assertEqual(sequence, ["colony", "colony-population"])
+        population = self.archive.events({"category": "colony-population"})["events"]
+        self.assertEqual({event["evidence"]["populationMillions"] for event in population}, {0.25, 1.75})
+        self.assertEqual(self.archive.sync({})["syncSummary"]["newEvents"], [])
+
+    def test_event_evidence_backfills_without_changing_decisions_or_old_report(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO DIM_EventType VALUES (211, 'Civilian Mining Colony'), (380, 'Mining Colony Update');
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 172800, 3, 380, 'Sample Mining on Named Comet has been expanded to 11  mining complexes', 1, 0),
+                    (8, 123, 0, 345600, 4, 380, 'Sample Mining on Named Comet has been expanded to 99  mining complexes', 2, 0),
+                    (8, 123, 1, 432000, 5, 380, 'Sample Mining on Named Comet has been expanded to 44  mining complexes', 1, 0),
+                    (8, 123, 0, 518400, 6, 211, 'Named Comet has exhausted all mineral deposits. Therefore, the civilian mining complexes at Sample Mining have been disbanded and the colony has been removed.', 1, 0),
+                    (8, 123, 0, 518400, 7, 60, 'A science team led by Mina Example working on Body #100 has completed research into Safe project', 1, 0);
+            """)
+        self.archive.sync({})
+        report_event = next(
+            event for event in self.archive.events({"category": "civilian-colony"})["events"]
+            if event["evidence"]["eventTypeId"] == 211
+        )
+        eid = report_event["id"]
+        with patch("event_reports.render_event_pdf", return_value=b"%PDF-old narrative\n"):
+            issued = self.archive.generateEventReport({"eventId": eid})["reports"][0]
+        self.archive.eventAction({"eventId": eid, "action": "dismiss"})
+        self.archive.eventAction({"eventId": eid, "action": "saveToJournal"})
+
+        with closing(sqlite3.connect(self.archive.file)) as conn, conn:
+            stored = json.loads(conn.execute("SELECT document FROM historical_events WHERE event_id = ?", (eid,)).fetchone()[0])
+            thin = {key: stored["evidence"][key] for key in ("source", "gameDate", "systemId", "eventTypeId", "eventLabel")}
+            stored.update(evidence=thin, summary="An earlier version stored a generic event description.")
+            conn.execute("UPDATE historical_events SET document = ? WHERE event_id = ?", (json.dumps(stored), eid))
+        baseline = self.source.read_bytes()
+        state = self.archive.sync({})
+        self.assertEqual(state["syncSummary"]["newEvents"], [])
+        linked = self.archive.eventReport({"eventId": eid})
+        enriched = linked["event"]
+        self.assertTrue(enriched["journal"])
+        self.assertEqual(enriched["inboxStatus"], "generated")
+        with self.archive.connect() as conn:
+            flags = conn.execute("SELECT status, journal FROM historical_event_state WHERE event_id = ?", (eid,)).fetchone()
+        self.assertEqual((flags["status"], flags["journal"]), ("dismissed", 1))
+        self.assertEqual(enriched["evidence"]["locationLabel"], "Named Comet, Home")
+        self.assertIsNone(enriched["bodyId"])
+        self.assertEqual(enriched["evidence"]["participants"], [{"role": "Civilian operator", "name": "Sample Mining"}])
+        earlier = enriched["evidence"]["relatedRecords"]
+        self.assertEqual(len(earlier), 1)
+        self.assertIn("11 complexes", earlier[0]["summary"])
+        self.assertEqual(linked["reports"][0]["id"], issued["id"])
+        file_id = next(file["id"] for file in issued["files"] if file["kind"] == "pdf")
+        file_info = self.archive.eventReportFile({"eventId": eid, "fileId": file_id})
+        self.assertEqual(Path(file_info["path"]).read_bytes(), b"%PDF-old narrative\n")
+        science = self.research_events()[0]
+        self.assertEqual(science["evidence"]["participants"], [{"role": "Science team lead", "name": "Mina Example"}])
+        self.assertEqual(science["evidence"]["locationLabel"], "Body #100, Home")
+        self.assertEqual(self.source.read_bytes(), baseline)
+
+    def test_terrain_transition_uses_dated_log_and_separate_later_body_context(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                ALTER TABLE FCT_SystemBody ADD COLUMN DominantTerrain INTEGER;
+                ALTER TABLE FCT_SystemBody ADD COLUMN SurfaceTemp REAL;
+                UPDATE FCT_SystemBody SET DominantTerrain = 3, SurfaceTemp = 237.15 WHERE SystemBodyID = 100;
+                CREATE TABLE DIM_PlanetaryTerrain (TerrainID INTEGER, Name TEXT, Abbreviation TEXT);
+                INSERT INTO DIM_PlanetaryTerrain VALUES
+                    (68, 'Regolith Plains', 'RGP'), (22, 'Cold Desert', 'CDT'), (3, 'Ice Fields', 'ICE');
+                CREATE TABLE FCT_SystemBodyName (GameID INTEGER, RaceID INTEGER, SystemID INTEGER, SystemBodyID INTEGER, Name TEXT);
+                INSERT INTO FCT_SystemBodyName VALUES (8, 123, 1, 100, 'Polaris');
+                CREATE TABLE FCT_Population (
+                    GameID INTEGER, RaceID INTEGER, PopulationID INTEGER, PopName TEXT, SystemID INTEGER,
+                    SystemBodyID INTEGER, Population REAL
+                );
+                INSERT INTO FCT_Population VALUES (8, 123, 400, 'Polaris', 1, 100, 0.1), (8, 123, 401, 'Mine', 1, 101, 0);
+                INSERT INTO DIM_EventType VALUES (284, 'Change to Dominant Terrain'), (77, 'Terraforming Report'), (179, 'Breathable Atmosphere');
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 259200, 5, 284, 'Due to a change in environmental conditions, the dominant terrain on Polaris has changed from Regolith Plains to Cold Desert', 1, 400),
+                    (8, 123, 0, 259200, 5, 77, 'Different body at the same timestamp', 1, 401),
+                    (8, 123, 0, 259201, 5, 77, 'Different timestamp at the same body', 1, 400),
+                    (8, 123, 1, 259200, 5, 77, 'Unapproved record', 1, 400),
+                    (8, 456, 0, 259200, 5, 77, 'Foreign report', 1, 400),
+                    (8, 123, 0, 259200, 5, 179, 'Same timestamp, same owned site', 1, 400);
+            """)
+        self.archive.sync({})
+        [terrain] = self.archive.events({"category": "terrain"})["events"]
+        eid = terrain["id"]
+        with closing(sqlite3.connect(self.archive.file)) as conn, conn:
+            record = json.loads(conn.execute("SELECT document FROM historical_events WHERE event_id = ?", (eid,)).fetchone()[0])
+            record["evidence"] = {"source": "save-log", "eventTypeId": 284, "systemId": 1, "gameDate": "2050-01-04"}
+            conn.execute("UPDATE historical_events SET document = ? WHERE event_id = ?", (json.dumps(record), eid))
+        self.archive.eventAction({"eventId": eid, "action": "dismiss"})
+        before = self.source.read_bytes()
+        refreshed = self.archive.sync({})
+        self.assertFalse(refreshed["syncSummary"]["newEvents"])
+        [terrain] = self.archive.events({"category": "terrain"})["events"]
+        self.assertEqual(terrain["id"], eid)
+        self.assertEqual(terrain["bodyId"], 100)
+        self.assertEqual(terrain["inboxStatus"], "dismissed")
+        evidence = terrain["evidence"]
+        self.assertEqual(evidence["locationLabel"], "Polaris, Home")
+        self.assertEqual(evidence["previousTerrain"], "Regolith Plains")
+        self.assertEqual(evidence["newTerrain"], "Cold Desert")
+        self.assertEqual(evidence["statedCause"], "A change in environmental conditions")
+        self.assertEqual(evidence["terrainCatalogue"]["new"]["id"], 22)
+        self.assertEqual(evidence["currentContext"]["gameDate"], "2050-01-07")
+        context = {item["label"]: item["value"] for item in evidence["currentContext"]["facts"]}
+        self.assertEqual(context["Dominant terrain"], "Ice Fields")
+        self.assertEqual(context["Mean surface temperature"], "-36.00 °C")
+        [related] = evidence["relatedRecords"]
+        self.assertEqual(related["title"], "Breathable Atmosphere")
+        self.assertEqual(self.source.read_bytes(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

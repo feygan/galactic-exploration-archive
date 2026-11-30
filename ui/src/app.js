@@ -1,0 +1,823 @@
+import { app, customise, dashboardWidgets, defaultWidgets, loading, restoreDialog, setup, syncSummary } from './views.js';
+import { createGalaxyView } from './galaxy.js';
+import { createSystemView } from './system.js';
+import { createDossierView } from './dossier.js';
+import { createEventsView } from './events.js';
+import { createHistoryView } from './history.js';
+import { createEventReportView } from './event-report.js';
+import { createSearchView } from './search.js';
+import { createArtworkView } from './artwork.js';
+import { createNotificationsView } from './notifications.js';
+
+const root = document.querySelector('#root');
+const dialog = document.querySelector('#archive-dialog');
+const emptyBranding = {
+  name: '', shortName: '', species: '', motto: '', organisation: '', department: '', accentColor: '', flagFile: '',
+};
+
+let state = null;
+let mountedSystemKey = null;
+const alertOperations = new Set(['generateDossier', 'importDossier', 'generateArtwork', 'generateEventReport', 'generateRecordArtwork']);
+const view = {
+  page: 'dashboard',
+  systemId: null,
+  bodyId: null,
+  focusMapSystemId: null,
+  eventId: null,
+  historyEventId: null,
+  milestoneId: null,
+  focusNote: false,
+  eventReportId: null,
+  dossierReportId: null,
+  eventReportReturn: 'events',
+  searchQuery: null,
+  artworkKind: null,
+  artworkId: null,
+  artworkReturn: null,
+  backups: null,
+  backupSelection: null,
+  backupReview: null,
+  step: 1,
+  probe: null,
+  databasePath: null,
+  dossierPreferences: null,
+  gameId: null,
+  raceId: null,
+  branding: null,
+  busy: '',
+  error: '',
+  message: '',
+  dialogType: '',
+  dialogError: '',
+  widgets: [],
+};
+
+function exceptionMessage(error) {
+  const text = error?.message || (typeof error === 'string' ? error : '');
+  return text.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') ||
+    'The archive could not complete the operation.';
+}
+
+async function request(operation, payload = {}) {
+  if (!window.archive?.request) {
+    throw new Error('Open the archive through its Windows desktop launcher.');
+  }
+  try {
+    return await window.archive.request(operation, payload);
+  } finally {
+    if (alertOperations.has(operation)) await refreshArchiveState();
+  }
+}
+
+async function refreshArchiveState() {
+  try {
+    state = await request('state');
+    if (view.page === 'dashboard') render();
+    else updateNotificationBadge(state.unreadNotifications);
+  } catch {
+    // The write succeeded. The latest view will reload its own record.
+  }
+}
+
+const reportFiles = {
+  previewFile: options => window.archive.previewFile(options),
+  saveFile: options => window.archive.saveFile(options),
+  openExternal: options => window.archive.openExternal(options),
+  printPdf: options => window.archive.printPdf(options),
+};
+const galaxy = createGalaxyView({ request, onOpenSystem: openSystem });
+const system = createSystemView({
+  request, onOpenSystem: openSystem, onOpenDossier: openDossier, onBack: openSystemMap, onOpenArtwork: openArtwork,
+});
+const dossier = createDossierView({
+  request,
+  pickFile: options => window.archive.pickFile(options),
+  ...reportFiles,
+  onClose: ({ systemId = view.systemId, bodyId = view.bodyId } = {}) => openSystem(systemId, bodyId),
+});
+const events = createEventsView({
+  request, onOpenSystem: openSystem, onOpenEventReport: openEventReport,
+  onOpenHistory: openHistory, onOpenEventSettings: openEventSettings, onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
+});
+const history = createHistoryView({
+  request, onOpenSystem: openSystem, onOpenEvent: openEvent, onOpenEventReport: openEventReport,
+  onChanged: refreshArchiveState,
+});
+const eventReport = createEventReportView({
+  request, ...reportFiles, onOpenSystem: openSystem, onBack: backFromEventReport,
+  onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
+});
+const artwork = createArtworkView({
+  request, ...reportFiles, pickFile: options => window.archive.pickFile(options),
+  onBack: backFromArtwork, onOpenSystem: openSystem,
+});
+const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem });
+const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
+const archiveViews = {
+  'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
+  'history-view': history, 'event-report-view': eventReport,
+  'search-view': archiveSearch, 'artwork-view': artwork, 'notifications-view': notifications,
+};
+
+function navigate(page) {
+  if (view.page === 'search' && page !== 'search') view.searchQuery = root.querySelector('#archive-search-query')?.value ?? null;
+  view.page = page;
+  view.branding = null;
+  view.databasePath = null;
+  view.dossierPreferences = null;
+  clearFeedback();
+  render({ focusHeading: true });
+}
+
+function updateNotificationBadge(unread = 0) {
+  if (state) state.unreadNotifications = unread;
+  const button = root.querySelector('.sidebar [data-page="notifications"]');
+  if (!button) return;
+  button.querySelector('.notification-count')?.remove();
+  button.setAttribute('aria-label', unread ? `Notifications, ${unread} unread` : 'Notifications');
+  if (unread) {
+    const badge = document.createElement('span');
+    badge.className = 'notification-count';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = new Intl.NumberFormat('en-GB').format(unread);
+    button.append(badge);
+  }
+}
+
+function openSystem(systemId, bodyId = null, focusNote = false) {
+  view.systemId = systemId;
+  view.bodyId = bodyId;
+  view.focusNote = focusNote;
+  navigate('system');
+}
+
+function openSystemMap() {
+  view.focusMapSystemId = view.systemId;
+  navigate('map');
+}
+
+function openDossier(systemId, bodyId, reportId = null) {
+  view.systemId = systemId;
+  view.bodyId = bodyId;
+  view.dossierReportId = reportId;
+  navigate('dossier');
+}
+
+function openEvent(eventId = null, focusNote = false) {
+  view.eventId = eventId;
+  view.focusNote = focusNote;
+  navigate('events');
+}
+
+function openHistory(eventId = null, milestoneId = null) {
+  view.historyEventId = eventId;
+  view.milestoneId = milestoneId;
+  navigate('history');
+}
+
+function openEventReport(eventId, reportId = null) {
+  view.eventReportReturn = ['history', 'search', 'notifications'].includes(view.page) ? view.page : 'events';
+  view.eventId = eventId;
+  view.eventReportId = reportId;
+  navigate('event-report');
+}
+
+function backFromEventReport() {
+  if (view.eventReportReturn === 'history') openHistory(view.eventId);
+  else if (view.eventReportReturn === 'events') openEvent(view.eventId);
+  else navigate(view.eventReportReturn);
+}
+
+function openArtwork(kind, id, { reportId = null } = {}) {
+  view.artworkReturn = { page: view.page, reportId };
+  view.artworkKind = kind;
+  view.artworkId = id;
+  navigate('artwork');
+}
+
+function backFromArtwork() {
+  const origin = view.artworkReturn;
+  if (!origin) return navigate('dashboard');
+  if (origin.page === 'event-report') view.eventReportId = origin.reportId;
+  navigate(origin.page);
+}
+
+function openArchiveItem(item) {
+  const focusNote = item.focus === 'note';
+  switch (item.kind) {
+    case 'system': openSystem(item.systemId, null, focusNote); break;
+    case 'body': openSystem(item.systemId, item.bodyId, focusNote); break;
+    case 'event': openEvent(item.eventId, focusNote); break;
+    case 'event-report': openEventReport(item.eventId, item.reportId); break;
+    case 'dossier': openDossier(item.systemId, item.bodyId, item.reportId); break;
+    case 'history-event': openHistory(item.eventId); break;
+    case 'milestone': openHistory(null, item.milestoneId); break;
+    case 'settings': navigate('settings'); break;
+    case 'sync-summary': openDialog('summary'); break;
+  }
+}
+
+function openEventSettings() {
+  navigate('settings');
+  const heading = root.querySelector('#event-settings-heading');
+  heading?.scrollIntoView({ block: 'start' });
+  heading?.focus({ preventScroll: true });
+}
+
+function renderExploration(previousMount) {
+  const mount = root.querySelector('.exploration-mount');
+  if (previousMount?.id !== mount?.id) {
+    archiveViews[previousMount?.id]?.unmount();
+    if (previousMount?.id === 'system-view') {
+      system.destroy();
+      mountedSystemKey = null;
+    }
+  }
+  if (!mount) return;
+  const preserve = previousMount?.id === mount.id;
+  if (preserve) mount.replaceWith(previousMount);
+  if (view.busy === 'sync') return;
+
+  const target = preserve ? previousMount : mount;
+  const revision = state.dashboard?.lastSyncedAt ?? null;
+  const component = archiveViews[target.id];
+  if (component) {
+    component.mount(target, {
+      revision, systemId: view.systemId, bodyId: view.bodyId,
+      eventId: view.page === 'history' ? view.historyEventId : view.eventId,
+      reportId: view.page === 'dossier' ? view.dossierReportId : view.eventReportId,
+      milestoneId: view.milestoneId,
+      focusSystemId: view.focusMapSystemId,
+      targetKind: view.artworkKind, targetId: view.artworkId,
+      query: view.searchQuery,
+      focusNote: view.focusNote,
+    });
+    if (view.page === 'map') view.focusMapSystemId = null;
+    if (view.page === 'events') view.focusNote = false;
+    return;
+  }
+  const systemKey = JSON.stringify([view.systemId, view.bodyId, revision]);
+  if (!preserve || mountedSystemKey !== systemKey) {
+    system.mount(target, { systemId: view.systemId, bodyId: view.bodyId, focusNote: view.focusNote });
+    view.focusNote = false;
+    mountedSystemKey = systemKey;
+  }
+}
+
+function render({ focusHeading = false } = {}) {
+  const previousMount = root.querySelector('.exploration-mount');
+  if (!state) {
+    root.innerHTML = loading(undefined, view.error);
+  } else if (state.configured && state.settings) {
+    root.innerHTML = app(state, view);
+    document.documentElement.toggleAttribute('data-reduced-motion', Boolean(state.settings.appearance?.reduceMotion));
+    const accent = state.settings.branding?.accentColor;
+    document.documentElement.style.setProperty('--campaign-accent', /^#[0-9a-f]{6}$/i.test(accent ?? '') ? accent : '#55d6df');
+  } else {
+    root.innerHTML = setup(view);
+  }
+  renderExploration(previousMount);
+  if (focusHeading && view.page !== 'search') root.querySelector('h1[tabindex]')?.focus();
+}
+
+function renderDialog() {
+  if (view.dialogType === 'summary' && state?.syncSummary) {
+    dialog.innerHTML = syncSummary(state.syncSummary);
+  } else if (view.dialogType === 'widgets') {
+    dialog.innerHTML = customise(view.widgets, view.busy, view.dialogError);
+  } else if (view.dialogType === 'backup-restore') {
+    dialog.innerHTML = restoreDialog(view.backupReview, view.busy, view.dialogError);
+  }
+}
+
+function openDialog(type) {
+  if (view.busy || dialog.open) return;
+  if (type === 'summary' && !state?.syncSummary) return;
+  view.dialogError = '';
+  view.dialogType = type;
+  if (type === 'widgets') view.widgets = dashboardWidgets(state.settings.widgets);
+  renderDialog();
+  dialog.showModal();
+}
+
+function endDialog() {
+  dialog.close();
+  view.dialogType = '';
+  view.dialogError = '';
+  view.backupSelection = null;
+  view.backupReview = null;
+}
+
+function clearFeedback() {
+  view.error = '';
+  view.message = '';
+}
+
+async function initialise() {
+  if (view.busy) return;
+  view.busy = 'state';
+  clearFeedback();
+  render();
+  try {
+    state = await request('state');
+  } catch (error) {
+    view.error = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+  }
+}
+
+function activeGame() {
+  return view.probe?.games.find(game => game.gameId === view.gameId);
+}
+
+function activePlayer() {
+  return activeGame()?.players.find(player => player.raceId === view.raceId);
+}
+
+function resetProbe() {
+  view.probe = null;
+  view.gameId = null;
+  view.raceId = null;
+  view.branding = null;
+}
+
+function changePath(value, isSetup) {
+  if (isSetup && value !== view.databasePath) resetProbe();
+  view.databasePath = value;
+}
+
+async function chooseDatabase() {
+  if (view.busy) return;
+  try {
+    const chosen = await window.archive.pickDatabase();
+    if (chosen) {
+      changePath(chosen, !state.configured);
+      clearFeedback();
+      render();
+      root.querySelector('[name="databasePath"]')?.focus();
+    }
+  } catch (error) {
+    view.error = exceptionMessage(error);
+    render();
+  }
+}
+
+function fromIdentity(identity, game) {
+  return {
+    ...emptyBranding,
+    name: identity.raceTitle || identity.raceName || game.gameName,
+    shortName: identity.raceName || '',
+    species: identity.species || '',
+    flagFile: identity.flagFile || '',
+    accentColor: identity.accentColor || '',
+  };
+}
+
+function selectGame(gameId) {
+  const changed = view.gameId !== gameId;
+  view.gameId = gameId;
+  if (changed || !activePlayer()) {
+    view.raceId = activeGame()?.players[0]?.raceId ?? null;
+    view.branding = null;
+  }
+}
+
+function readBranding(form) {
+  const fields = Object.fromEntries(new FormData(form));
+  return { ...emptyBranding, ...view.branding, ...fields };
+}
+
+function validBranding(branding) {
+  if (!branding.name.trim()) throw new Error('Enter a civilisation name.');
+  if (branding.accentColor && !/^#[0-9a-f]{6}$/i.test(branding.accentColor)) {
+    throw new Error('Enter a six-digit hex accent colour such as #55d6df, or leave it blank.');
+  }
+  return branding;
+}
+
+async function probeDatabase(path) {
+  view.busy = 'probe';
+  clearFeedback();
+  render();
+  try {
+    const probe = await request('probe', { databasePath: path });
+    if (!Array.isArray(probe.games) || !probe.games.length) throw new Error('The save contains no supported games.');
+    view.probe = probe;
+    view.databasePath = probe.databasePath;
+    const selectedGame = activeGame() || probe.games.find(game => game.players.length) || probe.games[0];
+    selectGame(selectedGame.gameId);
+  } catch (error) {
+    resetProbe();
+    view.error = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+    root.querySelector(view.probe ? '#setup-game' : '[name="databasePath"]')?.focus();
+  }
+}
+
+async function importCampaign(form) {
+  const branding = readBranding(form);
+  view.branding = branding;
+  clearFeedback();
+  try {
+    validBranding(branding);
+    view.busy = 'setup';
+    render();
+    state = await request('setup', {
+      databasePath: view.databasePath,
+      gameId: view.gameId,
+      raceId: view.raceId,
+      branding,
+    });
+    view.message = 'Campaign imported.';
+    view.databasePath = null;
+    view.branding = null;
+  } catch (error) {
+    view.error = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render({ focusHeading: state.configured });
+  }
+}
+
+async function sync() {
+  view.busy = 'sync';
+  clearFeedback();
+  render();
+  try {
+    state = await request('sync');
+    view.backups = null;
+    view.message = 'Sync complete. Details are in the latest sync summary.';
+  } catch (error) {
+    view.error = exceptionMessage(error);
+    await refreshArchiveState();
+  } finally {
+    view.busy = '';
+    render();
+  }
+}
+
+async function saveSettings(payload, message) {
+  view.busy = 'settings';
+  clearFeedback();
+  render();
+  try {
+    state = await request('settings', payload);
+    if (Object.hasOwn(payload, 'databasePath')) view.databasePath = null;
+    if (Object.hasOwn(payload, 'branding')) view.branding = null;
+    if (Object.hasOwn(payload, 'dossier')) view.dossierPreferences = null;
+    if (Object.hasOwn(payload, 'backups')) view.backups = null;
+    view.message = message;
+  } catch (error) {
+    view.error = exceptionMessage(error);
+    await refreshArchiveState();
+  } finally {
+    view.busy = '';
+    render();
+  }
+}
+
+async function backupAction(operation, argument) {
+  view.busy = operation;
+  clearFeedback();
+  try {
+    if (operation === 'backup-list') view.backups = await request('backupList');
+    if (operation === 'backup-create') {
+      await request('backupCreate');
+      view.backups = await request('backupList');
+      view.message = 'Archive backup saved.';
+    }
+    if (operation === 'backup-export') {
+      if (await window.archive.exportBackup(argument)) view.message = 'Archive backup exported.';
+    }
+    if (operation === 'backup-pick' || operation === 'backup-inspect') {
+      const selector = operation === 'backup-pick' ? { selectionToken: await window.archive.pickBackup() } : { backupId: argument };
+      if (selector.selectionToken || selector.backupId) {
+        view.backupReview = await request('backupInspect', selector);
+        view.backupSelection = selector;
+        view.dialogType = 'backup-restore';
+      }
+    }
+  } catch (error) {
+    view.error = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+    if (view.dialogType === 'backup-restore') {
+      renderDialog();
+      dialog.showModal();
+    }
+  }
+}
+
+async function restoreBackup() {
+  if (!view.backupReview || !view.backupSelection) return;
+  view.busy = 'backup-restore';
+  view.dialogError = '';
+  renderDialog();
+  try {
+    const result = await request('backupRestore', {
+      ...view.backupSelection, expectedSha256: view.backupReview.sha256, confirmRestore: true,
+    });
+    state = result.state;
+    view.backups = null;
+    view.systemId = null;
+    view.bodyId = null;
+    view.eventId = null;
+    view.historyEventId = null;
+    view.milestoneId = null;
+    view.searchQuery = null;
+    endDialog();
+    navigate('dashboard');
+    view.message = 'Archive backup restored.';
+    if (result.warning) view.error = result.warning;
+  } catch (error) {
+    view.dialogError = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+    if (dialog.open) renderDialog();
+  }
+}
+
+async function chooseEmblem() {
+  try {
+    const selected = await window.archive.pickFile({ kind: 'emblem' });
+    if (selected) await saveSettings({ brandingEmblemPath: selected }, 'Civilisation emblem saved.');
+  } catch (error) {
+    view.error = exceptionMessage(error);
+    render();
+  }
+}
+
+function reviewIdentity(field, decision) {
+  const proposal = state.identityReview?.find(item => item.field === field);
+  if (proposal) void saveSettings({ identityReview: { decision, changes: [proposal] } }, 'Identity review saved.');
+}
+
+async function saveEventCategory(kind, ignored) {
+  view.busy = 'eventPreferences';
+  clearFeedback();
+  render();
+  try {
+    const result = await request('eventPreferences', { kind, ignored });
+    state = { ...state, eventCategories: result.categories };
+    await refreshArchiveState();
+    view.message = 'Event suggestions updated.';
+  } catch (error) {
+    view.error = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+    [...root.querySelectorAll('[data-event-kind]')].find(item => item.dataset.eventKind === kind)?.focus();
+  }
+}
+
+async function saveWidgetLayout() {
+  view.busy = 'widgets';
+  view.dialogError = '';
+  clearFeedback();
+  renderDialog();
+  try {
+    state = await request('settings', { widgets: view.widgets });
+    endDialog();
+    view.message = 'Dashboard layout saved.';
+  } catch (error) {
+    view.dialogError = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+    if (dialog.open) renderDialog();
+    else root.querySelector('[data-action="customise"]')?.focus();
+  }
+}
+
+function moveWidget(id, offset) {
+  const position = view.widgets.findIndex(item => item.id === id);
+  const destination = position + offset;
+  if (position < 0 || destination < 0 || destination >= view.widgets.length) return;
+  [view.widgets[position], view.widgets[destination]] = [view.widgets[destination], view.widgets[position]];
+  renderDialog();
+  const buttons = [...dialog.querySelectorAll('button[data-id]')].filter(control => control.dataset.id === id);
+  const action = offset > 0 ? 'widget-down' : 'widget-up';
+  (buttons.find(control => control.dataset.action === action && !control.disabled) ||
+    buttons.find(control => !control.disabled))?.focus();
+}
+
+root.addEventListener('input', event => {
+  const control = event.target;
+  if (!(control instanceof HTMLInputElement)) return;
+  const form = control.form?.dataset.form;
+  if (control.name === 'databasePath') {
+    const isSetup = form === 'probe-database';
+    const hadProbe = Boolean(view.probe);
+    changePath(control.value, isSetup);
+    if (isSetup && hadProbe && !view.probe) {
+      const caret = control.selectionStart;
+      render();
+      const field = root.querySelector('[name="databasePath"]');
+      field?.focus();
+      field?.setSelectionRange(caret, caret);
+    }
+  } else if (form === 'import-campaign' || form === 'save-branding') {
+    view.branding = { ...emptyBranding, ...state.settings?.branding, ...view.branding, [control.name]: control.value };
+  }
+});
+
+root.addEventListener('change', event => {
+  const control = event.target;
+  if (view.busy || !control.dataset?.change) return;
+  switch (control.dataset.change) {
+    case 'setup-game':
+      selectGame(Number(control.value));
+      render();
+      root.querySelector('#setup-game')?.focus();
+      break;
+    case 'setup-race':
+      view.raceId = Number(control.value);
+      view.branding = null;
+      break;
+    case 'motion':
+      void saveSettings({ appearance: { reduceMotion: control.checked } }, 'Appearance saved.');
+      break;
+    case 'event-category':
+      void saveEventCategory(control.dataset.eventKind, !control.checked);
+      break;
+    case 'sync-notifications':
+      void saveSettings({ notifications: { syncResults: control.checked } }, 'Notification preferences saved.');
+      break;
+  }
+});
+
+root.addEventListener('submit', event => {
+  if (event.target.closest('.exploration-mount')) return;
+  event.preventDefault();
+  if (view.busy) return;
+  const form = event.target;
+  const values = new FormData(form);
+  switch (form.dataset.form) {
+    case 'probe-database':
+      void probeDatabase(String(values.get('databasePath')).trim());
+      break;
+    case 'import-campaign':
+      void importCampaign(form);
+      break;
+    case 'save-database':
+      void saveSettings({ databasePath: String(values.get('databasePath')).trim() }, 'Database location saved. Select Sync when you want to import it.');
+      break;
+    case 'save-dossier-settings':
+      view.dossierPreferences = {
+        useOpenAI: values.has('useOpenAI'),
+        textModel: String(values.get('textModel') ?? '').trim(),
+        imageModel: String(values.get('imageModel') ?? '').trim(),
+      };
+      void saveSettings({ dossier: view.dossierPreferences }, 'Dossier and artwork settings saved.');
+      break;
+    case 'save-branding': {
+      view.branding = readBranding(form);
+      try {
+        void saveSettings({ branding: validBranding(view.branding) }, 'Civilisation identity saved.');
+      } catch (error) {
+        view.error = exceptionMessage(error);
+        view.message = '';
+        render();
+      }
+      break;
+    }
+    case 'save-report-settings': {
+      const classifications = {};
+      for (const [name, value] of values) {
+        if (name.startsWith('classification-')) classifications[name.slice('classification-'.length)] = String(value).trim();
+      }
+      void saveSettings({ branding: { classifications, letterhead: String(values.get('letterhead') ?? '').trim(),
+        reportPrefix: String(values.get('reportPrefix') ?? '').trim(), reportNumberWidth: Number(values.get('reportNumberWidth')),
+        reportNextNumber: Number(values.get('reportNextNumber')) } }, 'Report settings saved.');
+      break;
+    }
+    case 'save-backup-settings':
+      void saveSettings({ backups: { automatic: values.has('automatic'), retention: Number(values.get('retention')) } }, 'Backup preferences saved.');
+      break;
+  }
+});
+
+root.addEventListener('click', event => {
+  const section = event.target.closest('[data-settings-section]');
+  if (section) {
+    event.preventDefault();
+    document.getElementById(`settings-${section.dataset.settingsSection}`)?.scrollIntoView({ block: 'start' });
+    return;
+  }
+  const control = event.target.closest('button[data-action]');
+  if (!control || view.busy || control.closest('.exploration-mount')) return;
+  switch (control.dataset.action) {
+    case 'retry':
+      void initialise();
+      break;
+    case 'browse-setup':
+    case 'browse-settings':
+      void chooseDatabase();
+      break;
+    case 'setup-next':
+      if (!activePlayer()) return;
+      view.branding ??= fromIdentity(activePlayer(), activeGame());
+      view.step = 2;
+      clearFeedback();
+      render({ focusHeading: true });
+      break;
+    case 'setup-back':
+      view.step = 1;
+      clearFeedback();
+      render({ focusHeading: true });
+      break;
+    case 'navigate':
+      if (control.dataset.page === 'history') openHistory();
+      else if (control.dataset.page === 'events') openEvent();
+      else navigate(control.dataset.page);
+      break;
+    case 'sync':
+      void sync();
+      break;
+    case 'summary':
+      openDialog('summary');
+      break;
+    case 'customise':
+      openDialog('widgets');
+      break;
+    case 'backup-list':
+    case 'backup-create':
+    case 'backup-pick':
+    case 'backup-inspect':
+    case 'backup-export':
+      void backupAction(control.dataset.action, control.dataset.backupId);
+      break;
+    case 'choose-emblem':
+      void chooseEmblem();
+      break;
+    case 'remove-emblem':
+      void saveSettings({ brandingEmblemPath: null }, 'Civilisation emblem removed.');
+      break;
+    case 'identity-approve':
+    case 'identity-reject':
+      reviewIdentity(control.dataset.identityField, control.dataset.action.slice('identity-'.length));
+      break;
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && state?.configured && !view.busy && !dialog.open) {
+    event.preventDefault();
+    if (view.page === 'search') root.querySelector('#archive-search-query')?.focus();
+    else navigate('search');
+  }
+});
+
+dialog.addEventListener('change', event => {
+  const control = event.target;
+  if (control.dataset?.change !== 'widget-visibility' || view.busy) return;
+  const widget = view.widgets.find(item => item.id === control.dataset.id);
+  if (widget) widget.visible = control.checked;
+});
+
+dialog.addEventListener('click', event => {
+  const control = event.target.closest('button[data-action]');
+  if (!control || view.busy) return;
+  switch (control.dataset.action) {
+    case 'close-dialog':
+      endDialog();
+      break;
+    case 'backup-restore':
+      void restoreBackup();
+      break;
+    case 'open-review-dossier':
+      endDialog();
+      openDossier(Number(control.dataset.systemId), Number(control.dataset.bodyId));
+      break;
+    case 'open-sync-event':
+      endDialog();
+      openEvent(control.dataset.eventId);
+      break;
+    case 'widget-up':
+      moveWidget(control.dataset.id, -1);
+      break;
+    case 'widget-down':
+      moveWidget(control.dataset.id, 1);
+      break;
+    case 'widgets-reset':
+      view.widgets = defaultWidgets();
+      renderDialog();
+      dialog.querySelector('[data-action="widgets-reset"]')?.focus();
+      break;
+    case 'widgets-save':
+      void saveWidgetLayout();
+      break;
+  }
+});
+
+dialog.addEventListener('cancel', event => {
+  if (view.busy) event.preventDefault();
+});
+
+void initialise();
