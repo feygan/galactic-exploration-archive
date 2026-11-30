@@ -98,6 +98,25 @@ def add_naval_fixture(path):
             INSERT INTO DIM_Condition VALUES (3, 'Fuel at 10% or less');
             INSERT INTO FCT_FleetStandingOrder VALUES (8, 41, 11, 1), (8, 43, 11, 1), (9, 41, 12, 1);
             INSERT INTO FCT_FleetConditionalOrder VALUES (8, 41, 12, 2, 3, 1), (9, 41, 12, 1, 3, 0);
+
+            ALTER TABLE FCT_Fleet ADD COLUMN ShippingLine INTEGER DEFAULT 0;
+            ALTER TABLE FCT_Ship ADD COLUMN ShippingLineID INTEGER DEFAULT 0;
+            ALTER TABLE FCT_ShipClass ADD COLUMN Commercial INTEGER DEFAULT 0;
+            ALTER TABLE FCT_ShipClass ADD COLUMN HullDescriptionID INTEGER;
+            CREATE TABLE FCT_HullDescription (HullDescriptionID INTEGER, Description TEXT, HullAbbr TEXT);
+            CREATE TABLE FCT_ShippingLines (GameID INTEGER, EmpireID INTEGER, ShippingLineID INTEGER, LineName TEXT);
+            INSERT INTO FCT_HullDescription VALUES (1, 'Survey ship', 'SV');
+            INSERT INTO FCT_ShippingLines VALUES (8, 123, 81, 'Fixture Trade Company'),
+                (8, 456, 81, 'NPC Shipping Company'), (9, 123, 81, 'Foreign Campaign Shipping Company');
+            UPDATE FCT_ShipClass SET Commercial = 1, HullDescriptionID = 1 WHERE ShipClassID = 61;
+
+            INSERT INTO FCT_Fleet (GameID, RaceID, FleetID, FleetName, ParentCommandID, SystemID, ShippingLine)
+                VALUES (8, 123, 46, 'Fixture Civilian Fleet', 22, 2, 81);
+            INSERT INTO FCT_SubFleets (GameID, RaceID, SubFleetID, ParentFleetID, ParentSubFleetID, SubFleetName)
+                VALUES (8, 123, 46, 46, 0, 'Fixture Civilian Subfleet');
+            INSERT INTO FCT_Ship (GameID, RaceID, ShipID, ShipName, FleetID, SubFleetID, ShipClassID, ShippingLineID)
+                VALUES (8, 123, 36, 'Fixture Civilian Freighter', 46, 46, 61, 81);
+            INSERT INTO FCT_MoveOrders VALUES (8, 123, 75, 46, 1, 1, 'JP1: Neighbour (S): Standard Transit', 0, 0);
         """)
 
 
@@ -140,6 +159,8 @@ class NavalTest(unittest.TestCase):
         self.assertEqual(detail["fleet"]["fuelCapacityLitres"], 200000)
         self.assertEqual(detail["fleet"]["speedKmS"], 1800)
         self.assertEqual([entry["shipId"] for entry in detail["roster"]], [31, 32])
+        self.assertTrue(detail["roster"][0]["commercial"])
+        self.assertEqual(detail["roster"][0]["hullType"], "Survey ship")
         self.assertEqual([entry["sequence"] for entry in detail["movementOrders"]], [2, 7])
         self.assertEqual(detail["movementOrders"][0]["destination"], "JP1: Neighbour (S)")
         self.assertEqual(detail["movementOrders"][1]["action"], "Geological Survey")
@@ -183,6 +204,64 @@ class NavalTest(unittest.TestCase):
         add_naval_fixture(self.save)
         self.archive.sync({})
         self.assertEqual(self.archive.naval({})["status"], "ready")
+
+    def test_shipping_lines_toggle_filters_the_saved_snapshot_and_preserves_commercial_player_ships(self):
+        add_naval_fixture(self.save)
+        state = self.archive.setup(self.request)
+        self.assertFalse(state["settings"]["naval"]["showCivilianShipping"])
+        self.assertEqual(self.archive.naval({})["hiddenCivilianFleetCount"], 1)
+        with self.assertRaises(ArchiveError):
+            self.archive.naval({"fleetId": "fleet:46"})
+        with self.assertRaises(ArchiveError):
+            self.archive.naval({"fleetId": "subfleet:46"})
+        self.save.rename(self.save.with_suffix(".offline"))
+        state = self.archive.settings({"naval": {"showCivilianShipping": True}})
+        self.assertTrue(state["settings"]["naval"]["showCivilianShipping"])
+        index = self.archive.naval({})
+        self.assertEqual(index["hiddenCivilianFleetCount"], 0)
+        self.assertEqual({fleet["fleetId"] for fleet in index["fleets"] if fleet["civilianShipping"]},
+                         {"fleet:46", "subfleet:46"})
+        self.assertEqual({fleet["shippingLineName"] for fleet in index["fleets"] if fleet["civilianShipping"]},
+                         {"Fixture Trade Company"})
+        self.assertEqual(self.archive.naval({"fleetId": "fleet:46"})["roster"][0]["name"], "Fixture Civilian Freighter")
+        self.archive.settings({"naval": {"showCivilianShipping": False}})
+        player_fleet = self.archive.naval({"fleetId": "fleet:41"})
+        self.assertTrue(all(ship["commercial"] and not ship["civilianShipping"] for ship in player_fleet["roster"]))
+        with self.assertRaises(ArchiveError):
+            self.archive.settings({"naval": {"showCivilianShipping": 1}})
+
+    def test_legacy_snapshot_requires_sync_to_identify_shipping_lines(self):
+        add_naval_fixture(self.save)
+        self.archive.setup(self.request)
+        with self.archive.connect(write=True) as conn:
+            revision, record = self.archive.read_record(conn)
+            record["campaign"]["naval"].pop("version")
+            self.archive.save_record(conn, revision, record)
+        self.assertEqual(self.archive.naval({})["status"], "syncRequired")
+        self.assertTrue(self.archive.state({})["configured"])
+        self.archive.sync({})
+        self.assertEqual(self.archive.naval({})["hiddenCivilianFleetCount"], 1)
+
+    def test_ship_affiliation_resolves_missing_fleet_flag_and_filters_a_mixed_roster(self):
+        add_naval_fixture(self.save)
+        with closing(sqlite3.connect(self.save)) as db:
+            db.executescript("""
+                UPDATE FCT_Fleet SET ShippingLine = NULL WHERE FleetID IN (44, 46);
+                UPDATE FCT_Ship SET ShippingLineID = 81 WHERE ShipID = 32;
+            """)
+        self.archive.setup(self.request)
+        index = self.archive.naval({})
+        self.assertEqual(index["hiddenCivilianFleetCount"], 1)
+        self.assertEqual(index["unclassifiedFleetCount"], 1)
+        self.assertNotIn("fleet:44", {fleet["fleetId"] for fleet in index["fleets"]})
+        self.assertEqual(next(fleet for fleet in index["fleets"] if fleet["fleetId"] == "fleet:41")["shipCount"], 1)
+        detail = self.archive.naval({"fleetId": "fleet:41"})
+        self.assertEqual([ship["shipId"] for ship in detail["roster"]], [31])
+        self.assertEqual(detail["fleet"]["crewCount"], 75)
+        self.archive.settings({"naval": {"showCivilianShipping": True}})
+        detail = self.archive.naval({"fleetId": "fleet:41"})
+        self.assertEqual([ship["shipId"] for ship in detail["roster"]], [31, 32])
+        self.assertEqual(detail["fleet"]["crewCount"], 155)
 
     def test_command_and_subfleet_cycles_leave_a_visible_path_to_each_member(self):
         add_naval_fixture(self.save)

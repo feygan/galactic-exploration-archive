@@ -1,0 +1,107 @@
+"""Fleet and subfleet artwork lifecycle, scope and report evidence."""
+
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from archive import Archive
+from source import ArchiveError
+from test_archive import make_game_file
+from test_naval import add_naval_fixture
+
+
+class FleetArtworkTest(unittest.TestCase):
+    def setUp(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Artwork runtime dependency unavailable")
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        folder = Path(scratch.name)
+        self.source = folder / "source.db"
+        make_game_file(self.source)
+        add_naval_fixture(self.source)
+        self.archive = Archive(folder / "archive")
+        self.archive.setup({"databasePath": str(self.source), "gameId": 8, "raceId": 123})
+        self.fleet = {"targetKind": "fleet", "targetId": "fleet:41"}
+        self.subfleet = {"targetKind": "fleet", "targetId": "subfleet:41"}
+        image = BytesIO()
+        Image.new("RGB", (11, 7), "#466580").save(image, format="PNG")
+        self.illustration = folder / "sky.png"
+        self.illustration.write_bytes(image.getvalue())
+
+    def test_fleet_artwork_management_keeps_fleet_and_subfleet_separate(self):
+        save = self.source.read_bytes()
+        with patch("ai_provider.generate_artwork") as provider:
+            gallery = self.archive.importRecordArtwork(self.fleet | {"filePath": str(self.illustration)})
+            provider.assert_not_called()
+        [image] = gallery["artwork"]
+        self.assertEqual(gallery["targetId"], "fleet:41")
+        self.assertEqual(gallery["defaultStyle"], "fleet-formation")
+        self.assertEqual(self.archive.recordArtwork(self.subfleet)["artwork"], [])
+        file = {"fileId": image["id"]}
+        path = self.archive.recordArtworkFile(self.fleet | file)["path"]
+        self.assertEqual(Path(path).read_bytes(), self.illustration.read_bytes())
+        for operation in (self.archive.recordArtworkFile, self.archive.renameRecordArtwork, self.archive.deleteRecordArtwork):
+            with self.assertRaises(ArchiveError) as failure:
+                operation(self.subfleet | file | {"title": "Crossed scope", "confirm": True})
+            self.assertEqual(failure.exception.code, "file_unavailable")
+        renamed = self.archive.renameRecordArtwork(self.fleet | file | {"title": "Survey assembly"})
+        self.assertEqual(renamed["artwork"][0]["name"], "Survey assembly.png")
+        self.assertEqual(self.archive.deleteRecordArtwork(self.fleet | file | {"confirm": True})["artwork"], [])
+        self.assertEqual(self.source.read_bytes(), save)
+
+    def test_revision_artwork_keeps_verified_roster_and_orders_after_sync(self):
+        fleet_id = {"fleetId": self.fleet["targetId"]}
+        old_report = self.archive.generateFleetReport(fleet_id)["reports"][0]
+        subfleet_report = self.archive.generateFleetReport({"fleetId": self.subfleet["targetId"]})["reports"][0]
+        request = self.fleet | {"sourceReportId": old_report["id"], "style": "mission-scene"}
+        initial = self.archive.recordArtworkPrompt(request)["prompt"]
+        self.assertIn("Fixture Pathfinder class", initial)
+        self.assertIn("Standard Transit", initial)
+        self.assertIn("Geological Survey", initial)
+        self.assertNotIn("NPC Ship", initial)
+        with self.assertRaises(ArchiveError) as failure:
+            self.archive.recordArtworkPrompt(request | {"sourceReportId": subfleet_report["id"]})
+        self.assertEqual(failure.exception.code, "report_unavailable")
+
+        with closing(sqlite3.connect(self.source)) as db:
+            db.executescript("DELETE FROM FCT_MoveOrders WHERE MoveOrderID = 72; DELETE FROM FCT_Fleet WHERE FleetID = 41")
+        self.archive.sync({})
+        self.assertEqual(self.archive.recordArtwork(request)["sourceReport"]["id"], old_report["id"])
+        self.assertEqual(self.archive.recordArtworkPrompt(request)["prompt"], initial)
+        provider_response = {"image_bytes": self.illustration.read_bytes(), "provider": "openai", "model": "fixture-image"}
+        with patch("dossier.provider_model", return_value="fixture-image"), patch(
+            "ai_provider.generate_artwork", return_value=provider_response,
+        ) as provider:
+            direction = "Use low sidelight for the formation."
+            result = self.archive.generateRecordArtwork(request | {"prompt": direction})
+            self.assertIn(initial, provider.call_args.args[0])
+            self.assertIn(direction, provider.call_args.args[0])
+        self.assertEqual(result["artwork"][0]["settings"]["sourceReportId"], old_report["id"])
+
+    def test_artwork_remains_manageable_after_absent_fleets_last_report_is_removed(self):
+        fleet_id = {"fleetId": self.fleet["targetId"]}
+        [report] = self.archive.generateFleetReport(fleet_id)["reports"]
+        [image] = self.archive.importRecordArtwork(self.fleet | {"filePath": str(self.illustration)})["artwork"]
+        with closing(sqlite3.connect(self.source)) as db:
+            db.executescript("DELETE FROM FCT_Fleet WHERE FleetID = 41")
+        self.archive.sync({})
+        self.archive.deleteFleetReport(fleet_id | {"reportId": report["id"], "confirmDeletion": True})
+        album = self.archive.recordArtwork(self.fleet)
+        self.assertEqual(album["title"], "Fixture Survey Fleet")
+        self.assertFalse(album["canPrepareArtwork"])
+        self.assertFalse(album["currentSnapshot"])
+        with self.assertRaises(ArchiveError) as failure:
+            self.archive.recordArtworkPrompt(self.fleet)
+        self.assertEqual(failure.exception.code, "report_unavailable")
+
+        artwork_file = self.fleet | {"fileId": image["id"]}
+        updated = self.archive.renameRecordArtwork(artwork_file | {"title": "Archived assembly"})["artwork"]
+        self.assertEqual(updated[0]["name"], "Archived assembly.png")
+        self.assertEqual(self.archive.deleteRecordArtwork(artwork_file | {"confirm": True})["artwork"], [])

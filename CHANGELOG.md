@@ -1,5 +1,20 @@
 # Changelog
 
+## [v2.1.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.1.0)
+
+### Fleet reports and artwork
+
+- Generate a fleet or subfleet report from **Naval Organisation**. Reports draw on the latest synced command, location, class composition, and active and standing orders. Choose offline writing or your configured OpenAI narrative model.
+- Review report revisions, rename or delete them, and preview or export PDF and JSON. Find saved reports through **Search**, including reports for fleets that have left the current snapshot.
+- Import or generate fleet artwork, manage it in the fleet's gallery, and include an image in a new report revision.
+
+### Civilian shipping
+
+- Autonomous shipping-line fleets are hidden by default. Turn on **Settings → Naval Organisation → Show civilian shipping** to include them. Player-operated ships still appear regardless of their commercial hull classification.
+- After updating an existing installation, save your game in Aurora and select **Sync** once to import shipping-line affiliations. Keep your **ArchiveData** folder when applying the update.
+
+[Fleet reports user guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.1.0/USER-GUIDE.md#fleet-reports)
+
 ## [v2.0.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.0.0)
 
 ### Naval Organisation

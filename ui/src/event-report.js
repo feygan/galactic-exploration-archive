@@ -204,6 +204,7 @@ const eventView = {
   target: record => record.event,
   subject: () => 'event',
   artwork: ({ eventId }) => ['event', eventId],
+  illustratedRevisions: true,
 };
 
 const stellarView = {
@@ -217,12 +218,29 @@ const stellarView = {
   artwork: ({ systemId, starId }) => starId == null ? ['system', systemId] : ['star', starId],
 };
 
+const fleetView = {
+  read: 'fleetReport',
+  generate: 'generateFleetReport',
+  rename: 'renameFleetReport',
+  remove: 'deleteFleetReport',
+  identity: ({ fleetId }) => ({ fleetId }),
+  target: record => record.target,
+  subject: () => 'fleet',
+  artwork: ({ fleetId }) => ['fleet', fleetId],
+  illustratedRevisions: true,
+  illustrateArchived: true,
+};
+
 export function createEventReportView(callbacks) {
   return createReportView(callbacks, eventView);
 }
 
 export function createStellarReportView(callbacks) {
   return createReportView(callbacks, stellarView);
+}
+
+export function createFleetReportView(callbacks) {
+  return createReportView(callbacks, fleetView);
 }
 
 function createReportView({
@@ -300,7 +318,9 @@ function createReportView({
     }
     const report = activeReport();
     const gallery = onOpenArtwork && configuration.artwork(scope.identity);
-    const generationStatus = mayGenerate() ? '' : '<p class="dossier-muted">Sync the Aurora save to refresh the available report evidence.</p>';
+    const generationStatus = mayGenerate() ? '' : '<p class="dossier-muted">' +
+      (subjectLabel === 'fleet' ? 'A fresh report requires this fleet in the current naval snapshot.' :
+        'Sync the Aurora save to refresh the available report evidence.') + '</p>';
     container.innerHTML = '<div class="dossier-page event-report-page"><header class="dossier-shell-top">' + back + '</header>' +
       overview(configuration.target(record), subjectLabel) + '<p class="dossier-feedback" role="status" data-event-report-feedback hidden></p>' +
       '<div class="dossier-report-toolbar"><p class="dossier-muted">' +
@@ -334,7 +354,8 @@ function createReportView({
       scope.draftArtworkId = null;
       const artwork = record.artwork?.find(item => item.id === artworkId);
       if (artwork) {
-        const report = subject() === 'event' ? record.reports.find(item => item.id === scope.reportId && item.canIllustrateRevision) : null;
+        const report = configuration.illustratedRevisions
+          ? record.reports.find(item => item.id === scope.reportId && item.canIllustrateRevision) : null;
         if (report) startDialog(report, artwork);
         else {
           generationDraft = { ...generationDraft, artworkId };
@@ -476,7 +497,7 @@ function createReportView({
 
   function startDialog(report, artwork) {
     const dialog = find('[data-event-report-dialog]');
-    if (!record || !dialog || dialog.open || !mayGenerate()) return;
+    if (!record || !dialog || dialog.open || (!mayGenerate() && !(report && configuration.illustrateArchived))) return;
     const subjectLabel = subject();
     dialog.innerHTML = '<header><h3 id="event-report-dialog-title">' +
       (report ? 'Create illustrated revision' : 'Generate ' + subjectLabel + ' report') + '</h3></header>' +
@@ -547,8 +568,8 @@ function createReportView({
     if (!event.target.matches('[data-event-report-generation]')) return;
     event.preventDefault();
     event.stopPropagation();
-    if (busy || !mayGenerate()) return;
     const { template, provider, artworkId, classification, overrideClassification, sourceReportId } = Object.fromEntries(new FormData(event.target));
+    if (busy || (!mayGenerate() && !(sourceReportId && configuration.illustrateArchived))) return;
     if (!sourceReportId) generationDraft = { template, provider, artworkId, classification, overrideClassification };
     const identity = scope.identity;
     const writing = sourceReportId ? { sourceReportId } : { template, provider };

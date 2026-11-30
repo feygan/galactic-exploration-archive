@@ -1,4 +1,4 @@
-"""Artwork associated with a visible system, star or archived event."""
+"""Artwork associated with a visible system, star, fleet or archived event."""
 
 from hashlib import sha256
 import json
@@ -6,6 +6,7 @@ import re
 
 import dossier
 import event_artwork
+import fleet_artwork
 from exploration import ensure_visible
 from history import event_context, table_exists
 from source import ArchiveError
@@ -27,6 +28,7 @@ STYLES = {
         "editorial-illustration": ("Editorial illustration", "a focused editorial plate expressing the verified subject with restrained detail"),
         "documentary-study": ("Documentary study", "a documentary-style study without invented people, ship markings or organisations"),
     },
+    "fleet": fleet_artwork.STYLES,
 }
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
@@ -51,8 +53,11 @@ def context(conn, record, target_kind, target_id):
         event = event_context(conn, record, target_id)
         detail = {key: event.get(key) for key in ("title", "summary", "systemId", "systemName", "gameDate")}
         detail["eventKind"] = event["kind"]
+    elif target_kind == "fleet":
+        _scope, detail, current = fleet_artwork.target(conn, record, target_id)
+        detail["currentSnapshot"] = current is not None
     else:
-        raise ArchiveError("selection_invalid", "Select a known system, star or historical event for this artwork.")
+        raise ArchiveError("selection_invalid", "Select a system, star, fleet or historical event for this artwork.")
     identity = (campaign["gameId"], record["settings"]["raceId"], target_kind, str(target_id))
     return identity, detail
 
@@ -65,9 +70,9 @@ def style_value(target_kind, value=None):
     return value
 
 
-def manifest(conn, record, request):
+def manifest(conn, record, request, *, resolved=None):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
-    identity, detail = context(conn, record, target_kind, target_id)
+    identity, detail = resolved if resolved is not None else context(conn, record, target_kind, target_id)
     items = []
     if table_exists(conn, "record_artwork"):
         rows = conn.execute(
@@ -78,17 +83,20 @@ def manifest(conn, record, request):
         items = [dossier.asset_manifest(row) | json.loads(row["details"]) for row in rows]
     settings = dossier.preferences(record["settings"])
     styles = STYLES[target_kind]
-    if target_kind == "event":
-        sources = event_artwork.report_options(conn, target_id)
+    if target_kind in ("event", "fleet"):
+        sources = (event_artwork.report_options(conn, target_id) if target_kind == "event"
+                   else fleet_artwork.report_options(conn, (identity[0], identity[1], target_id)))
         requested_report = request.get("sourceReportId")
         source_report = next((item for item in sources if item["id"] == requested_report), None) if requested_report is not None else (
             sources[0] if sources else None
         )
         if requested_report is not None and source_report is None:
-            raise ArchiveError("report_unavailable", "Select an existing report revision for this event.")
+            raise ArchiveError("report_unavailable", f"Select an existing report revision for this {target_kind}.")
         detail["reportSources"] = sources
         if source_report:
             detail["sourceReport"] = source_report
+        if target_kind == "fleet":
+            detail["canPrepareArtwork"] = detail["currentSnapshot"] or bool(sources)
     return detail | {
         "targetKind": target_kind, "targetId": target_id,
         "styles": [{"id": key, "label": style_label} for key, (style_label, _) in styles.items()],
@@ -118,6 +126,11 @@ def star_prompt(campaign, detail, style):
 
 def prompt(conn, record, request):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
+    if target_kind == "fleet":
+        selection = fleet_artwork.target(conn, record, target_id)
+        style = style_value(target_kind, request.get("style"))
+        prepared, _source = fleet_artwork.prepared_prompt(conn, record, selection, style, request.get("sourceReportId"))
+        return {"style": style, "prompt": prepared}
     _identity, detail = context(conn, record, target_kind, target_id)
     style = style_value(target_kind, request.get("style"))
     if target_kind == "star":
@@ -151,21 +164,30 @@ def prompt(conn, record, request):
 
 
 def prepare_import(conn, record, request):
-    identity, _detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
+    identity, detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
     path, content = dossier.import_bytes(request.get("filePath"), ALLOWED_SUFFIXES)
     suffix, mime, width, height = dossier.verify_art(content)
-    return identity, dossier.new_asset(
+    asset = dossier.new_asset(
         "artwork", path.stem[:140] + suffix, content, mime, suffix,
         prompt=dossier.prompt_text(request.get("prompt")),
         settings={"method": "imported", "width": width, "height": height},
     )
+    if identity[2] == "fleet":
+        asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
+    return identity, asset
 
 
 def prepare_generation(conn, record, request):
     from ai_provider import AIProviderError, generate_artwork as call_provider
 
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
-    identity, detail = context(conn, record, target_kind, target_id)
+    fleet_selection = None
+    if target_kind == "fleet":
+        fleet_selection = fleet_artwork.target(conn, record, target_id)
+        (game_id, race_id, fleet_id), detail, _current = fleet_selection
+        identity = (game_id, race_id, target_kind, fleet_id)
+    else:
+        identity, detail = context(conn, record, target_kind, target_id)
     has_existing = table_exists(conn, "record_artwork") and conn.execute(
         """SELECT 1 FROM record_artwork
            WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ? LIMIT 1""", identity,
@@ -194,6 +216,12 @@ def prepare_generation(conn, record, request):
         prepared = event_artwork.prepared_prompt(event, style, source_report)
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the scene and verified facts above.\n{artwork_prompt}"
+    elif fleet_selection is not None:
+        prepared, source_report = fleet_artwork.prepared_prompt(
+            conn, record, fleet_selection, style, request.get("sourceReportId"),
+        )
+        if artwork_prompt != prepared:
+            provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the fleet record above.\n{artwork_prompt}"
     conn.rollback()
     try:
         generated = call_provider(provider_prompt, model=model, size=size, quality=quality)
@@ -212,9 +240,12 @@ def prepare_generation(conn, record, request):
         settings["sourceReportId"] = source_report["id"]
         settings["sourceReportTitle"] = source_report["title"]
     name = detail["title"][:120] + " - " + STYLES[target_kind][style][0] + suffix
-    return identity, dossier.new_asset(
+    asset = dossier.new_asset(
         "artwork", name, content, mime, suffix, model=generated["model"], prompt=artwork_prompt, settings=settings,
     )
+    if fleet_selection is not None:
+        asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
+    return identity, asset
 
 
 def save(conn, selection, asset):
@@ -272,7 +303,7 @@ def rename(conn, record, request):
 
 def delete(conn, record, request):
     dossier.confirm_artwork_deletion(request)
-    identity, _detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
+    identity, detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
     row = scoped_file(conn, identity, request.get("fileId"))
     conn.execute("DELETE FROM record_artwork WHERE id = ?", (row["id"],))
-    return manifest(conn, record, request), [{"id": row["id"], "suffix": row["suffix"]}]
+    return manifest(conn, record, request, resolved=(identity, detail)), [{"id": row["id"], "suffix": row["suffix"]}]

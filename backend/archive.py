@@ -11,6 +11,7 @@ import artwork
 import backup
 import branding
 import dossier
+import fleet_reports
 import history
 import history_assets
 import naval
@@ -299,6 +300,7 @@ class Archive:
                 "branding": branding.public_settings(record),
                 "backups": backup.preferences(record["settings"].get("backups")),
                 "events": {"hideUnassignedPersonnel": False} | record["settings"].get("events", {}),
+                "naval": {"showCivilianShipping": False} | record["settings"].get("naval", {}),
             },
             "identity": branding.effective_identity(record),
             "identityReview": branding.identity_review(record),
@@ -494,6 +496,38 @@ class Archive:
             _revision, record = self.read_record(conn)
             self.require_record(record)
             return stellar_reports.file(conn, record, self.file.parent, request)
+
+    def fleetReport(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return fleet_reports.manifest(conn, record, request)
+
+    def generateFleetReport(self, request):
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            scope, document, files = fleet_reports.prepare(conn, record, request)
+        with self.connect(write=True) as conn:
+            self.assert_revision(conn, revision)
+            report_id = fleet_reports.save(conn, scope, document, files)
+            self.save_record(conn, revision, record)
+            notifications.add(conn, "report-complete", "Fleet report ready", document["title"], key=report_id,
+                              action={"kind": "fleet-report", "fleetId": request["fleetId"],
+                                      "reportId": report_id, "label": "Open report"})
+            return fleet_reports.manifest(conn, record, request)
+
+    def fleetReportFile(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return fleet_reports.file(conn, record, self.file.parent, request)
+
+    def deleteFleetReport(self, request):
+        return self.delete_report_version(request, fleet_reports.delete)
+
+    def renameFleetReport(self, request):
+        return self.rename_report_version(request, fleet_reports.rename)
 
     def deleteStellarReport(self, request):
         return self.delete_report_version(request, stellar_reports.delete)
@@ -804,6 +838,7 @@ class Archive:
         prefer_bool_setting(settings, request, "appearance", "reduceMotion")
         prefer_bool_setting(settings, request, "notifications", "syncResults")
         prefer_bool_setting(settings, request, "events", "hideUnassignedPersonnel")
+        prefer_bool_setting(settings, request, "naval", "showCivilianShipping")
         with self.connect(write=True) as conn:
             self.assert_revision(conn, revision)
             self.save_record(conn, revision, record)

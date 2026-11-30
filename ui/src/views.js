@@ -19,6 +19,7 @@ const iconPaths = {
   colonies: '<path d="M3.5 20.5h17m-15 0V10l6.5-5 6.5 5v10m-9 0v-5h5v5M18.5 7V4"/>',
   followups: '<path d="M4 7h16v13H4zM3 7l2-4h14l2 4m-13.5 6L11 16l5-6"/>',
   reports: '<path d="M6 3.5h8l4 4v13H6zm7.5 0V8H18m-9 4h6m-6 4h6"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.25" r="1.5"/><path d="m4 16 4-3.5 4 3 4-5 4 4"/>',
   billing: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-14 6h4"/>',
   arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
   back: '<path d="M20 12H4m6-6-6 6 6 6"/>',
@@ -321,7 +322,7 @@ function settingsPage(state, view) {
   const dossier = view.dossierPreferences ?? settings.dossier ?? {};
   const categories = state.eventCategories ?? [];
   const sections = { database: 'Database', appearance: 'Appearance', ai: 'AI and artwork', credits: 'API credits', reports: 'Reports',
-    events: 'Events', identity: 'Civilisation identity', backups: 'Backups', general: 'General' };
+    events: 'Events', naval: 'Naval Organisation', identity: 'Civilisation identity', backups: 'Backups', general: 'General' };
   return `<div class="settings-stack">
     <nav class="settings-jump" aria-label="Settings sections">${Object.entries(sections).map(([id, name]) => `<a href="#settings-${id}" data-settings-section="${id}">${name}</a>`).join('')}</nav>
     <section class="widget settings-card" id="settings-database">
@@ -342,6 +343,14 @@ function settingsPage(state, view) {
         <input type="checkbox" data-change="event-category" data-event-kind="${escapeText(category.id)}"
           ${category.ignored ? '' : 'checked'} ${view.busy ? 'disabled' : ''}> ${escapeText(category.label)}
       </label>`).join('')}</div>` : '<p class="field-note">Sync the archive to review available event categories.</p>'}
+    </section>
+    <section class="widget settings-card" id="settings-naval" aria-labelledby="naval-settings-heading">
+      <div class="widget-header">${icon('naval', 18)}<h2 id="naval-settings-heading">Naval Organisation</h2></div>
+      <label class="check-line">
+        <input type="checkbox" data-change="show-civilian-shipping" aria-describedby="naval-shipping-note"
+          ${settings.naval?.showCivilianShipping === true ? 'checked' : ''} ${view.busy ? 'disabled' : ''}> Show civilian shipping
+      </label>
+      <p id="naval-shipping-note" class="field-note">Include Aurora's civilian shipping lines and their fleets in Naval Organisation.</p>
     </section>
     <section class="widget settings-card" id="settings-ai">
       <div class="widget-header">${icon('reports', 18)}<h2>AI and artwork</h2></div>
@@ -412,6 +421,7 @@ function pageContent(state, view) {
     case 'history': return '<div id="history-view" class="exploration-mount"></div>';
     case 'event-report': return '<div id="event-report-view" class="exploration-mount"></div>';
     case 'stellar-report': return '<div id="stellar-report-view" class="exploration-mount"></div>';
+    case 'fleet-report': return '<div id="fleet-report-view" class="exploration-mount"></div>';
     case 'search': return '<div id="search-view" class="exploration-mount"></div>';
     case 'notifications': return '<div id="notifications-view" class="exploration-mount"></div>';
     case 'artwork': return '<div id="artwork-view" class="exploration-mount"></div>';
@@ -420,11 +430,12 @@ function pageContent(state, view) {
 }
 
 export function app(state, view) {
-  const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', artwork: 'Archive artwork',
+  const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', 'fleet-report': 'Fleet report',
+    artwork: view.artworkKind === 'fleet' ? 'Fleet artwork' : 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? (pages[view.page] ?? pages.dashboard).title;
-  const activePage = { dossier: 'system', 'event-report': 'events', 'stellar-report': 'system',
-    artwork: view.artworkKind === 'event' ? 'events' : 'system' }[view.page] ?? view.page;
+  const activePage = { dossier: 'system', 'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
+    artwork: ({ event: 'events', fleet: 'naval' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
     ${sidebar(state, activePage, view.apiCredits)}
     <main class="main">

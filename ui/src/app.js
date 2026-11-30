@@ -5,7 +5,7 @@ import { createNavalView } from './naval.js';
 import { createDossierView } from './dossier.js';
 import { createEventsView } from './events.js';
 import { createHistoryView } from './history.js';
-import { createEventReportView, createStellarReportView } from './event-report.js';
+import { createEventReportView, createFleetReportView, createStellarReportView } from './event-report.js';
 import { createSearchView } from './search.js';
 import { createArtworkView } from './artwork.js';
 import { createNotificationsView } from './notifications.js';
@@ -20,10 +20,10 @@ let state = null;
 let mountedSystemKey = null;
 let creditReadSequence = 0;
 const generationOperations = new Set([
-  'generateDossier', 'generateEventReport', 'generateStellarReport', 'generateArtwork', 'generateRecordArtwork',
+  'generateDossier', 'generateEventReport', 'generateFleetReport', 'generateStellarReport', 'generateArtwork', 'generateRecordArtwork',
 ]);
 const alertOperations = new Set([
-  ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteStellarReport',
+  ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteFleetReport', 'deleteStellarReport',
 ]);
 const view = {
   page: 'dashboard',
@@ -42,6 +42,10 @@ const view = {
   stellarReportId: null,
   stellarReportArtworkId: null,
   stellarReportReturn: 'system',
+  fleetReportFleetId: null,
+  fleetReportId: null,
+  fleetReportArtworkId: null,
+  fleetReportReturn: 'naval',
   searchQuery: null,
   artworkKind: null,
   artworkId: null,
@@ -125,7 +129,7 @@ const system = createSystemView({
   request, onOpenSystem: openSystem, onOpenDossier: openDossier, onBack: openSystemMap, onOpenArtwork: openArtwork,
   onOpenStellarReport: openStellarReport,
 });
-const naval = createNavalView({ request, onOpenSystem: openSystem });
+const naval = createNavalView({ request, onOpenSystem: openSystem, onOpenReport: openFleetReport, onOpenArtwork: openArtwork });
 const dossier = createDossierView({
   request,
   pickFile: options => window.archive.pickFile(options),
@@ -148,6 +152,10 @@ const stellarReport = createStellarReportView({
   request, ...reportFiles, onOpenSystem: openSystem, onBack: backFromStellarReport,
   onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
 });
+const fleetReport = createFleetReportView({
+  request, ...reportFiles, onOpenSystem: openSystem, onBack: backFromFleetReport,
+  onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
+});
 const artwork = createArtworkView({
   request, ...reportFiles, pickFile: options => window.archive.pickFile(options),
   onBack: backFromArtwork, onOpenSystem: openSystem, onUseInReport: useArtworkInReport,
@@ -156,7 +164,7 @@ const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem })
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
 const archiveViews = {
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
-  'naval-view': naval,
+  'naval-view': naval, 'fleet-report-view': fleetReport,
   'history-view': history, 'event-report-view': eventReport, 'stellar-report-view': stellarReport,
   'search-view': archiveSearch, 'artwork-view': artwork, 'notifications-view': notifications,
 };
@@ -246,6 +254,18 @@ function backFromStellarReport({ systemId = view.systemId, starId = view.starId 
   else navigate(view.stellarReportReturn);
 }
 
+function openFleetReport(fleetId, reportId = null, artworkId = null) {
+  view.fleetReportReturn = ['search', 'notifications'].includes(view.page) ? view.page : 'naval';
+  view.fleetReportFleetId = fleetId;
+  view.fleetReportId = reportId;
+  view.fleetReportArtworkId = artworkId;
+  navigate('fleet-report');
+}
+
+function backFromFleetReport() {
+  navigate(view.fleetReportReturn);
+}
+
 function openArtwork(kind, id, { reportId = null } = {}) {
   view.artworkReturn = { page: view.page, reportId };
   view.artworkKind = kind;
@@ -261,10 +281,19 @@ function backFromArtwork() {
   }
   if (origin.page === 'event-report') view.eventReportId = origin.reportId;
   if (origin.page === 'stellar-report') view.stellarReportId = origin.reportId;
+  if (origin.page === 'fleet-report') view.fleetReportId = origin.reportId;
   navigate(origin.page);
 }
 
-function useArtworkInReport({ eventId, reportId, systemId, starId, artworkId }) {
+function useArtworkInReport({ eventId, fleetId, reportId, systemId, starId, artworkId }) {
+  if (fleetId) {
+    if (view.artworkReturn?.page === 'fleet-report' && view.fleetReportFleetId === fleetId) {
+      view.fleetReportId = reportId ?? view.artworkReturn.reportId;
+      view.fleetReportArtworkId = artworkId;
+      navigate('fleet-report');
+    } else openFleetReport(fleetId, reportId, artworkId);
+    return;
+  }
   if (eventId) {
     if (view.artworkReturn?.page === 'event-report') {
       view.eventReportId = reportId ?? view.artworkReturn.reportId;
@@ -288,6 +317,7 @@ function openArchiveItem(item) {
     case 'body': openSystem(item.systemId, item.bodyId, focusNote); break;
     case 'event': openEvent(item.eventId, focusNote); break;
     case 'event-report': openEventReport(item.eventId, item.reportId); break;
+    case 'fleet-report': openFleetReport(item.fleetId, item.reportId); break;
     case 'stellar-report': openStellarReport(item.systemId, item.starId, item.reportId); break;
     case 'dossier': openDossier(item.systemId, item.bodyId, item.reportId); break;
     case 'history-event': openHistory(item.eventId); break;
@@ -322,18 +352,22 @@ function renderExploration(previousMount) {
   const revision = state.dashboard?.lastSyncedAt ?? null;
   const component = archiveViews[target.id];
   if (component) {
-    const reportIds = { dossier: view.dossierReportId, 'event-report': view.eventReportId, 'stellar-report': view.stellarReportId };
+    const reportIds = { dossier: view.dossierReportId, 'event-report': view.eventReportId,
+      'stellar-report': view.stellarReportId, 'fleet-report': view.fleetReportId };
+    const draftArtworkIds = { 'event-report': view.eventReportArtworkId, 'stellar-report': view.stellarReportArtworkId,
+      'fleet-report': view.fleetReportArtworkId };
     component.mount(target, {
       revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
       campaignKey: view.page === 'naval' ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
+      showCivilianShipping: state.settings.naval?.showCivilianShipping === true,
       eventId: view.page === 'history' ? view.historyEventId : view.eventId,
+      fleetId: view.fleetReportFleetId,
       reportId: reportIds[view.page],
-      draftArtworkId: view.page === 'stellar-report' ? view.stellarReportArtworkId :
-        view.page === 'event-report' ? view.eventReportArtworkId : null,
+      draftArtworkId: draftArtworkIds[view.page],
       milestoneId: view.milestoneId,
       focusSystemId: view.focusMapSystemId,
       targetKind: view.artworkKind, targetId: view.artworkId,
-      sourceReportId: view.artworkKind === 'event' && view.artworkReturn?.page === 'event-report' ? view.artworkReturn.reportId : null,
+      sourceReportId: ['event-report', 'fleet-report'].includes(view.artworkReturn?.page) ? view.artworkReturn.reportId : null,
       returnPage: view.artworkReturn?.page,
       query: view.searchQuery,
       focusNote: view.focusNote,
@@ -342,6 +376,7 @@ function renderExploration(previousMount) {
     if (view.page === 'events') view.focusNote = false;
     if (view.page === 'event-report') view.eventReportArtworkId = null;
     if (view.page === 'stellar-report') view.stellarReportArtworkId = null;
+    if (view.page === 'fleet-report') view.fleetReportArtworkId = null;
     return;
   }
   const systemKey = JSON.stringify([view.systemId, view.bodyId, view.starId, revision]);
@@ -761,6 +796,10 @@ root.addEventListener('change', event => {
     case 'hide-unassigned-personnel':
       void saveSettings({ events: { hideUnassignedPersonnel: control.checked } }, 'Event suggestions updated.')
         .then(() => root.querySelector('[data-change="hide-unassigned-personnel"]')?.focus());
+      break;
+    case 'show-civilian-shipping':
+      void saveSettings({ naval: { showCivilianShipping: control.checked } }, 'Naval Organisation preferences saved.')
+        .then(() => root.querySelector('[data-change="show-civilian-shipping"]')?.focus());
       break;
     case 'sync-notifications':
       void saveSettings({ notifications: { syncResults: control.checked } }, 'Notification preferences saved.');

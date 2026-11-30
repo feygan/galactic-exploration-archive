@@ -190,6 +190,19 @@ def stellar_candidates(conn, record):
         )
 
 
+def fleet_candidates(conn, record):
+    from fleet_reports import visible_reports
+
+    for report in visible_reports(conn, record):
+        document = report["document"]
+        yield "reports", Candidate(
+            report["reportId"], report["title"] or compact(document.get("title")) or report["fleetName"],
+            title_line("Fleet report", report_label(document), report["fleetName"], document.get("gameDate")),
+            document_text(document),
+            {"kind": "fleet-report", "fleetId": report["fleetId"], "reportId": report["reportId"]},
+        )
+
+
 def event_candidates(conn, approved_events):
     for event in approved_events.values():
         category = history.CATEGORIES.get(event["kind"], "Event")
@@ -315,7 +328,7 @@ def archive_search(conn, record, request):
     approved_events = {event["id"]: event for event in history.events(conn, record, {})}
     sources = (
         system_and_body_candidates(campaign), survey_candidates(conn, record), stellar_candidates(conn, record),
-        event_candidates(conn, approved_events),
+        fleet_candidates(conn, record), event_candidates(conn, approved_events),
         milestone_candidates(conn, campaign), note_candidates(conn, record),
     )
     for source in sources:

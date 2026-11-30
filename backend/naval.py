@@ -12,6 +12,7 @@ MOVEMENT = "FCT_MoveOrders"
 STANDING = "FCT_FleetStandingOrder"
 CONDITIONAL = "FCT_FleetConditionalOrder"
 SHIP = "FCT_Ship"
+NAVAL_SNAPSHOT_VERSION = 1
 FORMATION_FIELDS = (
     "AnchorFleetID SpecificThreatID AnchorFleetDistance AnchorFleetBearingOffset "
     "GuardNearestHostileContact GuardNearestKnownWarship UseAnchorDestination"
@@ -20,6 +21,7 @@ COVERAGE = {
     "commands": False, "fleets": False, "subfleets": False, "roster": False,
     "movementOrders": False, "standingOrders": False, "conditionalOrders": False,
     "formationOrders": False, "subfleetFormationOrders": False,
+    "civilianShipping": False,
 }
 SHIP_SUMS = {
     "fuelLitres": "Fuel", "fuelCapacityLitres": "FuelCapacity",
@@ -53,6 +55,11 @@ def text(row, column):
 
 def flag(value):
     return None if value is None else value != 0
+
+
+def shipping_affiliation(value):
+    line = finite_number(value)
+    return line > 0 if line is not None else None
 
 
 def known_location(system_id, systems):
@@ -171,7 +178,7 @@ class NavalImport:
         self.coverage["subfleetFormationOrders"] = self.source.supports(SUBFLEET, "AnchorFleetID")
         rows = self.owned(
             FLEET, "FleetID FleetName ParentCommandID SystemID",
-            f"Speed AssignedPopulationID OrbitBodyID TFTraining CycleMoves IgnoreStanding IgnoreConditional {FORMATION_FIELDS}",
+            f"Speed AssignedPopulationID OrbitBodyID TFTraining CycleMoves IgnoreStanding IgnoreConditional ShippingLine {FORMATION_FIELDS}",
             "fleets",
         )
         for row in rows:
@@ -189,6 +196,8 @@ class NavalImport:
                 "speedKmS": finite_number(row["Speed"]), "training": flag(row["TFTraining"]),
                 "cycleMoves": flag(row["CycleMoves"]), "ignoreStandingOrders": flag(row["IgnoreStanding"]),
                 "ignoreConditionalOrders": flag(row["IgnoreConditional"]),
+                "civilianShipping": shipping_affiliation(row["ShippingLine"]),
+                "shippingLineId": row["ShippingLine"] if shipping_affiliation(row["ShippingLine"]) else None,
             }
             formations[fleet_id] = row
 
@@ -220,12 +229,13 @@ class NavalImport:
 
     def ships(self, fleets):
         classes = {row["ShipClassID"]: row for row in self.owned(
-            "FCT_ShipClass", "ShipClassID ClassName", "FuelCapacity MaintSupplies CargoCapacity Cost",
+            "FCT_ShipClass", "ShipClassID ClassName", "FuelCapacity MaintSupplies CargoCapacity Cost Commercial HullDescriptionID",
         )}
-        ships, roster, captains = {}, defaultdict(list), defaultdict(list)
+        hulls = dimension(self.source, "FCT_HullDescription", "HullDescriptionID", "Description HullAbbr")
+        ships, roster = {}, defaultdict(list)
         rows = self.owned(
             SHIP, "ShipID FleetID ShipName",
-            "SubFleetID ShipClassID Destroyed Fuel CurrentMaintSupplies CurrentCrew", "roster",
+            "SubFleetID ShipClassID Destroyed Fuel CurrentMaintSupplies CurrentCrew ShippingLineID", "roster",
         )
         for row in rows:
             root_id = f"fleet:{row['FleetID']}"
@@ -233,10 +243,15 @@ class NavalImport:
                 continue
             ship_id = row["ShipID"]
             ship_class = classes.get(row["ShipClassID"])
+            hull = hulls.get(ship_class["HullDescriptionID"]) if ship_class else None
             officer = self.officers.get((1, ship_id))
             ship = {
                 "shipId": ship_id, "name": text(row, "ShipName") or f"Ship #{ship_id}",
                 "className": text(ship_class, "ClassName"), **officer_fields(officer),
+                "commercial": flag(ship_class["Commercial"]) if ship_class else None,
+                "hullType": text(hull, "Description"),
+                "civilianShipping": shipping_affiliation(row["ShippingLineID"]),
+                "shippingLineId": row["ShippingLineID"] if shipping_affiliation(row["ShippingLineID"]) else None,
             }
             ships[ship_id] = ship | {"rootFleetId": root_id}
             values = dict(row)
@@ -248,10 +263,44 @@ class NavalImport:
             if subfleet_id in fleets and fleets[subfleet_id]["rootFleetId"] == root_id:
                 targets.append(subfleet_id)
             for target in targets:
-                roster[target].append((ship, stats))
-                if officer:
-                    captains[target].append(officer)
-        return ships, roster, captains
+                roster[target].append((ship, stats, officer))
+        return ships, roster
+
+    def resolve_shipping_affiliation(self, fleets, roster):
+        lines = {}
+        if self.source.supports("FCT_ShippingLines", "GameID EmpireID ShippingLineID LineName"):
+            rows = self.source.db.execute(
+                "SELECT ShippingLineID, LineName FROM FCT_ShippingLines WHERE GameID = ? AND EmpireID = ?",
+                (self.game_id, self.race_id),
+            )
+            lines = {row["ShippingLineID"]: text(row, "LineName") for row in rows}
+        for fleet_id, fleet in fleets.items():
+            if fleet["fleetKind"] != "fleet" or fleet["civilianShipping"] is not None:
+                continue
+            affiliations = {ship["civilianShipping"] for ship, _stats, _officer in roster[fleet_id]}
+            if affiliations == {True}:
+                fleet["civilianShipping"] = True
+                line_ids = {ship["shippingLineId"] for ship, _stats, _officer in roster[fleet_id]}
+                if len(line_ids) == 1:
+                    fleet["shippingLineId"] = line_ids.pop()
+            elif False in affiliations:
+                fleet["civilianShipping"] = False
+        for fleet in fleets.values():
+            root = fleets[fleet["rootFleetId"]]
+            fleet["civilianShipping"] = root["civilianShipping"]
+            fleet["shippingLineId"] = root["shippingLineId"]
+            fleet["shippingLineName"] = lines.get(root["shippingLineId"])
+
+    def summarize_members(self, members):
+        captain = min((officer for _ship, _stats, officer in members if officer),
+                      key=lambda officer: officer[0], default=None)
+        summary = officer_fields(captain) | {"shipCount": len(members) if self.coverage["roster"] else None}
+        totals = {}
+        for field in SHIP_SUMS:
+            values = [stats[field] for _ship, stats, _officer in members]
+            totals[field] = finite_number(sum(values)) if values and all(value is not None for value in values) else None
+        roster = sorted((ship for ship, _stats, _officer in members), key=lambda ship: (ship["name"].casefold(), ship["shipId"]))
+        return summary, {"roster": roster, "totals": totals}
 
     def movement(self, fleets):
         actions = dimension(self.source, "DIM_MoveAction", "MoveActionID", "Description")
@@ -352,7 +401,9 @@ class NavalImport:
     def snapshot(self):
         populations = {row["PopulationID"]: row for row in self.owned("FCT_Population", "PopulationID PopName SystemID")}
         fleets, formations = self.fleets(populations)
-        ships, roster, captains = self.ships(fleets)
+        ships, roster = self.ships(fleets)
+        self.resolve_shipping_affiliation(fleets, roster)
+        self.coverage["civilianShipping"] = self.source.supports(FLEET, "ShippingLine") or self.source.supports(SHIP, "ShippingLineID")
         commands = self.commands(populations, fleets, ships)
         movement = self.movement(fleets)
         standing = self.standing(fleets)
@@ -362,28 +413,23 @@ class NavalImport:
                 fleet["commandId"] = None
             root_id = fleet["rootFleetId"]
             members = roster[fleet_id]
-            captains_for_fleet = captains[fleet_id]
-            captain = min(captains_for_fleet, key=lambda officer: officer[0], default=None)
-            fleet.update(officer_fields(captain))
+            summary, detail = self.summarize_members(members)
+            fleet.update(summary)
             formation_orders = self.formation(formations[fleet_id], fleets)
             formation_coverage = self.coverage["formationOrders" if fleet_id == root_id else "subfleetFormationOrders"]
             fleet.update({
-                "shipCount": len(members) if self.coverage["roster"] else None,
                 "movementOrderCount": len(movement[root_id]) if self.coverage["movementOrders"] else None,
                 "standingOrderCount": len(standing[root_id]) if self.coverage["standingOrders"] or self.coverage["conditionalOrders"] else None,
                 "formationOrderCount": len(formation_orders) if formation_coverage else None,
             })
-            totals = {}
-            for field in SHIP_SUMS:
-                values = [stats[field] for _ship, stats in members]
-                totals[field] = finite_number(sum(values)) if values and all(value is not None for value in values) else None
-            details[fleet_id] = {
-                "roster": sorted((ship for ship, _stats in members), key=lambda ship: (ship["name"].casefold(), ship["shipId"])),
-                "formationOrders": formation_orders,
-                "totals": totals,
-            }
+            details[fleet_id] = detail | {"formationOrders": formation_orders}
+            if fleet["civilianShipping"] is False:
+                player_members = [member for member in members if member[0]["civilianShipping"] is not True]
+                if len(player_members) != len(members):
+                    player_summary, player_detail = self.summarize_members(player_members)
+                    details[fleet_id]["playerView"] = {"summary": player_summary, **player_detail}
         return {
-            "coverage": self.coverage,
+            "version": NAVAL_SNAPSHOT_VERSION, "coverage": self.coverage,
             "commands": sorted(commands.values(), key=lambda item: (item["name"].casefold(), item["commandId"])),
             "fleets": fleets, "details": details, "movementOrders": dict(movement), "standingOrders": dict(standing),
         }
@@ -396,26 +442,45 @@ def read_naval_snapshot(source, game_id, race_id, systems, bodies):
 def organisation(record, request):
     campaign = record["campaign"]
     snapshot = campaign.get("naval")
-    metadata = {"gameDate": campaign["gameDate"], "syncedAt": record["latestSummary"]["syncedAt"]}
-    if snapshot is None:
+    show_civilian = record["settings"].get("naval", {}).get("showCivilianShipping", False)
+    metadata = {"gameDate": campaign["gameDate"], "syncedAt": record["latestSummary"]["syncedAt"],
+                "showCivilianShipping": show_civilian}
+    if not snapshot or snapshot.get("version") != NAVAL_SNAPSHOT_VERSION:
         return metadata | {"status": "syncRequired", "commands": [], "fleets": [], "coverage": COVERAGE.copy()}
     coverage = snapshot["coverage"]
     if not (coverage["commands"] or coverage["fleets"]):
         return metadata | {"status": "unavailable", "commands": [], "fleets": [], "coverage": coverage}
 
     result = metadata | {"status": "ready", "coverage": coverage}
+    fleets = snapshot["fleets"]
+    details = snapshot["details"]
     if "fleetId" not in request:
+        visible = []
+        for key, fleet in fleets.items():
+            if show_civilian or fleet["civilianShipping"] is False:
+                player = details[key].get("playerView") if not show_civilian else None
+                visible.append(fleet | player["summary"] if player else fleet)
         return result | {
             "commands": snapshot["commands"],
-            "fleets": sorted(snapshot["fleets"].values(), key=lambda fleet: (fleet["name"].casefold(), fleet["fleetId"])),
+            "fleets": sorted(visible, key=lambda fleet: (fleet["name"].casefold(), fleet["fleetId"])),
+            "hiddenCivilianFleetCount": 0 if show_civilian else sum(
+                fleet["civilianShipping"] is True and fleet["fleetKind"] == "fleet" for fleet in fleets.values()
+            ),
+            "unclassifiedFleetCount": sum(
+                fleet["civilianShipping"] is None and fleet["fleetKind"] == "fleet" for fleet in fleets.values()
+            ),
         }
 
     fleet_id = request["fleetId"]
-    fleet = snapshot["fleets"].get(fleet_id) if isinstance(fleet_id, str) else None
-    if fleet is None:
-        raise ArchiveError("selection_invalid", "The selected fleet is no longer in the synced naval organisation.")
+    fleet = fleets.get(fleet_id) if isinstance(fleet_id, str) else None
+    if fleet is None or (not show_civilian and fleet["civilianShipping"] is not False):
+        raise ArchiveError("selection_invalid", "The selected fleet is unavailable in the current naval view.")
     root_id = fleet["rootFleetId"]
-    detail = snapshot["details"][fleet_id]
+    detail = details[fleet_id]
+    player = detail.get("playerView") if not show_civilian else None
+    if player:
+        fleet = fleet | player["summary"]
+        detail = detail | player
     result["coverage"] = coverage | {
         "standingOrders": coverage["standingOrders"] or coverage["conditionalOrders"],
         "formationOrders": coverage["formationOrders" if fleet_id == root_id else "subfleetFormationOrders"],

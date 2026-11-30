@@ -38,6 +38,11 @@ function groupName(node) {
   return node.fleetKind === 'subfleet' ? 'Sub-fleet' : 'Fleet';
 }
 
+function groupDescription(node) {
+  const group = groupName(node);
+  return node.civilianShipping ? group + ' · Civilian shipping' : group;
+}
+
 function groupIcon(node, size = 16) {
   return icon(node.kind === 'command' ? 'naval' : 'fleet', size);
 }
@@ -61,7 +66,8 @@ function buildHierarchy(data) {
       const command = 'command:' + node.commandId;
       node.parent = node.kind === 'fleet' && nodes.has(command) ? command : null;
     }
-    node.searchText = [node.name, node.locationName, node.systemName, node.commanderName, node.commandType, node.commandAbbreviation]
+    node.searchText = [node.name, node.locationName, node.systemName, node.commanderName, node.commandType,
+      node.commandAbbreviation, node.shippingLineName]
       .filter(Boolean).join(' ').toLocaleLowerCase('en-GB');
   }
 
@@ -108,7 +114,8 @@ function* expandedRows(nodes, expanded) {
 
 function rowMeta(node) {
   if (node.kind === 'command') return [node.rankAbbreviation, node.locationName || node.systemName].filter(Boolean).join(' · ');
-  return [node.locationName || node.systemName, counts(node.shipCount, 'ship')].filter(Boolean).join(' · ');
+  return [node.locationName || node.systemName, counts(node.shipCount, 'ship'),
+    node.civilianShipping ? 'Civilian shipping' : ''].filter(Boolean).join(' · ');
 }
 
 function treeRow({ node, depth }, model, expanded, selected, searching) {
@@ -122,7 +129,7 @@ function treeRow({ node, depth }, model, expanded, selected, searching) {
         + icon('chevron', 14) + '</button>'
       : '<span class="naval-expand-spacer" aria-hidden="true"></span>')
     + '<button type="button" class="naval-tree-button" data-naval-action="select" data-naval-key="' + e(node.key)
-      + '" aria-label="' + e(node.name + ' · ' + groupName(node)) + '"' + (selected === node.key ? ' aria-current="true"' : '') + '>'
+      + '" aria-label="' + e(node.name + ' · ' + groupDescription(node)) + '"' + (selected === node.key ? ' aria-current="true"' : '') + '>'
     + '<span class="naval-branch-icon" data-kind="' + node.kind + '">' + groupIcon(node) + '</span>'
     + '<span class="naval-tree-text"><strong>' + e(node.name) + '</strong>'
     + (path ? '<small class="naval-tree-path">' + e(path) + '</small>' : '')
@@ -163,8 +170,14 @@ function breadcrumb(model, node) {
 function detailHeader(node) {
   return '<header class="naval-detail-heading">'
     + '<span class="naval-detail-icon" data-kind="' + node.kind + '">' + groupIcon(node, 25) + '</span>'
-    + '<div><span class="naval-detail-kind">' + e(groupName(node)) + '</span>'
+    + '<div><span class="naval-detail-kind">' + e(groupDescription(node)) + '</span>'
     + '<h2 id="naval-selection-heading" tabindex="-1">' + e(node.name) + '</h2></div></header>';
+}
+
+function fleetActions() {
+  return '<div class="naval-fleet-actions">'
+    + '<button type="button" class="button" data-naval-action="fleet-reports">' + icon('reports', 16) + '<span>Fleet reports</span></button>'
+    + '<button type="button" class="button button-text" data-naval-action="fleet-artwork">' + icon('image', 16) + '<span>Fleet artwork</span></button></div>';
 }
 
 function subordinateList(node, limit) {
@@ -204,6 +217,7 @@ function fleetOverview(node, fleet, detail, coverage, limit) {
   const nextOrder = detail.movementOrders?.[0];
   const nextDestination = nextOrder ? [nextOrder.destination, nextOrder.action].filter(Boolean).join(' · ') : '';
   const facts = fact('Location', availableLocation(fleet))
+    + fact('Shipping line', fleet.shippingLineName)
     + fact('Commander', [fleet.commanderRankName, fleet.commanderName].filter(Boolean).join(' '))
     + fact('Speed', measure(fleet.speedKmS, ' km/s'))
     + fact('Fuel', level(fleet.fuelLitres, fleet.fuelCapacityLitres, ' L'))
@@ -294,9 +308,11 @@ function snapshotBar(data) {
     data.coverage?.commands === false ? '' : counts(data.commands?.length, 'command'),
     data.coverage?.fleets === false ? '' : counts(data.fleets?.length, 'fleet', 'fleets and sub-fleets'),
   ].filter(Boolean).join(' · ');
+  const hiddenShipping = data.hiddenCivilianFleetCount > 0 ? counts(data.hiddenCivilianFleetCount, 'civilian fleet') + ' hidden' : '';
   return '<div class="naval-snapshot"><div>' + icon('naval', 22)
     + '<div><strong>' + (totals ? e(totals) : 'Naval snapshot') + '</strong>'
     + (gameDate ? '<span>In-game date ' + e(gameDate) + '</span>' : '') + '</div></div>'
+    + (hiddenShipping ? '<span>' + e(hiddenShipping) + '</span>' : '')
     + (syncedAt ? '<span>' + icon('clock', 15) + 'Synced ' + e(syncedAt) + '</span>' : '') + '</div>';
 }
 
@@ -306,8 +322,8 @@ function messageCard(title, text, action = '', error = false) {
     + '<p>' + e(text) + '</p>' + action + '</section>';
 }
 
-export function createNavalView({ request, onOpenSystem }) {
-  let root, tree, detail, revision, campaignKey, model, selected;
+export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArtwork }) {
+  let root, tree, detail, revision, campaignKey, showCivilianShipping, model, selected;
   let indexSequence = 0, detailSequence = 0;
   let query = '', tab = 'overview', listLimit = listPageSize, detailLimit = detailPageSize;
   let detailError = '';
@@ -354,7 +370,7 @@ export function createNavalView({ request, onOpenSystem }) {
     detail.innerHTML = '<section class="widget naval-detail-card" aria-labelledby="naval-selection-heading">'
       + '<button type="button" class="button button-text naval-back" data-naval-action="browse">'
       + icon('back', 15) + '<span>Back to command structure</span></button>'
-      + breadcrumb(model, node) + detailHeader(node) + content + '</section>';
+      + breadcrumb(model, node) + detailHeader(node) + (node.kind === 'fleet' ? fleetActions() : '') + content + '</section>';
     if (keepHeadingFocus) detail.querySelector('#naval-selection-heading')?.focus({ preventScroll: true });
   }
 
@@ -384,8 +400,11 @@ export function createNavalView({ request, onOpenSystem }) {
       return;
     }
     model = buildHierarchy(data);
+    const unclassified = data.unclassifiedFleetCount > 0
+      ? 'Some fleets have no recorded shipping-line status. Enable Show civilian shipping in Settings to view them.' : '';
     if (!model.nodes.size) {
-      root.innerHTML = snapshotBar(data) + messageCard('No naval commands or fleets', 'The synced save contains no commands or fleets for this civilisation.');
+      root.innerHTML = snapshotBar(data) + messageCard('No naval commands or fleets', unclassified ||
+        'There are no commands or fleets to display for this civilisation.');
       return;
     }
     for (const key of expanded) {
@@ -405,6 +424,7 @@ export function createNavalView({ request, onOpenSystem }) {
       + e(query) + '"></label>'
       + (data.coverage?.commands === false ? '<p class="naval-empty">Command records are unavailable.</p>' : '')
       + (data.coverage?.fleets === false ? '<p class="naval-empty">Fleet records are unavailable.</p>' : '')
+      + (unclassified ? '<p class="naval-empty">' + e(unclassified) + '</p>' : '')
       + '<div class="naval-tree-body" data-naval-tree></div></section><div data-naval-detail></div></div>';
     tree = root.querySelector('[data-naval-tree]');
     detail = root.querySelector('[data-naval-detail]');
@@ -496,6 +516,12 @@ export function createNavalView({ request, onOpenSystem }) {
         if (systemId != null) onOpenSystem?.(systemId);
         break;
       }
+      case 'fleet-reports':
+        onOpenReport?.(model.nodes.get(selected).fleetId);
+        break;
+      case 'fleet-artwork':
+        onOpenArtwork?.('fleet', model.nodes.get(selected).fleetId);
+        break;
       case 'index-retry':
         void loadIndex();
         break;
@@ -537,11 +563,12 @@ export function createNavalView({ request, onOpenSystem }) {
     detailSequence++;
   }
 
-  function mount(element, { revision: nextRevision, campaignKey: nextCampaign } = {}) {
-    if (element === root && nextRevision === revision && nextCampaign === campaignKey) return;
+  function mount(element, { revision: nextRevision, campaignKey: nextCampaign, showCivilianShipping: nextShipping } = {}) {
+    if (element === root && nextRevision === revision && nextCampaign === campaignKey && nextShipping === showCivilianShipping) return;
     unmount();
     root = element;
     revision = nextRevision;
+    showCivilianShipping = nextShipping;
     if (nextCampaign !== campaignKey) {
       selected = null;
       query = '';

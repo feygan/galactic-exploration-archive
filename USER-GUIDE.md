@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.0.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.1.0 interface.
 
 ## Contents
 
@@ -60,6 +60,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Naval Organisation](#naval-organisation)
   - [Browse commands and fleets](#browse-commands-and-fleets)
   - [Review the fleet and its orders](#review-the-fleet-and-its-orders)
+  - [Show civilian shipping](#show-civilian-shipping)
 - [Notes and map markers](#notes-and-map-markers)
   - [Create or edit a system note](#create-or-edit-a-system-note)
   - [Keep a note on a specific world](#keep-a-note-on-a-specific-world)
@@ -69,6 +70,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Initial planetary surveys and resurveys](#initial-planetary-surveys-and-resurveys)
   - [Link an existing survey](#link-an-existing-survey)
   - [System and star reports](#system-and-star-reports)
+  - [Fleet reports](#fleet-reports)
   - [Event reports and their evidence](#event-reports-and-their-evidence)
   - [Read, print and export reports](#read-print-and-export-reports)
   - [Find, rename and delete report revisions](#find-rename-and-delete-report-revisions)
@@ -141,7 +143,7 @@ The full download includes the Electron and Python runtimes and the PDF viewer. 
 
 For example, if the executable is in `D:\Games\Galactic Exploration Archive`, extract the update into `D:\Games`. The update ZIP already contains a **Galactic Exploration Archive** folder.
 
-After upgrading to v2.0.0, select **Sync** once to populate [Naval Organisation](#naval-organisation).
+After upgrading to v2.1.0, save in Aurora and select **Sync** once to refresh [Naval Organisation](#naval-organisation) with shipping-line assignments.
 
 ### Where your archive lives
 
@@ -374,6 +376,12 @@ Expand branches in **Command structure** or use **Find a command or fleet** to f
 
 The view reads the last successful import for your selected civilisation. Save in Aurora and sync again to see recent changes. Naval records are read-only in the Archive.
 
+### Show civilian shipping
+
+Naval Organisation hides fleets run by autonomous civilian shipping lines by default. In **Settings → Naval Organisation**, check **Show civilian shipping** to include them. The setting takes effect when you return to Naval Organisation. Player-operated freighters, transports, and other commercial designs are visible with either setting.
+
+If the save does not record a fleet's shipping-line status, enable **Show civilian shipping** to see that fleet.
+
 ## Notes and map markers
 
 ### Create or edit a system note
@@ -401,6 +409,7 @@ A report turns information from the last successful **Sync** into a document you
 | Planetary dossier | In **System Explorer**, select a body and choose **Open dossier**. | Survey findings about one planet, moon, or other body. A resurvey compares its current record with an earlier survey. |
 | System report | In **System Explorer**, select the system and choose **System report**. | The system as a whole, including its known stars, orbital bodies, settlements, survey records, and connections where available. |
 | Star report | In **System Explorer**, select a star and choose **Open star report**. | One stellar component and its known measurements, companions, and orbiting bodies. |
+| Fleet report | In **Naval Organisation**, select a fleet or subfleet and choose **Fleet reports**. | The command, location, ship classes, and assignments recorded for that fleet. |
 | Event report | In **Events**, select an event and choose **Generate report** or **Open reports**. | An in-universe account of one recorded event or archive observation, with the supported evidence and its dates. |
 
 ### Generate a report and choose a writing method
@@ -450,6 +459,14 @@ Use **System report** for an account of the whole system, or **Open star report*
 
 These reports open with the account, include a fictional section titled **An imagined passage**, and present the supporting recorded facts separately. Choose **System artwork** or **Star artwork** in the report viewer to open the gallery for that subject. If it has images, the generation form offers **Report artwork**. Choose **Override default classification** to apply a different classification to this revision.
 
+### Fleet reports
+
+Select a fleet or subfleet in **Naval Organisation** and choose **Fleet reports**. Generate a dated account of its command, location, ship classes, and recorded assignments, using the latest synced fleet data. The report identifies the available orders and distinguishes them from any interpretation of the fleet's role.
+
+Choose offline writing or your configured OpenAI model. Use **Report history** to reopen older revisions, rename a report, or delete it. Each revision has PDF and JSON files. Find saved reports in **Search** even if their fleet is no longer in the current naval snapshot.
+
+Open **Fleet artwork** to import an image or prepare a prompt for your configured image model. Rename or delete saved images in the gallery. Select an image as **Report artwork** when generating a report to embed a copy in its PDF. To illustrate a saved report, choose **Use in fleet report** from the gallery, then **Create illustrated revision** to keep its wording and add the picture to a new PDF.
+
 ### Event reports and their evidence
 
 **Evidence for reports** in an event's details shows the context available for that event. The Archive can work from a retained Aurora log entry, a civilisation's recorded discovery, or an observation made when comparing syncs. A sync observation uses the day it was observed. Supporting records carry their own dates, so a current observation can appear alongside an earlier event.
@@ -470,7 +487,7 @@ The observed event category suggests a default style. Pick any available style i
 
 | Control | What it does |
 | --- | --- |
-| **Report format** | Select the file when the revision contains both formats. PDF is the formatted document. JSON contains structured report data. Event, system and star viewers can display the JSON text. Open planetary dossier JSON externally or export it. |
+| **Report format** | Select the file when the revision contains both formats. PDF is the formatted document. JSON contains structured report data. Event, fleet, system and star viewers can display the JSON text. Open planetary dossier JSON externally or export it. |
 | **Previous page**, **Page number**, **Next page** | Move through a PDF or enter a specific page. In the planetary dossier's page pane, **Page Up** or **Page Down** changes pages when you reach the top or bottom. |
 | **Zoom out**, **Zoom in**, **Fit width** | Change the PDF magnification or fit the page to the current viewing area. |
 | **Full screen** | Expand the viewer inside the app. Press **Esc** or choose **Exit full screen** to return. |
@@ -495,7 +512,7 @@ Reports capture the civilisation branding, number, and classification used when 
 
 ## Artwork
 
-The Archive keeps a separate gallery for each body, system, star component, and event. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
+The Archive keeps a separate gallery for each body, system, star component, event, and fleet. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
 
 ### Open the right gallery
 
@@ -505,8 +522,9 @@ The Archive keeps a separate gallery for each body, system, star component, and 
 | Whole system | Click **System artwork** at the top of **System Explorer**. You can also open it from the system report. |
 | Individual star | Select the star in **System Explorer** and click **Star artwork** in its details, or click **Star artwork** from that star's report. A system's stars each have their own gallery. |
 | Event | Select the event and click **Event artwork** in its details or from the event report. |
+| Fleet or subfleet | Open the fleet report and choose **Fleet artwork**. |
 
-The dedicated system, star, and event galleries provide a **Back** button to return to the record or report you came from. In a star or event gallery, you can also open the associated system when it is available in the Archive.
+The dedicated galleries provide a **Back** button to return to the record or report you came from. Where the gallery provides a system link, use it to inspect the associated location.
 
 ### Import and preview an image
 
@@ -526,6 +544,7 @@ Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose
 | System | **Stellar panorama** frames the system's recorded stars in a wide view. **System field plate** gives the confirmed stellar components their own space on a field plate. **Observatory illustration** uses a subdued scientific-observation style. |
 | Star | **Stellar portrait** centres the full stellar disc. **Photosphere study** moves in close to the limb and visible structure. **Observatory illustration** depicts the selected star in a telescope-style view against deep space. |
 | Event | **Historical reconstruction** depicts the recorded event as a scene. **Editorial illustration** focuses on the verified subject. **Documentary study** uses a restrained style and avoids invented people, ship markings, and organisations. |
+| Fleet | **Fleet formation** gives different classes distinct silhouettes in one group. **Mission scene** centres the recorded assignment. **Fleet portrait** frames a foreground vessel with other ships where the roster supports it. |
 
 The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the recorded subject, site, participants and outcome where available. The image prompt asks for a single scene that can sit alongside the report's own captions.
 
@@ -548,7 +567,7 @@ If **Generate image** is missing, check that OpenAI is enabled, the image model 
 
 ### Include an image in a report
 
-Save the image to the gallery for the report's subject before generating the report. In a body dossier, go back to **Survey reports** and select the image under **Cover artwork**. In an event, system, or star report generator, select it under **Report artwork**, which appears when the gallery contains images. **No artwork** generates the report without a picture.
+Save the image to the gallery for the report's subject before generating the report. In a body dossier, go back to **Survey reports** and select the image under **Cover artwork**. In an event, fleet, system, or star report generator, select it under **Report artwork**, which appears when the gallery contains images. **No artwork** generates the report without a picture.
 
 In a star gallery, **Use in star report** opens the generation form with that image selected. Review the form and generate the report when ready. The image goes into the new PDF, so generate a new revision if you want different artwork in a report you have already saved.
 
@@ -670,7 +689,7 @@ In **Settings → General**, toggle **Show sync warnings and dossier update aler
 
 ## Settings
 
-The links at the top of **Settings** jump to the corresponding card. Each card with a Save button saves its own fields. Event suggestions, reduced motion and the notification preference take effect when you change their checkbox.
+The links at the top of **Settings** jump to the corresponding card. Each card with a Save button saves its own fields. Event suggestions, civilian shipping, reduced motion and the notification preference take effect when you change their checkbox.
 
 ### Database and event suggestions
 

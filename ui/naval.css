@@ -73,6 +73,8 @@
 .naval-detail-heading h2:focus { outline: none; }
 .naval-detail-kind { font-size: 12px; color: #a8c8da; font-weight: 610; }
 .naval-detail-icon { width: 45px; height: 45px; border-radius: 10px; border: 1px solid #3a586e; background: #183044; }
+.naval-fleet-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.naval-fleet-actions .button { min-height: 34px; font-size: 13px; }
 
 .naval-breadcrumb ol { display: flex; flex-wrap: wrap; gap: 3px 7px; list-style: none; padding: 0; margin: 0 0 14px; }
 .naval-breadcrumb li { min-width: 0; color: #b4cadb; font-size: 12px; }

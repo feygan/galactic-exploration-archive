@@ -10,6 +10,7 @@ const sizes = [
   ['1024x1536', 'Portrait · 1024 × 1536'], ['auto', 'Automatic'],
 ];
 const qualities = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['auto', 'Automatic']];
+const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot' };
 const icons = {
   back: '<path d="M19 12H5m5-5-5 5 5 5"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.4"/><path d="m4 17 5-5 4 4 2-2 5 5"/>',
@@ -49,7 +50,7 @@ function errorText(error) {
 }
 
 function overview(record) {
-  const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork' }[record.targetKind];
+  const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork', fleet: 'Fleet artwork' }[record.targetKind];
   const when = date(record.gameDate, true);
   const system = record.targetKind !== 'system' && Number.isSafeInteger(record.systemId) ?
     action('system', escape(record.systemName || 'Open system'), 'system') : '';
@@ -93,15 +94,21 @@ function artworkDisplay(record, entry, canUseInReport) {
     action('external', 'Open externally', 'external') +
     action('rename', 'Rename artwork', 'rename') +
     action('delete', 'Delete artwork', 'trash', 'dossier-quiet') +
-    (entry.prompt ? action('reuse', 'Reuse prompt', 'generate') : '') + '</div></div></section>';
+    (entry.prompt && record.canPrepareArtwork !== false ? action('reuse', 'Reuse prompt', 'generate') : '') + '</div></div></section>';
 }
 
 function studio(record, draft) {
+  if (record.canPrepareArtwork === false) {
+    return '<section class="dossier-artwork-studio record-artwork-studio">' +
+      '<h3>Artwork source unavailable</h3><p class="dossier-muted">A new illustration needs a current fleet snapshot or a saved fleet report.</p></section>';
+  }
   const model = record.providers?.openai;
   const ready = model?.available && model.imageModel;
   const reports = record.reportSources ?? [];
+  const liveSources = record.targetKind === 'fleet' && record.currentSnapshot === false ? [] :
+    [['', reportSourceLabels[record.targetKind] ?? 'Record']];
   const source = reports.length ? '<label>Illustration source<select name="sourceReportId">' +
-    options([['', 'Event record'], ...reports.map(report => [report.id, report.title])], draft.sourceReportId ?? '') + '</select></label>' : '';
+    options([...liveSources, ...reports.map(report => [report.id, report.title])], draft.sourceReportId ?? '') + '</select></label>' : '';
   const context = generationContext(record.targetKind, draft.sourceReportId);
   return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
     '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
@@ -120,6 +127,7 @@ function studio(record, draft) {
 
 function generationContext(kind, reportId) {
   if (kind === 'event') return ' with the selected event evidence' + (reportId ? ' and report passage' : '');
+  if (kind === 'fleet') return ' with the synced fleet evidence' + (reportId ? ' and report passage' : '');
   return kind === 'star' ? ' with the selected star’s catalogue details' : '';
 }
 
@@ -135,6 +143,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   let container, scope, album, draft, selectedId, listeners, notice, noticeError, working;
   let scopeVersion = 0;
   let previewVersion = 0;
+  let promptVersion = 0;
   const find = selector => container?.querySelector(selector);
   const selected = () => album?.artwork.find(item => item.id === selectedId);
   const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
@@ -153,15 +162,22 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
 
   function adopt(result, newest = false) {
     album = result;
-    if (draft.sourceReportId === undefined) draft.sourceReportId = album.sourceReport?.id ?? null;
+    if (draft.sourceReportId === undefined) {
+      const preferSnapshot = album.targetKind === 'fleet' && album.currentSnapshot !== false && scope.sourceReportId == null;
+      draft.sourceReportId = preferSnapshot ? null : album.sourceReport?.id ?? null;
+    }
+    if (album.targetKind === 'fleet' && album.currentSnapshot === false &&
+        !album.reportSources?.some(report => report.id === draft.sourceReportId)) {
+      draft.sourceReportId = album.sourceReport?.id ?? null;
+    }
     if (!album.styles.some(style => style.id === draft.style)) draft.style = album.defaultStyle;
     if (newest || !selected()) selectedId = album.artwork[0]?.id ?? null;
   }
 
   function draw() {
     previewVersion += 1;
-    const backTo = scope.returnPage === 'event-report' ? 'event report' :
-      scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : scope.targetKind;
+    const backTo = { 'event-report': 'event report', 'fleet-report': 'fleet report' }[scope.returnPage] ??
+      (scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : scope.targetKind);
     const back = action('back', 'Back to ' + backTo, 'back', 'dossier-quiet');
     const head = '<div class="dossier-page record-artwork-page"><header class="dossier-shell-top">' + back + '</header>';
     if (!album) {
@@ -172,7 +188,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const entry = selected();
     container.innerHTML = head + overview(album) +
       '<p class="dossier-feedback" role="status" data-record-artwork-feedback hidden></p>' +
-      '<div class="dossier-artwork-gallery">' + artworkDisplay(album, entry, scope.targetKind !== 'system' && onUseInReport) +
+      '<div class="dossier-artwork-gallery">' + artworkDisplay(album, entry,
+        scope.targetKind !== 'system' && album.canPrepareArtwork !== false && onUseInReport) +
       artworkList(album, entry) + '</div>' +
       studio(album, draft) + '<dialog class="dossier-dialog" aria-labelledby="record-artwork-confirm-title" data-record-artwork-confirm></dialog></div>';
     feedback(notice, noticeError);
@@ -214,7 +231,9 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       feedback(errorText(error), true);
     }
     draw();
-    if (album?.targetKind === 'event' && !draft.prompt) prompt({ focus: false });
+    if (album && album.canPrepareArtwork !== false && Object.hasOwn(reportSourceLabels, album.targetKind) && !draft.prompt) {
+      prompt({ focus: false });
+    }
   }
 
   async function act(message, callback, success = '') {
@@ -238,16 +257,28 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
 
   function prompt({ focus = true } = {}) {
     const attempt = scopeVersion;
+    const version = ++promptVersion;
     const { style, sourceReportId } = draft;
+    const field = find('[name="prompt"]');
+    if (!focus && draft.preparedPrompt !== null) {
+      draft.prompt = field.value = '';
+      draft.preparedPrompt = null;
+    }
     const prior = draft.prompt;
-    void act('Preparing prompt.', async () => {
+    const current = () => attempt === scopeVersion && version === promptVersion &&
+      draft.prompt === prior && draft.style === style && draft.sourceReportId === sourceReportId;
+    async function prepare() {
       const result = await request('recordArtworkPrompt', { ...target(), style, sourceReportId });
-      if (attempt !== scopeVersion || draft.prompt !== prior || draft.style !== style || draft.sourceReportId !== sourceReportId) return false;
+      if (!current()) return false;
       draft.prompt = draft.preparedPrompt = result.prompt;
       draft.previousArtworkId = null;
       find('[name="prompt"]').value = result.prompt;
       if (focus) find('[name="prompt"]').focus();
       return true;
+    }
+    if (focus) void act('Preparing prompt.', prepare);
+    else void prepare().catch(error => {
+      if (current() && !working) feedback(errorText(error), true);
     });
   }
 
@@ -341,6 +372,9 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         } else if (scope.targetKind === 'event' && item) {
           onUseInReport?.({ eventId: scope.targetId, artworkId: item.id,
             reportId: item.settings?.sourceReportId ?? scope.sourceReportId ?? album.sourceReport?.id });
+        } else if (scope.targetKind === 'fleet' && item) {
+          onUseInReport?.({ fleetId: scope.targetId, artworkId: item.id,
+            reportId: scope.sourceReportId ?? draft.sourceReportId });
         }
         break;
       }
@@ -350,7 +384,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         draft.prompt = entry.prompt;
         draft.preparedPrompt = null;
         const reportId = entry.settings?.sourceReportId;
-        draft.sourceReportId = album.reportSources?.some(report => report.id === reportId) ? reportId : null;
+        if (album.reportSources?.some(report => report.id === reportId)) draft.sourceReportId = reportId;
+        else if (album.currentSnapshot !== false) draft.sourceReportId = null;
         draft.previousArtworkId = entry.id;
         if (album.styles.some(item => item.id === entry.settings?.style)) draft.style = entry.settings.style;
         if (sizes.some(([id]) => id === entry.settings?.size)) draft.size = entry.settings.size;
@@ -374,9 +409,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   function edit(event) {
     const field = event.target;
     if (!field.closest('[data-record-artwork-form]')) return;
+    if (field.name === 'prompt') promptVersion += 1;
     if (['style', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
     if (field.name === 'sourceReportId') draft.sourceReportId = field.value || null;
-    if (event.type === 'change' && album.targetKind === 'event' && ['sourceReportId', 'style'].includes(field.name) &&
+    if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) && ['sourceReportId', 'style'].includes(field.name) &&
         (!draft.prompt || draft.prompt === draft.preparedPrompt)) prompt({ focus: false });
   }
 

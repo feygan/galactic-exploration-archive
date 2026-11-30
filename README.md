@@ -6,22 +6,22 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.0.0**
+**Current release · v2.1.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.0.0/GalacticExplorationArchive-v2.0.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.0.0/GalacticExplorationArchive-v2.0.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.1.0/GalacticExplorationArchive-v2.1.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.1.0/GalacticExplorationArchive-v2.1.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.0.0
+## New in v2.1.0
 
-**Naval Organisation** adds a searchable command structure to the sidebar. Expand administrative commands, follow subordinate fleets and subfleets, and open their cards to see commanders, locations, fleet totals, and ship rosters.
+Select a fleet in **Naval Organisation** to generate a report on its composition, command, location, and orders. Write it offline or with your configured OpenAI model. Reopen earlier revisions, rename or delete reports, and export PDF or JSON.
 
-Review queued movement orders, standing and conditional orders, and formation orders. Known fleet locations link directly to **System Explorer**.
+Each fleet has an artwork gallery. Import your own image or generate one with OpenAI, then select it as optional report artwork.
 
-After updating an existing archive, save your game in Aurora and select **Sync** to import the naval records for your selected civilisation. [Naval Organisation user guide](USER-GUIDE.md#naval-organisation)
+Autonomous civilian shipping is hidden by default. Turn on **Show civilian shipping** in **Settings** to include it. Your own freighters and other player-operated commercial vessels remain visible. Save in Aurora and select **Sync** once after updating. [Naval Organisation user guide](USER-GUIDE.md#naval-organisation)
 
 ## Explore your campaign
 
@@ -30,8 +30,8 @@ After updating an existing archive, save your game in Aurora and select **Sync**
 - Browse your naval command hierarchy and review fleet assignments and orders from your latest sync.
 - See terrain and atmosphere reflected in body portraits, with real Solar System imagery for worlds close to starting conditions. [Solar System image credits](ui/assets/bodies/sol/README.md)
 - Browse your event history and turn game records into scientific, exploration, military, and colonial reports.
-- Generate planetary surveys and creative accounts of whole systems or individual stars, with PDF and JSON exports.
-- Collect artwork for bodies, events, systems, and stars. Attach a saved illustration to a report.
+- Generate planetary surveys, fleet reports, and creative accounts of whole systems or individual stars, with PDF and JSON exports.
+- Collect artwork for bodies, events, systems, stars, and fleets. Attach a saved illustration to a report.
 
 ## Set up the Archive
 

@@ -24,6 +24,7 @@ OPERATIONS = (
     "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
     "eventReport", "generateEventReport", "eventReportFile", "deleteEventReport", "deleteDossier", "renameEventReport",
     "stellarReport", "generateStellarReport", "stellarReportFile", "deleteStellarReport", "renameStellarReport",
+    "fleetReport", "generateFleetReport", "fleetReportFile", "deleteFleetReport", "renameFleetReport",
     "search", "eventNote", "notifications", "notificationAction",
     "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork", "recordArtworkFile",
     "renameRecordArtwork", "deleteRecordArtwork",
@@ -31,7 +32,8 @@ OPERATIONS = (
     "apiCreditBalance", "saveApiCreditBalance",
 )
 
-ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport", "generateArtwork", "generateRecordArtwork"}
+ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport",
+                    "generateFleetReport", "generateArtwork", "generateRecordArtwork"}
 
 
 def log_error(data_dir, operation, error):
