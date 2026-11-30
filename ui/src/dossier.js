@@ -1,3 +1,7 @@
+import { showArtworkManagementDialog } from './artwork-management.js';
+
+import { connectReportRename, reportRenameForm } from './report-rename.js';
+
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const styles = ['Scientific survey plate', 'Orbital panorama', 'Terrain cutaway'];
@@ -12,6 +16,7 @@ const icons = {
   spark: '<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/>',
   upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/>',
   download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  rename: '<path d="m4 16-.5 4.5L8 20 20 8l-4-4L4 16zm10-10 4 4"/>',
   trash: '<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7"/>',
   external: '<path d="M13 4h7v7m0-7-9 9m6-1v8H4V7h8"/>',
   print: '<path d="M7 8V3h10v5M7 16H4V9h16v7h-3M7 13h10v8H7zm10-2h.01"/>',
@@ -128,8 +133,8 @@ function reportList(record, activeId) {
     '<div class="dossier-history-items">' +
     record.reports.map(report =>
       '<button type="button" class="dossier-history-item" data-dossier-report="' + escape(report.id) + '" aria-pressed="' + (activeId === report.id) + '">' +
-        '<span class="dossier-history-icon">' + icon('file') + '</span><span class="dossier-history-text"><strong>' + escape(labelReport(report)) + '</strong>' +
-        '<small>' + escape(isoDate(report.gameDate, true) || isoDate(report.createdAt) || 'Undated record') + '</small></span>' +
+        '<span class="dossier-history-icon">' + icon('file') + '</span><span class="dossier-history-text"><strong>' + escape(report.title || labelReport(report)) + '</strong>' +
+        '<small>' + escape([labelReport(report), isoDate(report.gameDate, true) || isoDate(report.createdAt)].filter(Boolean).join(' · ')) + '</small></span>' +
         (report.id === record.latestReportId ? '<span class="dossier-history-state">Current</span>' : '') +
       '</button>').join('') +
     '</div></aside>';
@@ -147,6 +152,7 @@ function documentMarkup(report, activeFile) {
         ((report.files || []).length > 1 ? '<select data-dossier-file aria-label="Report format">' + fileOptions + '</select>' : '') +
         command('export', actionFile, 'download', '', activeFile ? '' : ' disabled') +
         command('external', 'Open externally', 'external', '', activeFile ? '' : ' disabled') +
+        command('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
         command('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
       '</div></header>' +
     '<div class="dossier-document-controls" data-dossier-pdf-controls hidden>' +
@@ -172,7 +178,7 @@ function artworkList(record, activeId) {
   if (!record.artwork.length) return '<p class="dossier-muted">No artwork is linked to this body.</p>';
   return '<div class="dossier-artwork-list">' + record.artwork.map(item =>
     '<button type="button" data-dossier-artwork="' + escape(item.id) + '" aria-pressed="' + (item.id === activeId) + '">' +
-      icon('image') + '<span><strong>' + escape(item.name) + '</strong><small>' +
+      icon('image') + '<span><strong>' + escape(item.title ?? item.name) + '</strong><small>' +
       escape(item.model || isoDate(item.createdAt) || 'Artwork') + '</small></span></button>').join('') + '</div>';
 }
 
@@ -186,13 +192,15 @@ function artworkMarkup(record, item, draft) {
     '<section class="dossier-artwork-preview" aria-label="Selected artwork">' +
       (item ? '<div class="dossier-artwork-stage" data-dossier-artwork-stage><p role="status">Loading artwork…</p></div>' :
         '<div class="dossier-empty">' + icon('image', 30) + '<h3>No artwork linked</h3><p>Import an image or prepare a survey illustration prompt.</p></div>') +
-      (item ? '<div class="dossier-artwork-meta"><h3>' + escape(item.name) + '</h3><dl>' +
+      (item ? '<div class="dossier-artwork-meta"><h3>' + escape(item.title ?? item.name) + '</h3><dl>' +
         '<div><dt>Method</dt><dd>' + escape(item.model || 'Imported image') + '</dd></div>' +
         (item.createdAt ? '<div><dt>Created</dt><dd>' + escape(isoDate(item.createdAt)) + '</dd></div>' : '') + settings.join('') +
         '</dl>' +
         (item.prompt ? '<details><summary>Generation prompt</summary><p>' + escape(item.prompt) + '</p></details>' : '') +
         '<div class="dossier-artwork-actions">' + command('export-artwork', 'Export image', 'download') +
           command('external-artwork', 'Open externally', 'external') +
+          command('rename-artwork', 'Rename artwork', 'rename') +
+          command('delete-artwork', 'Delete artwork', 'trash', 'dossier-quiet') +
           (item.prompt ? command('reuse-prompt', 'Reuse prompt', 'spark') : '') + '</div></div>' : '') +
     '</section>' +
     '<aside class="dossier-artwork-side"><header><h3>Linked artwork</h3>' + command('import-artwork', 'Import', 'upload') + '</header>' +
@@ -231,7 +239,7 @@ function generationMarkup(record, previous = {}) {
   const modeOptions = option(mode, baseline ? 'Resurvey' : 'Initial survey', mode);
   const artworkId = previous.artworkId || '';
   const artworkOptions = option('', 'No artwork', artworkId) +
-    record.artwork.map(item => option(item.id, item.name, artworkId)).join('');
+    record.artwork.map(item => option(item.id, item.title ?? item.name, artworkId)).join('');
   return '<form data-dossier-generate-form class="dossier-dialog-form">' +
     '<p>' + (existing ? 'The generated report will become current. Earlier reports will remain available in Report history.' :
       'Generate a report from the visible survey evidence stored for ' + escape(record.bodyName) + '.') + '</p>' +
@@ -396,7 +404,7 @@ export function createDossierView({
       const result = await previewFile(artifactPayload(item));
       if (attempt !== previewVersion || !stage.isConnected) return;
       const img = new Image();
-      img.alt = item.name || 'Artwork linked to ' + record.bodyName;
+      img.alt = item.title ?? item.name ?? 'Artwork linked to ' + record.bodyName;
       img.decoding = 'async';
       img.addEventListener('error', () => {
         if (attempt === previewVersion) stage.innerHTML = '<p>Artwork preview unavailable. Open the image externally.</p>';
@@ -640,6 +648,27 @@ export function createDossierView({
     }, { once: true });
   }
 
+  function startReportRename() {
+    const dialog = find('[data-dossier-dialog]');
+    const report = activeReport();
+    if (!dialog || dialog.open || !report) return;
+    const candidate = scopeVersion;
+    showDialog('Rename report', reportRenameForm(command('cancel-dialog', 'Cancel', '')));
+    connectReportRename(dialog, {
+      title: report.title || labelReport(report),
+      run: runAction,
+      errorText,
+      async save(title) {
+        const data = await request('renameDossier', { bodyId: scope.bodyId, reportId: report.id, title });
+        if (!scopesMatch(candidate)) return;
+        adopt(data);
+        closeDialog();
+        draw();
+        find('[data-dossier-action="rename-report"]')?.focus();
+      },
+    });
+  }
+
   function confirmReportDelete() {
     const report = activeReport();
     if (!report) return;
@@ -660,6 +689,26 @@ export function createDossierView({
     });
   }
 
+
+  function manageArtwork(deleting) {
+    const item = activeArtwork();
+    if (!item) return;
+    const candidate = scopeVersion;
+    showArtworkManagementDialog(find('[data-dossier-dialog]'), item, deleting, title => {
+      if (!scopesMatch(candidate) || operation || activeArtwork()?.id !== item.id) return;
+      const method = deleting ? 'deleteArtwork' : 'renameArtwork';
+      const data = deleting ? { confirm: true } : { title };
+      void runAction(deleting ? 'Deleting artwork.' : 'Renaming artwork.', async () => {
+        const result = await request(method, { ...artifactPayload(item), ...data });
+        if (!scopesMatch(candidate)) return;
+        if (deleting && reportDraft?.artworkId === item.id) delete reportDraft.artworkId;
+        adopt(result);
+        draw();
+        const focus = deleting ? '[data-dossier-artwork][aria-pressed="true"]' : '[data-dossier-action="rename-artwork"]';
+        (find(focus) || find('[data-dossier-action="import-artwork"]'))?.focus();
+      }, deleting ? 'Artwork deleted.' : 'Artwork renamed.');
+    });
+  }
 
   async function chooseFile(kind) {
     if (operation || typeof pickFile !== 'function') return;
@@ -748,6 +797,9 @@ export function createDossierView({
           showDialog(record.reports.length ? 'Generate report revision' : 'Generate survey report', generationMarkup(record, reportDraft));
         }
         break;
+      case 'rename-report':
+        startReportRename();
+        break;
       case 'delete-report':
         confirmReportDelete();
         break;
@@ -768,6 +820,12 @@ export function createDossierView({
         break;
       case 'external-artwork':
         void fileAction(openExternal, activeArtwork());
+        break;
+      case 'rename-artwork':
+        manageArtwork(false);
+        break;
+      case 'delete-artwork':
+        manageArtwork(true);
         break;
       case 'print':
         void printReport();
@@ -806,7 +864,7 @@ export function createDossierView({
         break;
       }
       case 'cancel-dialog':
-        closeDialog();
+        if (!find('[data-report-rename-form][aria-busy="true"]')) closeDialog();
         break;
     }
   }

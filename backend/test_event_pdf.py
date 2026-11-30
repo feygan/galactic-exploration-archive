@@ -55,6 +55,20 @@ class EventPdfTests(unittest.TestCase):
         self.assertIn(SCENE_START, page)
         self.assertIn(SCENE_END, page)
 
+    def test_narrative_first_layout_keeps_the_fact_panel_after_the_scene(self):
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            self.skipTest("PDF runtime dependencies unavailable")
+        document = terrain_document()
+        account, evidence, scene = document["sections"]
+        document["sections"] = [account, scene, evidence]
+        pdf = render_event_pdf(document, narrative_first=True)
+        text = " ".join(" ".join((page.extract_text() or "") for page in PdfReader(BytesIO(pdf)).pages).split())
+        self.assertLess(text.index("Science account"), text.index(SCENE_START))
+        self.assertLess(text.index(SCENE_END), text.index("From the archive"))
+        self.assertLess(text.index("From the archive"), text.index("Event date"))
+
     def test_scene_heading_and_text_move_to_next_page_together(self):
         document = terrain_document()
         document["sections"][1]["paragraphs"].extend(

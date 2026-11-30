@@ -8,6 +8,8 @@ from uuid import uuid4
 import artwork
 import branding
 import dossier
+import report_titles
+from archive_labels import filename
 from exploration import ensure_visible
 from history import table_exists
 from source import ArchiveError
@@ -114,6 +116,7 @@ def visible_reports(conn, record):
     if not table_exists(conn, "stellar_reports"):
         return
     campaign, settings = record["campaign"], record["settings"]
+    names = report_titles.titles(conn, "stellar")
     rows = conn.execute(
         """SELECT id, system_id, star_id, created_at, document FROM stellar_reports
             WHERE game_id = ? AND race_id = ? ORDER BY created_at DESC, rowid DESC""",
@@ -129,7 +132,7 @@ def visible_reports(conn, record):
         yield {
             "reportId": row["id"], "systemId": label["systemId"], "starId": label["starId"],
             "systemName": label["systemName"], "starName": label["starName"],
-            "createdAt": row["created_at"], "document": json.loads(row["document"]),
+            "createdAt": row["created_at"], "document": json.loads(row["document"]), "title": names.get(row["id"]),
         }
 
 
@@ -138,6 +141,7 @@ def manifest(conn, record, request):
 
     scope, target, _system, _star = context(record, request)
     reports = []
+    names = report_titles.titles(conn, "stellar")
     for row in report_rows(conn, scope):
         document = json.loads(row["document"])
         files = conn.execute(
@@ -145,7 +149,7 @@ def manifest(conn, record, request):
                 WHERE report_id = ? ORDER BY kind DESC""", (row["id"],),
         )
         reports.append({
-            "id": row["id"], "kind": target["targetKind"], "title": document["title"], "template": document["template"],
+            "id": row["id"], "kind": target["targetKind"], "title": names.get(row["id"], document["title"]), "template": document["template"],
             "createdAt": row["created_at"], "gameDate": document["gameDate"],
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
             "provider": document["provider"], "model": document.get("model"),
@@ -230,20 +234,37 @@ def save(conn, scope, document, assets):
     return report_id
 
 
-def delete(conn, record, request):
-    report_id = dossier.confirmed_report_id(request)
-    scope, _target, _system, _star = context(record, request)
+def require_report(conn, scope, report_id):
     exists = table_exists(conn, "stellar_reports") and conn.execute(
         """SELECT 1 FROM stellar_reports WHERE id = ? AND game_id = ? AND race_id = ? AND system_id = ? AND star_id IS ?""",
         (report_id, *scope),
     ).fetchone()
     if not exists:
         raise ArchiveError("report_unavailable", "Select an existing report version for this celestial record.")
+
+
+def rename(conn, record, request):
+    report_id = report_titles.report_id(request)
+    scope, _target, _system, _star = context(record, request)
+    require_report(conn, scope, report_id)
+    title = report_titles.save(conn, "stellar", report_id, request.get("title"))
+    files = conn.execute("SELECT id, suffix FROM stellar_report_files WHERE report_id = ?", (report_id,)).fetchall()
+    conn.executemany("UPDATE stellar_report_files SET name = ? WHERE id = ?", [
+        (filename(title, asset["suffix"]), asset["id"]) for asset in files
+    ])
+    return manifest(conn, record, request)
+
+
+def delete(conn, record, request):
+    report_id = dossier.confirmed_report_id(request)
+    scope, _target, _system, _star = context(record, request)
+    require_report(conn, scope, report_id)
     files = [dict(row) for row in conn.execute(
         "SELECT id, suffix FROM stellar_report_files WHERE report_id = ?", (report_id,),
     )]
     conn.execute("DELETE FROM stellar_report_files WHERE report_id = ?", (report_id,))
     conn.execute("DELETE FROM stellar_reports WHERE id = ?", (report_id,))
+    report_titles.remove(conn, "stellar", report_id)
     return manifest(conn, record, request), files
 
 

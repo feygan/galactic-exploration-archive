@@ -10,6 +10,7 @@ import unicodedata
 import dossier
 from exploration import map_settings
 import history
+import report_titles
 from source import ArchiveError
 
 
@@ -155,6 +156,7 @@ def survey_candidates(conn, record):
     if not dossier.installed(conn):
         return
     body_ids = conn.execute("SELECT DISTINCT body_id FROM survey_reports")
+    names = report_titles.titles(conn, "survey")
     for row in body_ids:
         body_id = row["body_id"]
         visible = record["campaign"]["bodies"].get(str(body_id))
@@ -168,7 +170,7 @@ def survey_candidates(conn, record):
             if imported:
                 parts += imported_text(conn, selection, report["id"])
             yield "reports", Candidate(
-                report["id"], report["title"],
+                report["id"], names.get(report["id"], report["title"]),
                 title_line("Imported dossier" if imported else "Planetary dossier", report_label(document), body["name"], system["name"], report["game_date"]),
                 parts, {"kind": "dossier", "systemId": system["systemId"], "bodyId": body_id, "reportId": report["id"]},
             )
@@ -181,7 +183,7 @@ def stellar_candidates(conn, record):
         document = report["document"]
         label = "System report" if report["starId"] is None else "Star report"
         yield "reports", Candidate(
-            report["reportId"], compact(document.get("title")) or report["starName"] or report["systemName"],
+            report["reportId"], report["title"] or compact(document.get("title")) or report["starName"] or report["systemName"],
             title_line(label, report_label(document), report["starName"], report["systemName"], document.get("gameDate")),
             document_text(document), {"kind": "stellar-report", "systemId": report["systemId"],
                                       "starId": report["starId"], "reportId": report["reportId"]},
@@ -202,13 +204,14 @@ def event_candidates(conn, approved_events):
                 text, {"kind": "history-event", "eventId": event["id"]},
             )
     if history.table_exists(conn, "historical_reports"):
+        names = report_titles.titles(conn, "event")
         for row in conn.execute("SELECT id, event_id, document FROM historical_reports"):
             event = approved_events.get(row["event_id"])
             document = safe_json(row["document"])
             if not event or not isinstance(document, Mapping):
                 continue
             yield "reports", Candidate(
-                row["id"], compact(document.get("title")) or event["title"],
+                row["id"], names.get(row["id"]) or compact(document.get("title")) or event["title"],
                 title_line(compact(document.get("reportType")) or "Event report", report_label(document), event.get("systemName"), event["gameDate"]),
                 document_text(document), {"kind": "event-report", "eventId": event["id"], "reportId": row["id"]},
             )

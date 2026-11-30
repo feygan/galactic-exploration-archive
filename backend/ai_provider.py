@@ -13,6 +13,8 @@ from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from api_credits import begin_attempt, finish_attempt
+
 
 PROVIDER = "openai"
 API_URL = "https://api.openai.com/v1/"
@@ -240,6 +242,14 @@ def _read_bounded(response, limit, deadline):
     raise AIProviderError("ai_response_too_large", "OpenAI returned more data than the archive can accept.")
 
 
+def _error_body(response, deadline):
+    try:
+        parsed = json.loads(_read_bounded(response, 64 * 1024, deadline))
+        return parsed if isinstance(parsed, dict) else None
+    except (OSError, HTTPException, ValueError, RecursionError, AIProviderError):
+        return None
+
+
 def _post(endpoint, body, timeout, response_limit, transport):
     key = _api_key()
     if not key:
@@ -256,28 +266,37 @@ def _post(endpoint, body, timeout, response_limit, transport):
     )
     open_request = transport or build_opener(NoRedirects()).open
     deadline = monotonic() + timeout
+    attempt = begin_attempt(timeout)
+    result = status = None
     try:
-        with open_request(request, timeout=timeout) as response:
-            response_body = _read_bounded(response, response_limit, deadline)
-            request_id = _text(response.headers.get("x-request-id"), 128) or None
-    except HTTPError as exc:
-        exc.close()
-        raise _http_error(exc.code) from None
-    except TimeoutError:
-        raise AIProviderError("ai_timeout", "The OpenAI request timed out.") from None
-    except URLError as exc:
-        if isinstance(exc.reason, TimeoutError):
+        try:
+            with open_request(request, timeout=timeout) as response:
+                response_body = _read_bounded(response, response_limit, deadline)
+                request_id = _text(response.headers.get("x-request-id"), 128) or None
+        except HTTPError as exc:
+            status = exc.code
+            with exc:
+                if attempt is not None:
+                    result = _error_body(exc, deadline)
+            raise _http_error(status) from None
+        except TimeoutError:
             raise AIProviderError("ai_timeout", "The OpenAI request timed out.") from None
-        raise AIProviderError("ai_network_error", "The archive could not connect to OpenAI. Check your network connection.") from None
-    except (OSError, HTTPException):
-        raise AIProviderError("ai_network_error", "The connection to OpenAI was interrupted.") from None
-    try:
-        result = json.loads(response_body)
-    except (ValueError, RecursionError):
-        raise AIProviderError("ai_response_invalid", "OpenAI returned an unreadable response.") from None
-    if not isinstance(result, dict):
-        raise AIProviderError("ai_response_invalid", "OpenAI returned an unexpected response.")
-    return result, request_id
+        except URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise AIProviderError("ai_timeout", "The OpenAI request timed out.") from None
+            raise AIProviderError("ai_network_error", "The archive could not connect to OpenAI. Check your network connection.") from None
+        except (OSError, HTTPException):
+            raise AIProviderError("ai_network_error", "The connection to OpenAI was interrupted.") from None
+        try:
+            parsed = json.loads(response_body)
+        except (ValueError, RecursionError):
+            raise AIProviderError("ai_response_invalid", "OpenAI returned an unreadable response.") from None
+        if not isinstance(parsed, dict):
+            raise AIProviderError("ai_response_invalid", "OpenAI returned an unexpected response.")
+        result = parsed
+        return result, request_id
+    finally:
+        finish_attempt(attempt, endpoint, body["model"], result, status)
 
 
 def _text_response(facts, instructions, *, model, timeout, transport):

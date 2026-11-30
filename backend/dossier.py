@@ -1,4 +1,4 @@
-"""Body-linked, append-only survey documents and artwork in the archive."""
+"""Body-linked survey documents and artwork in the archive."""
 
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -10,6 +10,8 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 import branding
+import report_titles
+from archive_labels import filename, label
 from exploration import ensure_visible
 from source import ArchiveError, DOSSIER_EVIDENCE_VERSION, finite_number
 
@@ -123,30 +125,45 @@ def report_rows(conn, body_id, selection):
 def confirmed_report_id(request):
     if request.get("confirmDeletion") is not True:
         raise ArchiveError("deletion_confirmation_required", "Confirm deletion of the selected report version.")
-    report_id = request.get("reportId")
-    if not isinstance(report_id, str) or re.fullmatch("[0-9a-f]{32}", report_id) is None:
-        raise ArchiveError("report_unavailable", "Select an existing report version for this record.")
-    return report_id
+    return report_titles.report_id(request)
+
+
+def require_report(conn, selection, report_id):
+    row = conn.execute(
+        "SELECT identity FROM survey_reports WHERE id = ? AND body_id = ?", (report_id, selection["bodyId"]),
+    ).fetchone() if installed(conn) else None
+    if row is None or json.loads(row["identity"]) != selection:
+        raise ArchiveError("report_unavailable", "Select an existing report version for this body.")
+
+
+def report_assets(conn, selection, report_id):
+    rows = conn.execute(
+        """SELECT id, kind, suffix, identity FROM survey_assets
+           WHERE body_id = ? AND report_id = ?""", (selection["bodyId"], report_id),
+    )
+    return [asset for asset in rows if json.loads(asset["identity"]) == selection]
+
+
+def rename_report(conn, record, request):
+    report_id = report_titles.report_id(request)
+    body_id = request.get("bodyId")
+    _campaign, _body, _star, _system, selection, _ready = context(record, body_id)
+    require_report(conn, selection, report_id)
+    title = report_titles.save(conn, "survey", report_id, request.get("title"))
+    conn.executemany("UPDATE survey_assets SET name = ? WHERE id = ?", [
+        (filename(title, asset["suffix"]), asset["id"])
+        for asset in report_assets(conn, selection, report_id) if asset["kind"] in ("pdf", "json")
+    ])
+    return read_dossier(conn, record, body_id)
 
 
 def delete_report(conn, record, request):
     report_id = confirmed_report_id(request)
     body_id = request.get("bodyId")
     _campaign, _body, _star, _system, selection, _ready = context(record, body_id)
-    row = conn.execute(
-        "SELECT identity FROM survey_reports WHERE id = ? AND body_id = ?", (report_id, body_id),
-    ).fetchone() if installed(conn) else None
-    if row is None or json.loads(row["identity"]) != selection:
-        raise ArchiveError("report_unavailable", "Select an existing report version for this body.")
-
-    assets = conn.execute(
-        """SELECT id, kind, suffix, identity FROM survey_assets
-           WHERE body_id = ? AND report_id = ?""", (body_id, report_id),
-    ).fetchall()
+    require_report(conn, selection, report_id)
     removed_files = []
-    for asset in assets:
-        if json.loads(asset["identity"]) != selection:
-            continue
+    for asset in report_assets(conn, selection, report_id):
         if asset["kind"] == "artwork":
             # Legacy artwork linked to a report still belongs in the body gallery.
             conn.execute("UPDATE survey_assets SET report_id = NULL WHERE id = ?", (asset["id"],))
@@ -154,6 +171,7 @@ def delete_report(conn, record, request):
             conn.execute("DELETE FROM survey_assets WHERE id = ?", (asset["id"],))
             removed_files.append({"id": asset["id"], "suffix": asset["suffix"]})
     conn.execute("DELETE FROM survey_reports WHERE id = ? AND body_id = ?", (report_id, body_id))
+    report_titles.remove(conn, "survey", report_id)
     return read_dossier(conn, record, body_id), removed_files
 
 
@@ -231,6 +249,7 @@ def stale_reports(conn, record):
     if not installed(conn) or record["campaign"].get("dossierEvidenceVersion") != DOSSIER_EVIDENCE_VERSION:
         return []
     rows = conn.execute("SELECT DISTINCT body_id FROM survey_reports")
+    names = report_titles.titles(conn, "survey")
     reviews = []
     for row in rows:
         body_id = row["body_id"]
@@ -244,7 +263,7 @@ def stale_reports(conn, record):
         if reasons:
             reviews.append({
                 "bodyId": body_id, "systemId": system["systemId"], "name": body["name"],
-                "reportId": latest["id"], "title": latest["title"], "reasons": reasons,
+                "reportId": latest["id"], "title": names.get(latest["id"], latest["title"]), "reasons": reasons,
             })
     return reviews
 
@@ -253,6 +272,7 @@ def read_dossier(conn, record, body_id):
     campaign, body, star, system, selection, ready = context(record, body_id)
     observations = observation_state(body, star, system, campaign)
     assets = asset_rows(conn, body_id, selection)
+    names = report_titles.titles(conn, "survey")
     reports = []
     review = None
     for row in report_rows(conn, body_id, selection):
@@ -262,7 +282,7 @@ def read_dossier(conn, record, body_id):
         if evidence and review is None:
             review = reasons
         reports.append({
-            "id": row["id"], "kind": row["kind"], "title": row["title"],
+            "id": row["id"], "kind": row["kind"], "title": names.get(row["id"], row["title"]),
             "createdAt": row["created_at"], "gameDate": row["game_date"], "provider": row["provider"], "model": row["model"],
             "reportIdentifier": (document or {}).get("reportIdentifier"),
             "classification": (document or {}).get("classification"),
@@ -342,6 +362,46 @@ def file_row(conn, selection, file_id):
     if row is None or json.loads(row["identity"]) != selection:
         raise ArchiveError("file_unavailable", "Select a file linked to the requested body.")
     return row
+
+
+def renamed_artwork(request, row):
+    title, suffix = request.get("title"), row["suffix"]
+    if isinstance(title, str):
+        title = title.rstrip(" ")
+        extension = ".jpeg" if suffix == ".jpg" and title.lower().endswith(".jpeg") else suffix
+        if title.lower().endswith(extension):
+            title = title[:-len(extension)]
+    title = label(title, noun="artwork")
+    details = json.loads(row["details"] or "{}") | {"title": title}
+    return filename(title, suffix), encode(details)
+
+
+def confirm_artwork_deletion(request):
+    if request.get("confirm") is not True:
+        raise ArchiveError("deletion_confirmation_required", "Confirm deletion of the selected artwork.")
+
+
+def scoped_artwork(conn, record, request):
+    body_id = request.get("bodyId")
+    selection = context(record, body_id)[4]
+    row = file_row(conn, selection, request.get("fileId"))
+    if row["kind"] != "artwork":
+        raise ArchiveError("file_unavailable", "Select artwork linked to this body.")
+    return body_id, row
+
+
+def rename_artwork(conn, record, request):
+    body_id, row = scoped_artwork(conn, record, request)
+    name, details = renamed_artwork(request, row)
+    conn.execute("UPDATE survey_assets SET name = ?, details = ? WHERE id = ?", (name, details, row["id"]))
+    return read_dossier(conn, record, body_id)
+
+
+def delete_artwork(conn, record, request):
+    confirm_artwork_deletion(request)
+    body_id, row = scoped_artwork(conn, record, request)
+    conn.execute("DELETE FROM survey_assets WHERE id = ?", (row["id"],))
+    return read_dossier(conn, record, body_id), [{"id": row["id"], "suffix": row["suffix"]}]
 
 
 def export_path(row, archive_dir):

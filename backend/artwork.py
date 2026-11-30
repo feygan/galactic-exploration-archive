@@ -218,7 +218,7 @@ def scoped_file(conn, selection, file_id):
     if table_exists(conn, "record_artwork") and isinstance(file_id, str) and re.fullmatch("[0-9a-f]{32}", file_id):
         row = conn.execute(
             """SELECT * FROM record_artwork
-               WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ? AND id = ?""",
+               WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ? AND id = ? AND kind = 'artwork'""",
             (*selection, file_id),
         ).fetchone()
     if row is None:
@@ -240,3 +240,19 @@ def file(conn, record, archive_dir, request):
     identity, _detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
     asset = scoped_file(conn, identity, request.get("fileId"))
     return dossier.asset_manifest(asset) | {"path": str(dossier.export_path(asset, archive_dir))}
+
+
+def rename(conn, record, request):
+    identity, _detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
+    row = scoped_file(conn, identity, request.get("fileId"))
+    name, details = dossier.renamed_artwork(request, row)
+    conn.execute("UPDATE record_artwork SET name = ?, details = ? WHERE id = ?", (name, details, row["id"]))
+    return manifest(conn, record, request)
+
+
+def delete(conn, record, request):
+    dossier.confirm_artwork_deletion(request)
+    identity, _detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
+    row = scoped_file(conn, identity, request.get("fileId"))
+    conn.execute("DELETE FROM record_artwork WHERE id = ?", (row["id"],))
+    return manifest(conn, record, request), [{"id": row["id"], "suffix": row["suffix"]}]

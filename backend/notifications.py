@@ -44,6 +44,12 @@ def dismiss_report(conn, report_id):
         conn.execute("UPDATE archive_notifications SET dismissed=1 WHERE id=?", (identity,))
 
 
+def rename_report(conn, report_id, title):
+    if table_exists(conn, "archive_notifications"):
+        identity = sha256(f"report-complete:{report_id}".encode()).hexdigest()
+        conn.execute("UPDATE archive_notifications SET message=? WHERE id=?", (title, identity))
+
+
 def list_items(conn):
     if not table_exists(conn, "archive_notifications"):
         return {"items": [], "unreadCount": 0}

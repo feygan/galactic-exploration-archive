@@ -1,3 +1,5 @@
+import { showArtworkManagementDialog } from './artwork-management.js';
+
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
@@ -15,6 +17,8 @@ const icons = {
   upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/>',
   download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
   external: '<path d="M13 4h7v7m0-7-9 9m6-1v8H4V7h8"/>',
+  rename: '<path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/>',
+  trash: '<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7"/>',
   generate: '<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/>',
 };
 
@@ -61,7 +65,7 @@ function artworkList(record, entry) {
     (record.artwork.length ?
       '<div class="dossier-artwork-list">' + record.artwork.map(item =>
         '<button type="button" data-record-artwork-id="' + escape(item.id) + '" aria-pressed="' + (entry?.id === item.id) + '">' +
-        icon('image') + '<span><strong>' + escape(item.name) + '</strong><small>' +
+        icon('image') + '<span><strong>' + escape(item.title ?? item.name) + '</strong><small>' +
         escape(item.model || 'Imported image') + (item.createdAt ? ' · ' + escape(date(item.createdAt)) : '') +
         '</small></span></button>').join('') + '</div>' : '') + '</aside>';
 }
@@ -80,12 +84,14 @@ function artworkDisplay(record, entry, canUseInReport) {
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
   return '<section class="dossier-artwork-preview" aria-label="Selected artwork">' +
     '<div class="dossier-artwork-stage record-artwork-stage" data-record-artwork-preview><p role="status">Loading image.</p></div>' +
-    '<div class="dossier-artwork-meta"><h3>' + escape(entry.name) + '</h3><dl>' + metadata + '</dl>' +
+    '<div class="dossier-artwork-meta"><h3>' + escape(entry.title ?? entry.name) + '</h3><dl>' + metadata + '</dl>' +
     (entry.prompt ? '<details><summary>Saved prompt</summary><p class="record-artwork-prompt-text">' + escape(entry.prompt) + '</p></details>' : '') +
     '<div class="dossier-artwork-actions">' +
     (canUseInReport ? action('use-in-report', 'Use in star report', 'image', 'dossier-primary') : '') +
     action('export', 'Export image', 'download') +
     action('external', 'Open externally', 'external') +
+    action('rename', 'Rename artwork', 'rename') +
+    action('delete', 'Delete artwork', 'trash', 'dossier-quiet') +
     (entry.prompt ? action('reuse', 'Reuse prompt', 'generate') : '') + '</div></div></section>';
 }
 
@@ -177,7 +183,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       const artifact = await previewFile({ ...target(), fileId: entry.id });
       if (attempt !== previewVersion) return;
       rendered = document.createElement('img');
-      rendered.alt = entry.name || 'Linked artwork';
+      rendered.alt = entry.title ?? entry.name ?? 'Linked artwork';
       rendered.addEventListener('error', fallback, { once: true });
       rendered.src = approvedImageUrl(artifact.url);
       panel.replaceChildren(rendered);
@@ -268,6 +274,26 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     dialog.showModal();
   }
 
+  function manageArtwork(deleting) {
+    const item = selected();
+    if (!item) return;
+    const attempt = scopeVersion;
+    showArtworkManagementDialog(find('[data-record-artwork-confirm]'), item, deleting, title => {
+      if (working || attempt !== scopeVersion || selected()?.id !== item.id) return;
+      const operation = deleting ? 'deleteRecordArtwork' : 'renameRecordArtwork';
+      const data = deleting ? { fileId: item.id, confirm: true } : { fileId: item.id, title };
+      void act(deleting ? 'Deleting artwork.' : 'Renaming artwork.', async () => {
+        const result = await request(operation, { ...target(), ...data });
+        if (attempt !== scopeVersion) return;
+        if (deleting && draft.previousArtworkId === item.id) draft.previousArtworkId = null;
+        adopt(result);
+        draw();
+        const focus = deleting ? '[data-record-artwork-id][aria-pressed="true"]' : '[data-record-artwork-action="rename"]';
+        (find(focus) || find('[data-record-artwork-action="import"]'))?.focus();
+      }, deleting ? 'Artwork deleted.' : 'Artwork renamed.');
+    });
+  }
+
   function click(event) {
     const name = event.target.closest('[data-record-artwork-action]')?.dataset.recordArtworkAction;
     if (name === 'back') { onBack?.(target()); return; }
@@ -284,6 +310,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       case 'system': onOpenSystem?.(album.systemId); break;
       case 'import': void importImage(); break;
       case 'prepare': prompt(); break;
+      case 'rename': manageArtwork(false); break;
+      case 'delete': manageArtwork(true); break;
       case 'cancel': find('[data-record-artwork-confirm]').close(); break;
       case 'confirm': {
         find('[data-record-artwork-confirm]').close();

@@ -90,6 +90,12 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .sidebar-empire svg { color: var(--cyan); }
 .sidebar-empire span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-footer .button { justify-content: flex-start; width: 100%; white-space: normal; text-align: left; }
+.sidebar-credits { display: flex; gap: 8px; padding: 1px 6px 3px; align-items: center; min-width: 0; color: var(--muted); }
+.sidebar-credits > svg { flex: 0 0 18px; color: var(--cyan); }
+.sidebar-credit-amount { display: grid; gap: 2px; min-width: 0; }
+.sidebar-credit-amount small { font-size: 12px; }
+.sidebar-credit-amount strong { color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.api-credit-input { max-width: 240px; }
 
 .main { min-width: 0; width: 100%; max-width: 1510px; margin-inline: auto; padding: 32px clamp(22px, 3vw, 48px) 40px; }
 .page-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 25px; }
@@ -346,6 +352,9 @@ dialog::backdrop { background: #060c15be; }
   .nav-item { justify-content: center; padding: 0; width: 44px; }
   .sidebar-footer { justify-items: center; }
   .sidebar-footer .button { justify-content: center; min-width: 42px; }
+  .sidebar-credits { padding: 0; max-width: 45px; flex-direction: column; gap: 2px; text-align: center; }
+  .sidebar-credit-amount small { font-size: 10px; }
+  .sidebar-credit-amount strong { font-size: 11px; }
   .main { padding: 22px 15px 28px; }
   .campaign-content { max-width: 100%; }
   .campaign-banner .orbital-motif { opacity: .42; right: -65px; }

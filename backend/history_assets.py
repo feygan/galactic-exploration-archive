@@ -9,6 +9,8 @@ import artwork
 import branding
 import dossier
 import event_reports
+import report_titles
+from archive_labels import filename
 from history import event_context, table_exists
 from source import ArchiveError
 
@@ -17,6 +19,7 @@ def manifest(conn, record, event_id):
     event = event_context(conn, record, event_id)
     reports = []
     if table_exists(conn, "historical_reports"):
+        names = report_titles.titles(conn, "event")
         rows = conn.execute(
             """SELECT id, created_at, document FROM historical_reports WHERE event_id = ?
                ORDER BY created_at DESC, rowid DESC""", (event_id,),
@@ -28,7 +31,7 @@ def manifest(conn, record, event_id):
                 (row["id"],),
             )
             reports.append({
-                "id": row["id"], "eventId": event_id, "title": data["title"], "kind": data["kind"],
+                "id": row["id"], "eventId": event_id, "title": names.get(row["id"], data["title"]), "kind": data["kind"],
                 "template": data["template"], "createdAt": row["created_at"], "gameDate": data["gameDate"],
                 "reportIdentifier": data.get("reportIdentifier"), "classification": data.get("classification"),
                 "provider": data["provider"], "model": data["model"], "files": [dossier.asset_manifest(asset) for asset in files],
@@ -42,21 +45,38 @@ def manifest(conn, record, event_id):
     }
 
 
-def delete(conn, record, request):
-    report_id = dossier.confirmed_report_id(request)
-    event_id = request.get("eventId")
-    event_context(conn, record, event_id)
+def require_report(conn, event_id, report_id):
     exists = table_exists(conn, "historical_reports") and conn.execute(
         "SELECT 1 FROM historical_reports WHERE id = ? AND event_id = ?", (report_id, event_id),
     ).fetchone()
     if not exists:
         raise ArchiveError("report_unavailable", "Select an existing report version for this event.")
 
+
+def rename(conn, record, request):
+    report_id = report_titles.report_id(request)
+    event_id = request.get("eventId")
+    event_context(conn, record, event_id)
+    require_report(conn, event_id, report_id)
+    title = report_titles.save(conn, "event", report_id, request.get("title"))
+    files = conn.execute("SELECT id, suffix FROM historical_report_files WHERE report_id = ?", (report_id,)).fetchall()
+    conn.executemany("UPDATE historical_report_files SET name = ? WHERE id = ?", [
+        (filename(title, asset["suffix"]), asset["id"]) for asset in files
+    ])
+    return manifest(conn, record, event_id)
+
+
+def delete(conn, record, request):
+    report_id = dossier.confirmed_report_id(request)
+    event_id = request.get("eventId")
+    event_context(conn, record, event_id)
+    require_report(conn, event_id, report_id)
     removed_files = [dict(row) for row in conn.execute(
         "SELECT id, suffix FROM historical_report_files WHERE report_id = ?", (report_id,),
     )]
     conn.execute("DELETE FROM historical_report_files WHERE report_id = ?", (report_id,))
     conn.execute("DELETE FROM historical_reports WHERE id = ? AND event_id = ?", (report_id, event_id))
+    report_titles.remove(conn, "event", report_id)
     return manifest(conn, record, event_id), removed_files
 
 

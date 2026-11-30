@@ -31,7 +31,7 @@ ARCHIVE_APPLICATION_ID = 0x47454131
 REPORT_EVIDENCE_VERSION = 2
 
 
-def purge_report_previews(root, files):
+def purge_asset_previews(root, files):
     directory = root / "dossier-files"
     try:
         if directory.resolve() != directory:
@@ -40,7 +40,7 @@ def purge_report_previews(root, files):
         return
     for row in files:
         file_id, suffix = row["id"], row["suffix"]
-        if not re.fullmatch(r"[0-9a-f]{32}", file_id) or suffix not in (".pdf", ".json"):
+        if not re.fullmatch(r"[0-9a-f]{32}", file_id) or suffix not in (".pdf", ".json", ".jpg", ".png", ".webp"):
             continue
         try:
             (directory / (file_id + suffix)).unlink(missing_ok=True)
@@ -497,6 +497,31 @@ class Archive:
     def deleteDossier(self, request):
         return self.delete_report_version(request, dossier.delete_report, survey=True)
 
+    def renameStellarReport(self, request):
+        return self.rename_report_version(request, stellar_reports.rename)
+
+    def renameEventReport(self, request):
+        return self.rename_report_version(request, history_assets.rename)
+
+    def renameDossier(self, request):
+        return self.rename_report_version(request, dossier.rename_report, survey=True)
+
+    def rename_report_version(self, request, rename, *, survey=False):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            manifest = rename(conn, record, request)
+            report_id = request["reportId"]
+            title = next(item["title"] for item in manifest["reports"] if item["id"] == report_id)
+            notifications.rename_report(conn, report_id, title)
+            if survey:
+                for review in record["latestSummary"].get("reportsNeedingAttention", []):
+                    if review.get("reportId") == report_id:
+                        review["title"] = title
+                        self.save_record(conn, revision, record)
+                        break
+            return manifest
+
     def delete_report_version(self, request, remove, *, survey=False):
         with self.connect(write=True) as conn:
             revision, record = self.read_record(conn)
@@ -510,7 +535,7 @@ class Archive:
                                                     if item.get("reportId") != report_id]
                 notifications.resolve_stale(conn, dossier.stale_reports(conn, record))
             self.save_record(conn, revision, record)
-        purge_report_previews(self.file.parent, removed_files)
+        purge_asset_previews(self.file.parent, removed_files)
         return manifest | {"removedFileIds": [row["id"] for row in removed_files]}
 
     def dossier(self, request):
@@ -559,6 +584,12 @@ class Archive:
         selection, asset = dossier.generate_artwork(record, request)
         return self.save_dossier_result(revision, record, selection, asset, is_report=False)
 
+    def renameArtwork(self, request):
+        return self.rename_artwork(request, dossier.rename_artwork)
+
+    def deleteArtwork(self, request):
+        return self.remove_artwork(request, dossier.delete_artwork)
+
     def recordArtwork(self, request):
         with self.connect() as conn:
             _revision, record = self.read_record(conn)
@@ -582,6 +613,29 @@ class Archive:
 
     def generateRecordArtwork(self, request):
         return self.save_record_artwork(request, artwork.prepare_generation)
+
+    def renameRecordArtwork(self, request):
+        return self.rename_artwork(request, artwork.rename)
+
+    def deleteRecordArtwork(self, request):
+        return self.remove_artwork(request, artwork.delete)
+
+    def rename_artwork(self, request, rename):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            manifest = rename(conn, record, request)
+            self.save_record(conn, revision, record)
+            return manifest
+
+    def remove_artwork(self, request, remove):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            manifest, removed_files = remove(conn, record, request)
+            self.save_record(conn, revision, record)
+        purge_asset_previews(self.file.parent, removed_files)
+        return manifest | {"removedFileIds": [row["id"] for row in removed_files]}
 
     def save_record_artwork(self, request, prepare):
         with self.connect() as conn:

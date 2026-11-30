@@ -1,4 +1,4 @@
-import { app, customise, dashboardWidgets, defaultWidgets, loading, restoreDialog, setup, syncSummary } from './views.js';
+import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, restoreDialog, setup, syncSummary } from './views.js';
 import { createGalaxyView } from './galaxy.js';
 import { createSystemView } from './system.js';
 import { createDossierView } from './dossier.js';
@@ -17,9 +17,12 @@ const emptyBranding = {
 
 let state = null;
 let mountedSystemKey = null;
+let creditReadSequence = 0;
+const generationOperations = new Set([
+  'generateDossier', 'generateEventReport', 'generateStellarReport', 'generateArtwork', 'generateRecordArtwork',
+]);
 const alertOperations = new Set([
-  'generateDossier', 'importDossier', 'generateArtwork', 'generateEventReport', 'generateRecordArtwork',
-  'deleteDossier', 'deleteEventReport', 'generateStellarReport', 'deleteStellarReport',
+  ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteStellarReport',
 ]);
 const view = {
   page: 'dashboard',
@@ -48,6 +51,8 @@ const view = {
   probe: null,
   databasePath: null,
   dossierPreferences: null,
+  apiCredits: null,
+  apiCreditAmount: '',
   gameId: null,
   raceId: null,
   branding: null,
@@ -72,7 +77,28 @@ async function request(operation, payload = {}) {
   try {
     return await window.archive.request(operation, payload);
   } finally {
+    if (generationOperations.has(operation)) void refreshApiCredits();
     if (alertOperations.has(operation)) await refreshArchiveState();
+  }
+}
+
+async function refreshApiCredits() {
+  const sequence = ++creditReadSequence;
+  try {
+    const balance = await request('apiCreditBalance');
+    if (sequence !== creditReadSequence) return;
+    view.apiCredits = balance;
+    const display = apiCreditDisplay(balance);
+    const panel = root.querySelector('[data-api-credit-panel]');
+    const label = root.querySelector('[data-api-credit-label]');
+    const value = root.querySelector('[data-api-credit-value]');
+    const summary = root.querySelector('[data-api-credit-summary]');
+    if (panel) panel.title = display.title;
+    if (label && label.textContent !== display.label) label.textContent = display.label;
+    if (value && value.textContent !== display.value) value.textContent = display.value;
+    if (summary && summary.textContent !== display.summary) summary.textContent = display.summary;
+  } catch {
+    // Keep the last recorded estimate available if the tracker is temporarily busy.
   }
 }
 
@@ -371,6 +397,7 @@ async function initialise() {
     view.busy = '';
     render();
   }
+  if (state) void refreshApiCredits();
 }
 
 function activeGame() {
@@ -525,6 +552,26 @@ async function saveSettings(payload, message) {
   }
 }
 
+async function saveApiCredits(amountUsd) {
+  ++creditReadSequence;
+  view.apiCreditAmount = amountUsd;
+  view.busy = 'api-credits';
+  clearFeedback();
+  render();
+  try {
+    view.apiCredits = await request('saveApiCreditBalance', { amountUsd });
+    view.apiCreditAmount = '';
+    view.message = 'API credit balance saved.';
+  } catch (error) {
+    view.error = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+    root.querySelector('[name="amountUsd"]')?.focus();
+    void refreshApiCredits();
+  }
+}
+
 async function backupAction(operation, argument) {
   view.busy = operation;
   clearFeedback();
@@ -668,6 +715,8 @@ root.addEventListener('input', event => {
       field?.focus();
       field?.setSelectionRange(caret, caret);
     }
+  } else if (form === 'save-api-credits') {
+    view.apiCreditAmount = control.value;
   } else if (form === 'import-campaign' || form === 'save-branding') {
     view.branding = { ...emptyBranding, ...state.settings?.branding, ...view.branding, [control.name]: control.value };
   }
@@ -721,6 +770,9 @@ root.addEventListener('submit', event => {
         imageModel: String(values.get('imageModel') ?? '').trim(),
       };
       void saveSettings({ dossier: view.dossierPreferences }, 'Dossier and artwork settings saved.');
+      break;
+    case 'save-api-credits':
+      void saveApiCredits(String(values.get('amountUsd') ?? '').trim());
       break;
     case 'save-branding': {
       view.branding = readBranding(form);

@@ -1,0 +1,56 @@
+# Changelog
+
+## [v1.5.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.5.0)
+
+### API credit estimate
+
+- Use **Settings → API credits** to check OpenAI’s Billing Overview, enter your known USD balance, and save it. The sidebar updates the estimate as the Archive records OpenAI usage.
+- Settings shows the latest priced request and flags requests whose cost could not be determined. Save a fresh balance after a top-up, a renewal, or spending outside the Archive.
+
+### Manage reports and artwork
+
+- Rename saved planetary dossiers, event reports, system reports, and star reports. The new title appears in Archive Search and the suggested export filenames. The saved PDF and JSON keep their original contents.
+- Rename or confirm deletion of artwork in body, event, system, and star galleries. Images already embedded in saved report PDFs remain available in those PDFs.
+
+## [v1.4.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.4.0)
+
+### Star artwork and Explorer graphics
+
+- Select a star and open **Star artwork** to generate an illustration with your configured OpenAI image model or import an image. **Use in star report** preselects that image for a new report PDF.
+- System Explorer uses a bundled graphics library covering 408 stellar catalogue labels and four illustrations for each of the 11 body types. Each world keeps the same illustration between visits.
+- Open OpenAI’s Billing Overview from the **API credit balance** shortcut below **Latest sync summary** in the left sidebar.
+
+## [v1.3.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.3.0)
+
+### OpenAI billing shortcut
+
+- In **Settings → AI and artwork**, choose **View API credit balance** to open OpenAI’s API Billing Overview in your default browser.
+
+## [v1.2.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.2.0)
+
+### System and star reports
+
+- Open **System report** in System Explorer to write about a whole system. Select a star and choose **Open star report** to focus on that component.
+- Choose **Expedition chronicle**, **Traveller’s gazetteer**, or **Deep-space feature**. The account draws on the save’s stellar, orbital, and survey data and can use offline writing or your configured OpenAI narrative model.
+- Reports open with the account and a labelled fictional scene, followed by supporting facts. Whole-system reports can include saved system artwork.
+- Export reports as PDF or JSON. Search for saved revisions, or delete a selected revision from its report viewer.
+
+## [v1.1.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.1.0)
+
+### Report deletion
+
+- Select an individual revision in a planetary dossier or event report and choose **Delete report**. Confirm to remove that revision from the Archive.
+- If you delete the current revision, the latest remaining revision becomes current. Linked artwork and copies you exported separately remain available.
+
+## [v1.0.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.0.0)
+
+The first versioned release of Galactic Exploration Archive, based on the original Phase 8 Windows build.
+
+### Highlights
+
+- Explore discovered systems and their stars, planets, moons, colonies, and surveys. Compare routes using the jump points and transit distances recorded in your Aurora save.
+- Keep a campaign history with event reports, notes, exploration milestones, and searchable report revisions. Create planetary dossiers and attach illustrations to surveys and event reports.
+- Terrain change reports can use the transition and reason recorded in the event log, with later body and colony evidence shown under its own date.
+- System discovery reports look up related ships, fleets, and commanders. A named discovery credit requires a clear historical match.
+- Generate PDFs and JSON exports offline, or configure OpenAI for hosted text and artwork. Dramatised scenes are labelled in the report.
+- Back up and restore the Archive separately from the Aurora save.

@@ -1,3 +1,5 @@
+import { connectReportRename, reportRenameForm } from './report-rename.js';
+
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
@@ -12,6 +14,7 @@ const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  rename: '<path d="m4 16-.5 4.5L8 20 20 8l-4-4L4 16zm10-10 4 4"/>',
   trash: '<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7"/>',
   external: '<path d="M13 4h7v7m0-7-9 9m6-1v8H4V7h8"/>',
   print: '<path d="M7 8V3h10v5M7 16H4V9h16v7h-3M7 13h10v8H7zm10-2h.01"/>',
@@ -108,8 +111,8 @@ function reportHistory(record, activeId) {
       return '<button type="button" class="dossier-history-item" data-event-report-id="' + escape(report.id) +
         '" aria-pressed="' + (report.id === activeId) + '">' +
         '<span class="dossier-history-icon">' + icon('record') + '</span>' +
-        '<span class="dossier-history-text"><strong>' + escape(styleLabel(record, report)) + '</strong>' +
-        '<small>' + escape(date(report.createdAt) || date(report.gameDate, true) || 'Undated record') + '</small></span>' +
+        '<span class="dossier-history-text"><strong>' + escape(report.title || styleLabel(record, report)) + '</strong>' +
+        '<small>' + escape([styleLabel(record, report), date(report.createdAt) || date(report.gameDate, true)].filter(Boolean).join(' · ')) + '</small></span>' +
         (current ? '<span class="dossier-history-state">Current</span>' : '') + '</button>';
     }).join('') + '</div></aside>';
 }
@@ -128,6 +131,7 @@ function reportDocument(record, report, file, subject) {
       '<select id="event-report-format">' + formats.map(item => option(item.id, fileFormat(item), file?.id)).join('') + '</select>' : '') +
     (file ? button('export', 'Export ' + fileFormat(file), 'download') : '') +
     (file?.mimeType === 'application/pdf' ? button('external', 'Open externally', 'external') : '') +
+    button('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
     button('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
     '</div></header>' +
     '<div class="dossier-document-controls" data-event-report-tools hidden>' +
@@ -170,7 +174,7 @@ function generationForm(record, subject, draft = {}) {
     '<p class="dossier-muted" data-event-report-provider-note' + (provider === 'openai' ? '' : ' hidden') +
     '>' + providerNote + '</p>' +
     (artwork.length ? '<label>Report artwork<select name="artworkId">' + option('', 'No artwork', draft.artworkId || '') +
-      artwork.map(item => option(item.id, item.name, draft.artworkId)).join('') + '</select></label>' : '') +
+      artwork.map(item => option(item.id, item.title ?? item.name, draft.artworkId)).join('') + '</select></label>' : '') +
     '<label class="event-report-classification-toggle"><input type="checkbox" name="overrideClassification"' +
     (classified ? ' checked' : '') + '> Override default classification</label>' +
     '<label data-event-report-classification' + (classified ? '' : ' hidden') +
@@ -184,6 +188,7 @@ function generationForm(record, subject, draft = {}) {
 const eventView = {
   read: 'eventReport',
   generate: 'generateEventReport',
+  rename: 'renameEventReport',
   remove: 'deleteEventReport',
   identity: ({ eventId }) => ({ eventId }),
   target: record => record.event,
@@ -194,6 +199,7 @@ const eventView = {
 const stellarView = {
   read: 'stellarReport',
   generate: 'generateStellarReport',
+  rename: 'renameStellarReport',
   remove: 'deleteStellarReport',
   identity: ({ systemId, starId = null }) => ({ systemId, starId }),
   target: record => record.target,
@@ -462,6 +468,32 @@ function createReportView({
     dialog.showModal();
   }
 
+  function startRename() {
+    const dialog = find('[data-event-report-dialog]');
+    const report = activeReport();
+    if (!dialog || dialog.open || !report) return;
+    const attempt = scopeVersion;
+    const identity = scope.identity;
+    dialog.innerHTML = '<header><h3 id="event-report-dialog-title">Rename report</h3></header>' +
+      reportRenameForm(button('cancel', 'Cancel', ''));
+    dialog.showModal();
+    connectReportRename(dialog, {
+      title: report.title || styleLabel(record, report),
+      run: act,
+      errorText,
+      async save(title) {
+        const result = await request(configuration.rename, { ...identity, reportId: report.id, title });
+        if (attempt === scopeVersion) {
+          adopt(result, report.id, selectedFile);
+          dialog.close();
+          draw();
+          find('[data-event-report-action="rename-report"]')?.focus();
+        }
+        if (onChanged) void Promise.resolve().then(() => onChanged(identity)).catch(() => {});
+      },
+    });
+  }
+
   function confirmDelete() {
     const dialog = find('[data-event-report-dialog]');
     const report = activeReport();
@@ -607,6 +639,7 @@ function createReportView({
       }
       case 'retry': setNotice(); draw(); void load(); break;
       case 'generate': startDialog(); break;
+      case 'rename-report': startRename(); break;
       case 'delete-report': confirmDelete(); break;
       case 'cancel': find('[data-event-report-dialog]').close(); break;
       case 'export': {

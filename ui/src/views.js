@@ -126,9 +126,35 @@ export function loading(message = 'Opening the archive…', error = '') {
   return `<main class="splash"><div class="splash-card">${mark()}<h1>Galactic Exploration Archive</h1>${error ? notice(error) + button('retry', 'Try again', 'refresh') : `<p role="status">${escapeText(message)}</p>`}</div></main>`;
 }
 
-function sidebar(state, page) {
+const creditDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const requestDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 6 });
+
+export function apiCreditDisplay(balance) {
+  const dollars = (value, format = creditDollars) => value == null ? '—' : format.format(Number(value));
+  const unknown = Number(balance?.unknownCount ?? 0);
+  const pending = Number(balance?.pendingCount ?? 0);
+  const value = balance?.remainingUsd == null ? '—' : dollars(balance.remainingUsd);
+  const description = balance?.remainingUsd == null
+    ? 'Set a known balance in Settings.'
+    : unknown
+      ? `${unknown} request${unknown === 1 ? ' has' : 's have'} unknown cost since the last balance was saved.`
+      : 'Based on this app’s recorded OpenAI usage.';
+  const last = balance?.lastCostUsd != null ? ` Latest request: ${dollars(balance.lastCostUsd, requestDollars)}.` : '';
+  const pendingText = pending ? ` ${pending} request${pending === 1 ? ' is' : 's are'} awaiting usage.` : '';
+  return {
+    value,
+    label: unknown ? 'API credits · partial' : 'API credits · est.',
+    title: `Estimated API credits ${value}. ${description}${pendingText}`,
+    summary: balance?.startingUsd == null
+      ? description
+      : `Saved balance: ${dollars(balance.startingUsd)}. Estimated spend: ${dollars(balance.spentUsd, requestDollars)}.${last}${pendingText}${unknown ? ' ' + description : ''}`,
+  };
+}
+
+function sidebar(state, page, apiCredits) {
   const name = state.settings?.branding?.name || state.identity?.raceTitle || state.identity?.raceName || 'Campaign';
   const unread = state.unreadNotifications || 0;
+  const credits = apiCreditDisplay(apiCredits);
   return `<aside class="sidebar">
     <div class="brand">${mark()}<span>Galactic Exploration<br><strong>Archive</strong></span></div>
     <nav class="nav" aria-label="Archive sections">
@@ -137,7 +163,10 @@ function sidebar(state, page) {
     <div class="sidebar-footer">
       <div class="sidebar-empire" title="${escapeText(name)}">${icon('shield', 18)}<span>${escapeText(name)}</span></div>
       ${button('summary', 'Latest sync summary', 'history', 'button-text', `aria-label="Latest sync summary" title="Latest sync summary" ${state.syncSummary ? '' : 'disabled'}`)}
-      ${button('open-api-billing', 'API credit balance', 'billing', 'button-text', 'aria-label="View API credit balance in your browser" title="Open OpenAI API Billing Overview in your browser"')}
+      <div class="sidebar-credits" data-api-credit-panel title="${escapeText(credits.title)}">
+        ${icon('billing', 18)}
+        <div class="sidebar-credit-amount"><small data-api-credit-label>${escapeText(credits.label)}</small><strong data-api-credit-value aria-live="polite">${escapeText(credits.value)}</strong></div>
+      </div>
     </div>
   </aside>`;
 }
@@ -288,7 +317,7 @@ function settingsPage(state, view) {
   const path = view.databasePath ?? settings.databasePath;
   const dossier = view.dossierPreferences ?? settings.dossier ?? {};
   const categories = state.eventCategories ?? [];
-  const sections = { database: 'Database', appearance: 'Appearance', ai: 'AI and artwork', reports: 'Reports',
+  const sections = { database: 'Database', appearance: 'Appearance', ai: 'AI and artwork', credits: 'API credits', reports: 'Reports',
     events: 'Events', identity: 'Civilisation identity', backups: 'Backups', general: 'General' };
   return `<div class="settings-stack">
     <nav class="settings-jump" aria-label="Settings sections">${Object.entries(sections).map(([id, name]) => `<a href="#settings-${id}" data-settings-section="${id}">${name}</a>`).join('')}</nav>
@@ -321,6 +350,19 @@ function settingsPage(state, view) {
         <p class="field-note">${settings.dossier?.openAIKeyAvailable ? 'An OpenAI API key is available to this session.' : 'Set OPENAI_API_KEY in Windows and restart the app to use OpenAI.'} Enter the API model IDs available to your account.</p>
         <div class="settings-actions">
           <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save AI settings</button>
+        </div>
+      </form>
+    </section>
+    <section class="widget settings-card" id="settings-credits">
+      <div class="widget-header">${icon('billing', 18)}<h2>API credits</h2></div>
+      <p>Enter the balance shown by OpenAI. Saving it restarts the sidebar estimate from that amount. Update it after a top-up, renewal, or spending outside the Archive.</p>
+      <form data-form="save-api-credits">
+        <label class="form-field api-credit-input"><span>Known balance (USD)</span>
+          <input name="amountUsd" inputmode="decimal" maxlength="20" placeholder="25.00" value="${escapeText(view.apiCreditAmount)}" required ${view.busy ? 'disabled' : ''}>
+        </label>
+        <p class="field-note" data-api-credit-summary aria-live="polite">${escapeText(apiCreditDisplay(view.apiCredits).summary)}</p>
+        <div class="settings-actions">
+          <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save credit balance</button>
           ${button('open-api-billing', 'View API credit balance', '', '', view.busy ? 'disabled' : '')}
         </div>
       </form>
@@ -378,7 +420,7 @@ export function app(state, view) {
   const activePage = { dossier: 'system', 'event-report': 'events', 'stellar-report': 'system',
     artwork: view.artworkKind === 'event' ? 'events' : 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
-    ${sidebar(state, activePage)}
+    ${sidebar(state, activePage, view.apiCredits)}
     <main class="main">
       <header class="page-header"><h1 tabindex="-1">${title}</h1><div class="page-actions">
         ${view.busy === 'sync' ? '<span class="busy-text" role="status">Reading Aurora save…</span>' : ''}

@@ -1,47 +1,26 @@
 # Galactic Exploration Archive
 
-Phase 8 is the portable Windows release. Historical reports pull relevant facts from the selected civilisation's saved game, including terrain changes, related personnel postings, and dated ship and fleet records. Dramatised scenes are labelled and stored apart from source evidence. The Electron window calls a Python worker using scoped data from the local archive.
+A Windows companion for Aurora 4X that turns your civilisation’s records into an explorable archive. Browse the galaxy, open individual systems, and preserve your campaign in reports and artwork.
 
-## Run from source
+## Download for Windows
 
-Use a Windows x64 Electron distribution and 64-bit CPython 3.12 for the pinned Windows wheels. Prepare the PDF dependencies before launching or building. Install ReportLab 4.4.9, Pillow 13.0.0, charset-normalizer 3.5.2, pypdf 6.21.4 and pdfjs-dist 5.6.205 into a local development environment. Supply their local directories to the preparation script.
+**Current release · v1.5.0**
 
-```powershell
-py -3.12 -B tools\prepare_pdf_dependencies.py `
-  --python-site 'C:\path\to\Python312\Lib\site-packages' `
-  --pdfjs 'C:\path\to\node_modules\pdfjs-dist'
-```
+| Download | How to use it |
+| --- | --- |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.5.0/GalacticExplorationArchive-v1.5.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.5.0/GalacticExplorationArchive-v1.5.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
-Run the following from this project directory in PowerShell, substituting the local Electron executable path.
+[All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md)
 
-```powershell
-& 'C:\path\to\electron.exe' .
-```
+## Explore your campaign
 
-The desktop host uses the bundled Python runtime when available and asks the Windows Python Launcher for Python 3.12 for source runs. To select a compatible interpreter or isolate development data from your normal archive, set the optional environment variables below before launch.
+- Map discovered systems and compare routes using distances from your Aurora save.
+- Explore stars, planets, moons, colonies, and geological surveys. Keep notes on systems and bodies.
+- Browse your event history and turn game records into scientific, exploration, military, and colonial reports.
+- Generate planetary surveys and creative accounts of whole systems or individual stars, with PDF and JSON exports.
+- Collect artwork for bodies, events, systems, and stars. Attach a saved illustration to a report.
 
-```powershell
-$env:GALACTIC_ARCHIVE_PYTHON = 'C:\path\to\python.exe'
-$env:GALACTIC_ARCHIVE_DATA_DIR = Join-Path (Get-Location) '.archive-dev'
-```
+## Set up the Archive
 
-## Build the portable package
-
-```powershell
-py -3 -B tools\package_windows.py `
-  --electron-exe 'C:\path\to\electron.exe' `
-  --output 'C:\path\to\GalacticExplorationArchive-Phase8-Windows-x64.zip'
-```
-
-The build packages the Electron runtime and its notices, Python and its licence, the application, and the user guide. The database is chosen in first-time setup.
-
-For an existing Windows installation, build the smaller update package. Its folder contains the new app, PDF dependencies and guide. Extract it into the parent folder of the existing installation.
-
-```powershell
-py -3 -B tools\package_windows.py --update-only `
-  --output 'C:\path\to\GalacticExplorationArchive-Phase8-Update.zip'
-```
-
-## Worker interface
-
-Run `python -B backend/main.py <operation> --data-dir <path>` and supply a JSON object on standard input. The result is one JSON response on standard output. `probe`, `setup`, `state`, `sync` and `settings` handle import and configuration. `galaxy`, `system`, `mapSettings` and `route` use the local archive for exploration. Dossiers use the current body record and its archived survey evidence. Events, reports, history, and snapshots are read from the local archive. First-time setup and the explicit Sync action are the import entry points for Aurora data.
+The Archive reads your Aurora save in read-only mode and keeps its own local records. Offline report writing is available after setup. Optional hosted narrative and image generation use the OpenAI models configured in **Settings**.

@@ -28,8 +28,12 @@ class RecordArtworkTest(unittest.TestCase):
         make_game_file(self.source)
         with closing(sqlite3.connect(self.source)) as game:
             game.executescript("""
-                CREATE TABLE FCT_Star (GameID, SystemID, StarID, ComponentNumber, Luminosity);
-                INSERT INTO FCT_Star VALUES (8, 1, 501, 1, 1.0), (8, 3, 502, 1, 2.0);
+                CREATE TABLE DIM_StellarType (StellarTypeID, SpectralClass, SpectralNumber, SizeText, Temperature);
+                INSERT INTO DIM_StellarType VALUES (4, 'G', 2, 'V', 5770), (5, 'M', 6, 'V', 2980), (6, 'K', 5, 'V', 4400);
+                CREATE TABLE FCT_Star (GameID, SystemID, StarID, ComponentNumber, OrbitingComponent, StarTypeID, Luminosity);
+                INSERT INTO FCT_Star VALUES (8, 1, 501, 1, NULL, 4, 1.0), (8, 1, 503, 2, 1, 5, 0.01), (8, 3, 502, 1, NULL, 6, 2.0);
+                ALTER TABLE FCT_SystemBody ADD COLUMN StarID INTEGER;
+                UPDATE FCT_SystemBody SET StarID = 501 WHERE SystemID = 1;
             """)
         self.original = self.source.read_bytes()
         self.archive = Archive(root / "archive")
@@ -37,6 +41,7 @@ class RecordArtworkTest(unittest.TestCase):
         [event] = self.archive.events({"category": "research"})["events"]
         self.event = {"targetKind": "event", "targetId": event["id"]}
         self.system = {"targetKind": "system", "targetId": 1}
+        self.star = {"targetKind": "star", "targetId": 503}
         self.art = root / "illustration.png"
         image = BytesIO()
         Image.new("RGB", (8, 4), "#2a5872").save(image, format="PNG")
@@ -113,6 +118,146 @@ class RecordArtworkTest(unittest.TestCase):
         with self.assertRaises(ArchiveError) as cross_record:
             self.archive.generateEventReport({"eventId": self.event["targetId"], "artworkId": latest["id"]})
         self.assertEqual(cross_record.exception.code, "file_unavailable")
+
+    def test_star_generation_uses_scoped_facts_with_a_custom_visual_direction(self):
+        album = self.archive.recordArtwork(self.star)
+        self.assertEqual((album["systemId"], album["starId"], album["starName"]), (1, 503, "Star B"))
+        prepared = self.archive.recordArtworkPrompt(self.star | {"style": "photosphere-study"})["prompt"]
+        self.assertIn('"spectralType": "M6V"', prepared)
+        self.assertIn('"effectiveTemperatureK": 2980', prepared)
+        self.assertIn('"parentStarName": "Star A"', prepared)
+        self.assertNotIn("K5V", prepared)
+        self.assertNotIn(str(self.source), prepared)
+        other = self.archive.importRecordArtwork(self.star | {"targetId": 501, "filePath": str(self.art)})["artwork"][0]
+        request = self.star | {"style": "photosphere-study", "prompt": "A narrow crimson limb in very dark space."}
+        with patch("dossier.provider_model", return_value="fixture-imager"), patch("ai_provider.generate_artwork") as provider:
+            with self.assertRaises(ArchiveError) as hidden:
+                self.archive.generateRecordArtwork(request | {"targetId": 502})
+            self.assertEqual(hidden.exception.code, "selection_invalid")
+            with self.assertRaises(ArchiveError) as cross_star:
+                self.archive.generateRecordArtwork(request | {"previousArtworkId": other["id"]})
+            self.assertEqual(cross_star.exception.code, "file_unavailable")
+            provider.assert_not_called()
+            provider.return_value = {"image_bytes": self.art.read_bytes(), "provider": "openai", "model": "fixture-imager"}
+            [result] = self.archive.generateRecordArtwork(request)["artwork"]
+            self.assertIn(prepared, provider.call_args.args[0])
+            self.assertIn(request["prompt"], provider.call_args.args[0])
+        self.assertEqual(result["prompt"], request["prompt"])
+        self.assertEqual(result["settings"]["style"], "photosphere-study")
+        self.assertEqual(self.archive.recordArtwork(self.system)["artwork"], [])
+        self.assertEqual(self.source.read_bytes(), self.original)
+
+    def test_star_report_uses_only_its_own_artwork_and_deletion_preserves_the_album(self):
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            self.skipTest("PDF runtime dependencies unavailable")
+
+        [image] = self.archive.importRecordArtwork(self.star | {"filePath": str(self.art)})["artwork"]
+        [system_image] = self.archive.importRecordArtwork(self.system | {"filePath": str(self.art)})["artwork"]
+        target = {"systemId": 1, "starId": self.star["targetId"]}
+        self.assertEqual(self.archive.stellarReport(target)["artwork"], [image])
+        with self.assertRaises(ArchiveError) as wrong_artwork:
+            self.archive.generateStellarReport(target | {"artworkId": system_image["id"]})
+        self.assertEqual(wrong_artwork.exception.code, "file_unavailable")
+        with self.assertRaises(ArchiveError) as wrong_star:
+            self.archive.recordArtworkFile(self.star | {"targetId": 501, "fileId": image["id"]})
+        self.assertEqual(wrong_star.exception.code, "file_unavailable")
+        artwork_file = self.archive.recordArtworkFile(self.star | {"fileId": image["id"]})
+        self.assertEqual(Path(artwork_file["path"]).read_bytes(), self.art.read_bytes())
+        [report] = self.archive.generateStellarReport(target | {"artworkId": image["id"]})["reports"]
+        for item in report["files"]:
+            exported = Path(self.archive.stellarReportFile(target | {"fileId": item["id"]})["path"])
+            if item["kind"] == "json":
+                self.assertEqual(json.loads(exported.read_text(encoding="utf-8"))["artworkId"], image["id"])
+            else:
+                pdf = PdfReader(exported)
+                self.assertTrue(any(len(page.images) for page in pdf.pages))
+                self.assertIn("Star artwork", " ".join(page.extract_text() for page in pdf.pages))
+        self.archive.deleteStellarReport(target | {"reportId": report["id"], "confirmDeletion": True})
+        self.assertEqual(self.archive.recordArtwork(self.star)["artwork"], [image])
+        self.assertEqual(self.archive.recordArtwork(self.system)["artwork"], [system_image])
+        self.assertEqual(self.source.read_bytes(), self.original)
+
+    def test_record_artwork_rename_and_delete_respect_each_album(self):
+        images = [self.archive.importRecordArtwork(scope | {"filePath": str(self.art), "prompt": "Original scene"})["artwork"][0]
+                  for scope in (self.system, self.star, self.event)]
+        for index, scope in enumerate((self.system, self.star, self.event)):
+            with self.subTest(scope=scope):
+                original = images[index]
+                request = scope | {"fileId": original["id"]}
+                old_file = self.archive.recordArtworkFile(request)
+                asset_request = request | {"title": "  An evening: on the frontier.PNG  "}
+                [renamed] = self.archive.renameRecordArtwork(asset_request)["artwork"]
+                self.assertEqual(renamed, original | {"title": "An evening: on the frontier", "name": "An evening_ on the frontier.png"})
+                self.assertEqual(self.archive.recordArtworkFile(request), old_file | {"name": renamed["name"]})
+                self.assertEqual(Path(old_file["path"]).read_bytes(), self.art.read_bytes())
+                with self.assertRaises(ArchiveError) as unconfirmed:
+                    self.archive.deleteRecordArtwork(request | {"confirm": 1})
+                self.assertEqual(unconfirmed.exception.code, "deletion_confirmation_required")
+                other = images[(index + 1) % len(images)]
+                with self.assertRaises(ArchiveError) as cross_record:
+                    self.archive.renameRecordArtwork(asset_request | {"fileId": other["id"]})
+                self.assertEqual(cross_record.exception.code, "file_unavailable")
+                with self.assertRaises(ArchiveError) as cross_record:
+                    self.archive.deleteRecordArtwork(scope | {"fileId": other["id"], "confirm": True})
+                self.assertEqual(cross_record.exception.code, "file_unavailable")
+                removed = self.archive.deleteRecordArtwork(request | {"confirm": True})
+                self.assertEqual(removed["artwork"], [])
+                self.assertEqual(removed["removedFileIds"], [original["id"]])
+                self.assertFalse(Path(old_file["path"]).exists())
+                with self.assertRaises(ArchiveError) as unavailable:
+                    self.archive.recordArtworkFile(request)
+                self.assertEqual(unavailable.exception.code, "file_unavailable")
+        self.assertEqual(self.source.read_bytes(), self.original)
+
+    def test_body_artwork_edits_leave_report_exports_and_user_import_intact(self):
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            self.skipTest("PDF runtime dependencies unavailable")
+
+        scope = {"bodyId": 100}
+        [image] = self.archive.importArtwork(scope | {"filePath": str(self.art)})["artwork"]
+        request = scope | {"fileId": image["id"]}
+        [report] = self.archive.generateDossier(scope | {"artworkId": image["id"]})["reports"]
+        exports = {
+            item["kind"]: Path(self.archive.dossierFile(scope | {"fileId": item["id"]})["path"])
+            for item in report["files"]
+        }
+        originals = {kind: path.read_bytes() for kind, path in exports.items()}
+        self.assertTrue(any(len(page.images) for page in PdfReader(exports["pdf"]).pages))
+        with self.assertRaises(ArchiveError) as empty_title:
+            self.archive.renameArtwork(request | {"title": " "})
+        self.assertEqual(empty_title.exception.code, "input_invalid")
+        with self.assertRaises(ArchiveError) as wrong_body:
+            self.archive.renameArtwork(request | {"bodyId": 101, "title": "Wrong body"})
+        self.assertEqual(wrong_body.exception.code, "file_unavailable")
+        with self.assertRaises(ArchiveError) as wrong_kind:
+            self.archive.deleteArtwork(scope | {"fileId": report["files"][0]["id"], "confirm": True})
+        self.assertEqual(wrong_kind.exception.code, "file_unavailable")
+
+        [renamed] = self.archive.renameArtwork(request | {"title": "Moonrise / The night edge"})["artwork"]
+        self.assertEqual(renamed["title"], "Moonrise / The night edge")
+        materialized = self.archive.dossierFile(request)
+        self.assertEqual(materialized["name"], "Moonrise _ The night edge.png")
+        self.assertEqual(Path(materialized["path"]).read_bytes(), self.art.read_bytes())
+        backup = self.archive.backupCreate({})
+        selector = {"backupId": backup["id"]}
+        inspected = self.archive.backupInspect(selector)
+        self.assertEqual(self.archive.deleteArtwork(request | {"confirm": True})["artwork"], [])
+        self.assertFalse(Path(materialized["path"]).exists())
+        self.assertEqual(self.archive.dossier(scope)["reports"], [report])
+        for kind, path in exports.items():
+            self.assertEqual(path.read_bytes(), originals[kind])
+        with self.assertRaises(ArchiveError) as deleted:
+            self.archive.generateDossier(scope | {"artworkId": image["id"], "mode": "resurvey", "confirmRegeneration": True})
+        self.assertEqual(deleted.exception.code, "file_unavailable")
+        self.archive.backupRestore(selector | {"expectedSha256": inspected["sha256"], "confirmRestore": True})
+        self.assertEqual(self.archive.dossier(scope)["artwork"], [renamed])
+        self.assertEqual(Path(self.archive.dossierFile(request)["path"]).read_bytes(), self.art.read_bytes())
+        self.assertTrue(self.art.is_file())
+        self.assertEqual(self.source.read_bytes(), self.original)
 
 
 if __name__ == "__main__":

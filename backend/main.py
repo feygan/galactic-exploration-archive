@@ -12,6 +12,7 @@ vendor = Path(__file__).resolve().parent / "vendor"
 if vendor.is_dir():
     sys.path.insert(0, str(vendor))
 
+from api_credits import CreditLedger, observe
 from archive import Archive, encode
 from source import ArchiveError
 
@@ -19,12 +20,15 @@ from source import ArchiveError
 OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "route", "mapSettings",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
+    "renameDossier", "renameArtwork", "deleteArtwork",
     "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
-    "eventReport", "generateEventReport", "eventReportFile", "deleteEventReport", "deleteDossier",
-    "stellarReport", "generateStellarReport", "stellarReportFile", "deleteStellarReport",
+    "eventReport", "generateEventReport", "eventReportFile", "deleteEventReport", "deleteDossier", "renameEventReport",
+    "stellarReport", "generateStellarReport", "stellarReportFile", "deleteStellarReport", "renameStellarReport",
     "search", "eventNote", "notifications", "notificationAction",
     "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork", "recordArtworkFile",
+    "renameRecordArtwork", "deleteRecordArtwork",
     "backupList", "backupCreate", "backupInspect", "backupRestore", "backupExport",
+    "apiCreditBalance", "saveApiCreditBalance",
 )
 
 ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport", "generateArtwork", "generateRecordArtwork"}
@@ -81,8 +85,16 @@ def run():
     args = parser.parse_args()
     archive = None
     try:
-        archive = Archive(args.data_dir)
-        result = getattr(archive, args.operation)(read_request())
+        request = read_request()
+        ledger = CreditLedger(args.data_dir)
+        if args.operation == "apiCreditBalance":
+            result = ledger.summary()
+        elif args.operation == "saveApiCreditBalance":
+            result = ledger.save(request)
+        else:
+            archive = Archive(args.data_dir)
+            with observe(ledger):
+                result = getattr(archive, args.operation)(request)
         response = {"ok": True, "result": result}
     except ArchiveError as exc:
         log_error(args.data_dir, args.operation, exc)

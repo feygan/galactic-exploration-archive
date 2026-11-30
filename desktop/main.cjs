@@ -21,13 +21,18 @@ const OPERATIONS = new Set([
   "stellarReport", "generateStellarReport", "deleteStellarReport",
   "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
+  "apiCreditBalance", "saveApiCreditBalance",
+  "renameDossier", "renameEventReport", "renameStellarReport",
+  "renameArtwork", "deleteArtwork", "renameRecordArtwork", "deleteRecordArtwork",
   "backupList", "backupCreate", "backupInspect", "backupRestore"
 ]);
 const LONG_OPERATIONS = new Set([
   "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateRecordArtwork",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
-const REPORT_DELETIONS = new Set(["deleteEventReport", "deleteDossier", "deleteStellarReport"]);
+const ARTIFACT_DELETIONS = new Set([
+  "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteArtwork", "deleteRecordArtwork",
+]);
 const IMPORT_OPERATIONS = new Map([
   ["importDossier", "report"], ["importArtwork", "artwork"], ["importRecordArtwork", "artwork"]
 ]);
@@ -437,7 +442,7 @@ function registerIpc(dataDirectory) {
       importSelections.clear();
       backupSelections.clear();
     }
-    if (REPORT_DELETIONS.has(operation) && result.ok) {
+    if (ARTIFACT_DELETIONS.has(operation) && result.ok) {
       const { removedFileIds, ...manifest } = result.result;
       const deleted = new Set(removedFileIds);
       for (const [key, item] of previewGrants) {

@@ -2,13 +2,13 @@
 
 ## Install and launch
 
-For a new installation, extract `GalacticExplorationArchive-Phase8-Windows-x64.zip` and open **Galactic Exploration Archive.exe** from the extracted **Galactic Exploration Archive** folder. The ZIP includes the Electron and Python runtimes and the report viewer. Keep the files beside the executable together. You can place the folder inside your Aurora installation.
+For a new installation, download the full Windows x64 ZIP from [latest release](https://github.com/feygan/galactic-exploration-archive/releases/latest). Extract it and open **Galactic Exploration Archive.exe** from the extracted **Galactic Exploration Archive** folder. The ZIP includes the Electron and Python runtimes and the report viewer. Keep the extracted files beside the executable. You can place the folder inside your Aurora installation.
 
 The application uses **ArchiveData** beside the executable when that folder is writable. New installations in a protected directory use **%LOCALAPPDATA%\GalacticExplorationArchive\ArchiveData**. Keep your existing ArchiveData folder when updating. To make a manual backup, close the application and copy ArchiveData to another location.
 
 ### Update an existing installation
 
-Close the archive. Extract the update ZIP into the folder **containing** your existing Galactic Exploration Archive folder. Allow Windows to replace the application files. To enrich existing events after upgrading from Phase 7, launch the archive and select **Sync**. Open an event and choose **Generate another report** to use the new format.
+Download the update ZIP from the release you want to install. Updates are cumulative from v1.0.0. Close the archive and extract the ZIP into the folder **containing** your existing Galactic Exploration Archive folder. Allow Windows to replace the application files. Keep your **ArchiveData** folder.
 
 ### Archive data and configuration
 
@@ -17,6 +17,7 @@ Close the archive. Extract the update ZIP into the folder **containing** your ex
 | `resources/app` | Application code, bundled report libraries and the viewer |
 | `resources/python` | Embedded Python runtime supplied by the full Windows package |
 | `ArchiveData/archive.sqlite3` | Imported campaign data, configuration, notes, markers, report and artwork files, and history |
+| `ArchiveData/api-credits.sqlite3` | Saved API credit balance and locally tracked usage for the estimate |
 | `ArchiveData/backups` | Manual, automatic and pre-restore `.gea-backup` files |
 | `ArchiveData/dossier-files` | Regenerated preview and export copies |
 | `ArchiveData/diagnostics.log` | Recent archive worker errors |
@@ -68,7 +69,7 @@ Use the artwork controls to import your own image or prepare an editable prompt 
 
 Optional hosted text and image generation uses the explicit model IDs entered in **Settings → AI and artwork**. Set the Windows environment variable `OPENAI_API_KEY`, restart the archive, and enable OpenAI there. The archive sends the approved report facts or the prompt only when you choose the hosted action. Offline generation needs no credentials.
 
-Choose **API credit balance** in the sidebar below **Latest sync summary**, or **View API credit balance** in the settings panel, to open the OpenAI API Billing Overview in your default browser. Sign in and select the API organisation your key belongs to if prompted.
+In **Settings → API credits**, use **View API credit balance** to open OpenAI’s Billing Overview. Enter the displayed US dollar balance and choose **Save credit balance**. The sidebar shows an estimate based on the Archive’s subsequent OpenAI requests. Settings shows the latest priced use and flags requests whose cost could not be determined. Save a fresh balance after a credit renewal, top-up or spending elsewhere.
 
 ## System and star reports
 
@@ -92,7 +93,9 @@ The report opens with the date, location, verified participants and source. **Ev
 
 Both writing methods can add a **Dramatised reconstruction**. The offline method uses locally written scenes. OpenAI can write a longer scene with invented dialogue, crew, and plausible details. Treat the labelled scene as campaign fiction. Verified facts and dated context are available in the PDF and its JSON export.
 
-Use the viewer to zoom, navigate, print, or export PDF and JSON. Generate a new version when you want to pull in evidence from a later sync. In an event report or planetary dossier, select a version in the report history and choose **Delete report**. Confirm to remove that version from the archive. Linked artwork and previously exported copies stay available.
+Use the viewer to zoom, navigate, print, or export PDF and JSON. Generate a new version when you want to pull in evidence from a later sync. Select a version in the report history and choose **Rename report** to set its archive title and suggested export filename, or confirm **Delete report** to remove that version. The original PDF text and JSON contents are part of the saved revision.
+
+In an artwork gallery, select an image to rename it or confirm its deletion. This works for body, event, system and star artwork. Deleting a gallery image leaves artwork already embedded in a saved PDF available in that report.
 
 ## Historical Archive
 
