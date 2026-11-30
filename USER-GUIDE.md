@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.7.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.8.0 interface.
 
 ## Contents
 
@@ -73,6 +73,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Open the right gallery](#open-the-right-gallery)
   - [Import and preview an image](#import-and-preview-an-image)
   - [Prepare an illustration prompt](#prepare-an-illustration-prompt)
+  - [Illustrate a specific event report](#illustrate-a-specific-event-report)
   - [Generate an image with OpenAI](#generate-an-image-with-openai)
   - [Include an image in a report](#include-an-image-in-a-report)
   - [Rename, reuse, or delete artwork](#rename-reuse-or-delete-artwork)
@@ -424,7 +425,7 @@ These reports open with the account, include a fictional section titled **An ima
 
 **Evidence for reports** in an event's details shows the context available for that event. The Archive can work from a retained Aurora log entry, a civilisation's recorded discovery, or an observation made when comparing syncs. A sync observation uses the day it was observed. Supporting records carry their own dates, so a current observation can appear alongside an earlier event.
 
-An event report presents a briefing with the date, location, source, and available participants. Terrain reports can use the recorded change and cause when the source provides them, along with dated body, survey, or colony context. Discovery reports can include documented ship, fleet, and commander activity. The Archive credits a ship or commander for a discovery only when it finds an unambiguous historical match. Some reports include a separately labelled **Dramatised reconstruction**. Treat that scene as campaign fiction.
+An event report presents a briefing with the date, location, source, and available participants. Research accounts can use the project's recorded purpose and the site and people in the log. A personnel account can use the posting recorded at the time and distinguish death, retirement and long-term illness. A mining account distinguishes the exhaustion of one named mineral from the exhaustion of every deposit on that body. Terrain reports can use the recorded change and cause. For discoveries, the Archive credits a ship or commander when it finds an unambiguous historical match. Supporting records and later observations carry their own dates. Some reports include a separately labelled **Dramatised reconstruction**. Treat that scene as campaign fiction.
 
 | Report style | Typical use |
 | --- | --- |
@@ -497,9 +498,15 @@ Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose
 | Star | **Stellar portrait** centres the full stellar disc. **Photosphere study** moves in close to the limb and visible structure. **Observatory illustration** depicts the selected star in a telescope-style view against deep space. |
 | Event | **Historical reconstruction** depicts the recorded event as a scene. **Editorial illustration** focuses on the verified subject. **Documentary study** uses a restrained style and avoids invented people, ship markings, and organisations. |
 
-The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the event's title, category, location, and recorded date. The resulting image is an illustration of the record.
+The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the recorded subject, site, participants and outcome where available. The image prompt asks for a single scene that can sit alongside the report's own captions.
 
 You can edit the prompt or write your own, up to 4,000 characters. Load a fresh prompt after changing the style to use that style's suggested wording. A body dossier labels this action **Reset to prepared prompt** once the field contains text. Imports and prepared prompts work offline, so you can copy the prompt into another tool and import the finished picture later.
+
+### Illustrate a specific event report
+
+1. Open the event report revision you want to illustrate and choose **Event artwork**. **Illustration source** shows which revision the gallery is using.
+2. Choose **Historical reconstruction** to build its prompt around the report's fictional scene when one exists. Choose **Editorial illustration** to use the subject of the report's account. **Documentary study** starts from the recorded evidence. You can select **Event record** as the source to work straight from the event.
+3. Review the prepared prompt and generate or import a picture. Choose **Use in event report** on the gallery image. When a source revision is available, **Create illustrated revision** keeps that report's wording and adds the picture to a new PDF. From an event with no report, the action opens the report form with the picture selected.
 
 ### Generate an image with OpenAI
 
@@ -556,6 +563,8 @@ Expand **Evidence for reports** to see details grouped with the event, related e
 Choose **Dismiss** to move one suggestion to **Reviewed**. Select it there and choose **Restore to inbox** when its type is enabled. Dismissing a suggestion keeps its event in history.
 
 **Ignore event type** opens a confirmation for the entire category. To change this preference, use **Event preferences** in the inbox or go to **Settings → Event suggestions**. Checked types can appear in the inbox. Re-enabling a type resumes future suggestions and can bring back pending entries hidden by the setting. Entries imported while that type was ignored remain available under **Reviewed** and in history.
+
+In **Settings → Event suggestions**, turn on **Hide events about unassigned personnel** to remove pending suggestions when the original event explicitly records the person as unassigned. The rule applies across event types. Events with an active posting or no reliable assignment information remain eligible. You can still find records in the Historical Archive, and can turn the option off to restore eligible suggestions.
 
 ### Pin an event and save a personal note
 
@@ -638,6 +647,7 @@ The links at the top of **Settings** jump to the corresponding card. Each card w
 
 - **Database** changes the path used for future imports. See [Move or replace the database file](#move-or-replace-the-database-file).
 - **Events** controls which recorded categories the Events inbox suggests. An enabled checkbox allows suggestions in that category. Categories appear as the Archive imports relevant records. The [Historical Archive](#historical-archive) still contains the events you hide from the inbox.
+- **Hide events about unassigned personnel** filters pending suggestions using the assignment recorded at the time of the event. See [Dismiss, restore and ignore suggestions](#dismiss-restore-and-ignore-suggestions).
 
 ### AI and artwork
 

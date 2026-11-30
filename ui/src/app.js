@@ -35,6 +35,7 @@ const view = {
   milestoneId: null,
   focusNote: false,
   eventReportId: null,
+  eventReportArtworkId: null,
   dossierReportId: null,
   eventReportReturn: 'events',
   stellarReportId: null,
@@ -147,7 +148,7 @@ const stellarReport = createStellarReportView({
 });
 const artwork = createArtworkView({
   request, ...reportFiles, pickFile: options => window.archive.pickFile(options),
-  onBack: backFromArtwork, onOpenSystem: openSystem, onUseInReport: useStarArtworkInReport,
+  onBack: backFromArtwork, onOpenSystem: openSystem, onUseInReport: useArtworkInReport,
 });
 const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem });
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
@@ -214,10 +215,11 @@ function openHistory(eventId = null, milestoneId = null) {
   navigate('history');
 }
 
-function openEventReport(eventId, reportId = null) {
+function openEventReport(eventId, reportId = null, artworkId = null) {
   view.eventReportReturn = ['history', 'search', 'notifications'].includes(view.page) ? view.page : 'events';
   view.eventId = eventId;
   view.eventReportId = reportId;
+  view.eventReportArtworkId = artworkId;
   navigate('event-report');
 }
 
@@ -259,7 +261,15 @@ function backFromArtwork() {
   navigate(origin.page);
 }
 
-function useStarArtworkInReport({ systemId, starId, artworkId }) {
+function useArtworkInReport({ eventId, reportId, systemId, starId, artworkId }) {
+  if (eventId) {
+    if (view.artworkReturn?.page === 'event-report') {
+      view.eventReportId = reportId ?? view.artworkReturn.reportId;
+      view.eventReportArtworkId = artworkId;
+      navigate('event-report');
+    } else openEventReport(eventId, reportId, artworkId);
+    return;
+  }
   if (view.artworkReturn?.page === 'stellar-report' && view.systemId === systemId && view.starId === starId) {
     view.stellarReportArtworkId = artworkId;
     backFromArtwork();
@@ -314,16 +324,19 @@ function renderExploration(previousMount) {
       revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
       eventId: view.page === 'history' ? view.historyEventId : view.eventId,
       reportId: reportIds[view.page],
-      draftArtworkId: view.page === 'stellar-report' ? view.stellarReportArtworkId : null,
+      draftArtworkId: view.page === 'stellar-report' ? view.stellarReportArtworkId :
+        view.page === 'event-report' ? view.eventReportArtworkId : null,
       milestoneId: view.milestoneId,
       focusSystemId: view.focusMapSystemId,
       targetKind: view.artworkKind, targetId: view.artworkId,
+      sourceReportId: view.artworkKind === 'event' && view.artworkReturn?.page === 'event-report' ? view.artworkReturn.reportId : null,
       returnPage: view.artworkReturn?.page,
       query: view.searchQuery,
       focusNote: view.focusNote,
     });
     if (view.page === 'map') view.focusMapSystemId = null;
     if (view.page === 'events') view.focusNote = false;
+    if (view.page === 'event-report') view.eventReportArtworkId = null;
     if (view.page === 'stellar-report') view.stellarReportArtworkId = null;
     return;
   }
@@ -740,6 +753,10 @@ root.addEventListener('change', event => {
       break;
     case 'event-category':
       void saveEventCategory(control.dataset.eventKind, !control.checked);
+      break;
+    case 'hide-unassigned-personnel':
+      void saveSettings({ events: { hideUnassignedPersonnel: control.checked } }, 'Event suggestions updated.')
+        .then(() => root.querySelector('[data-change="hide-unassigned-personnel"]')?.focus());
       break;
     case 'sync-notifications':
       void saveSettings({ notifications: { syncResults: control.checked } }, 'Notification preferences saved.');

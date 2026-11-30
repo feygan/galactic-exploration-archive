@@ -333,6 +333,8 @@ function settingsPage(state, view) {
     <section class="widget settings-card" id="settings-events" aria-labelledby="event-settings-heading">
       <div class="widget-header">${icon('events', 18)}<h2 id="event-settings-heading" tabindex="-1">Event suggestions</h2></div>
       <p>Choose which types of events should appear in your inbox. All recorded events stay available in the Historical Archive.</p>
+      <label class="check-line"><input type="checkbox" data-change="hide-unassigned-personnel" aria-describedby="event-assignment-note" ${settings.events?.hideUnassignedPersonnel ? 'checked' : ''} ${view.busy ? 'disabled' : ''}> Hide events about unassigned personnel</label>
+      <p id="event-assignment-note" class="field-note">Applies across event types when the record confirms the person was unassigned at the time.</p>
       ${categories.length ? `<div class="form-grid">${categories.map(category => `<label class="check-line">
         <input type="checkbox" data-change="event-category" data-event-kind="${escapeText(category.id)}"
           ${category.ignored ? '' : 'checked'} ${view.busy ? 'disabled' : ''}> ${escapeText(category.label)}

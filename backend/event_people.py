@@ -12,15 +12,11 @@ RETIREMENT = re.compile(
     r"(?:\. Current Assignment: *([^\r\n]{1,200}))?\.?", re.IGNORECASE,
 )
 HEALTH_ASSIGNMENT = re.compile(
-    r"\. (Current Assignment|Assignment prior to death|Assignment prior to retirement): *([^\r\n]{1,200})$",
+    r"[.]\s+(Current Assignment|Assignment prior to death|Assignment prior to retirement): *([^\r\n]{1,200})$",
     re.IGNORECASE,
 )
 COMMAND_ASSIGNMENT = re.compile(
     r"([^\r\n]{1,160}?) assigned as Commanding Officer of ([^\r\n]{1,180}?)\.?", re.IGNORECASE,
-)
-RECORDED_ASSIGNMENT = re.compile(
-    r"(?:Unassigned|C\.O\. .{1,180}|(?:Research Project|Administrative Command|Fleet Commander): .{1,180})",
-    re.IGNORECASE,
 )
 PRODUCTION = re.compile(r"Production of ([^\r\n]{1,160}?) completed at ([^\r\n]{1,160}?)\.?", re.IGNORECASE)
 SHIP_BUILD = re.compile(
@@ -93,6 +89,13 @@ class EventPeople:
             return
         if project not in self.tech_records:
             self.tech_records[project] = self.tech_definition(project)
+        for row in self.tech_records[project]:
+            field = {
+                "Research field in the technology catalogue": "researchField",
+                "Project description in the technology catalogue": "researchPurpose",
+            }.get(row["label"])
+            if field:
+                details[field] = row["value"]
         leads = [short_text(item.get("name")) for item in details.get("participants", ()) if item.get("role") == "Science team lead"]
         current = []
         if len(leads) == 1 and leads[0]:
@@ -179,10 +182,12 @@ class EventPeople:
             assignment_label = label.capitalize() if label.casefold().startswith("assignment prior") else "Assignment recorded in the health entry"
         details["participants"] = [{"role": role, "name": name}]
         assignment = short_text(assignment, 200).rstrip(".")
-        if not RECORDED_ASSIGNMENT.fullmatch(assignment):
+        if not assignment or assignment.casefold() in {"none", "unknown", "not recorded", "n/a"}:
             return
-        target = assignment[5:] if assignment.startswith("C.O. ") else ""
+        target = assignment[5:] if assignment.casefold().startswith("c.o. ") else ""
         display = f"Commanding officer of {target}" if target else assignment
+        details["assignmentAtEvent"] = display
+        details["personnelAssignmentStatus"] = "unassigned" if assignment.casefold() == "unassigned" else "assigned"
         details.setdefault("recordDetails", []).append(fact(assignment_label, display))
         details.setdefault("logText", message)
         if target:

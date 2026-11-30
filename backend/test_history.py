@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from archive import Archive
+from history import unassigned_personnel
 from source import ArchiveError
 from test_archive import make_game_file
 
@@ -55,6 +56,65 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.research_events()[0]["inboxStatus"], "ignored")
         self.archive.eventAction({"eventId": new["id"], "action": "restore"})
         self.assertEqual(self.research_events()[0]["inboxStatus"], "pending")
+
+    def test_unassigned_personnel_override_is_reversible_and_preserves_history(self):
+        self.assertFalse(self.archive.state({})["settings"]["events"]["hideUnassignedPersonnel"])
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO DIM_EventType VALUES (99, 'Commander Health'), (292, 'Retirement');
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 518400, 7, 292, 'Administrator Alden has retired from government service at the age of 61. Current Assignment: Unassigned', 0, 0),
+                    (8, 123, 0, 518400, 7, 99, 'Scientist Bhatt has died of natural causes. Assignment prior to death: Unassigned', 0, 0),
+                    (8, 123, 0, 518400, 7, 292, 'Lieutenant Cato has retired from the service at the age of 63. Current Assignment: Cargo Transport Alpha', 0, 0),
+                    (8, 123, 0, 518400, 7, 292, 'Lieutenant Deniz has retired from the service at the age of 64.', 0, 0);
+            """)
+        self.archive.sync({})
+        initial = self.archive.events({})
+        people = {row["evidence"]["commanderName"].split()[-1]: row["id"] for row in initial["events"] if "commanderName" in row["evidence"]}
+        hidden = {people["Alden"], people["Bhatt"]}
+        initial_ids = {row["id"] for row in initial["suggestions"]}
+        self.assertTrue(hidden <= initial_ids)
+
+        self.archive.eventAction({"eventId": people["Cato"], "action": "dismiss"})
+        updated = self.archive.settings({"events": {"hideUnassignedPersonnel": True}})
+        self.assertTrue(updated["settings"]["events"]["hideUnassignedPersonnel"])
+        self.assertEqual(updated["dashboard"]["outstandingSuggestions"], len(initial_ids) - 3)
+        self.assertTrue(hidden.isdisjoint(row["id"] for row in updated["dashboard"]["significantEvents"]))
+        reopened = Archive(self.archive.file.parent)
+        visible = reopened.events({})
+        self.assertEqual({row["id"] for row in visible["suggestions"]}, initial_ids - hidden - {people["Cato"]})
+        self.assertEqual({row["id"] for row in visible["events"] if row["inboxStatus"] == "filtered-unassigned"}, hidden)
+        self.assertTrue(hidden <= {row["id"] for row in reopened.history({})["timeline"]})
+        reopened.eventAction({"eventId": people["Alden"], "action": "saveToJournal"})
+        self.assertIn(people["Alden"], {row["id"] for row in reopened.history({})["journal"]})
+        self.assertTrue(hidden.isdisjoint(row["id"] for row in reopened.events({})["suggestions"]))
+
+        with self.assertRaises(ArchiveError):
+            reopened.settings({"events": {"hideUnassignedPersonnel": "false"}})
+        reopened.settings({"events": {"hideUnassignedPersonnel": False}})
+        self.assertEqual({row["id"] for row in reopened.events({})["suggestions"]}, initial_ids - {people["Cato"]})
+
+    def test_unassigned_personnel_evidence_works_across_categories(self):
+        explicit = {"kind": "production", "evidence": {"personnelAssignmentStatus": "unassigned"}}
+        self.assertTrue(unassigned_personnel(explicit))
+        evidence = {
+            "source": "save-log", "personnelAssignmentStatus": "unknown",
+            "participants": [{"name": "Scientist Singh"}],
+            "recordDetails": [{"label": "Assignment prior to death", "value": "Unassigned"}],
+        }
+        self.assertFalse(unassigned_personnel({"evidence": evidence}))
+        del evidence["personnelAssignmentStatus"]
+        self.assertTrue(unassigned_personnel({"evidence": evidence}))
+        evidence["logText"] = "Scientist Singh has died. Assignment prior to death: Research Project: Navigation."
+        self.assertFalse(unassigned_personnel({"evidence": evidence}))
+        evidence["logText"] = "Scientist Singh has died. Assignment prior to death: Unassigned."
+        evidence["participants"].append({"name": "Captain Terry"})
+        self.assertFalse(unassigned_personnel({"evidence": evidence}))
+        evidence = {"source": "save-log", "commanderName": "Scientist Singh", "currentContext": {
+            "facts": [{"label": "Current assignment", "value": "Unassigned"}],
+        }}
+        self.assertFalse(unassigned_personnel({"evidence": evidence}))
 
     def test_discovery_dates_and_original_snapshots_survive_later_syncs(self):
         historical = self.archive.history({})

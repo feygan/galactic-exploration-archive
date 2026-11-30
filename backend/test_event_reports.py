@@ -160,6 +160,61 @@ class EventReportTests(unittest.TestCase):
         self.assertNotIn("survey driver", str(report["evidence"]))
         self.assertEqual(report["provenance"]["fiction"]["method"], "local")
 
+    def test_research_opening_stays_specific_with_hosted_continuation(self):
+        event = EVENT | {"evidence": {
+            "source": "save-log", "researchProject": "Genome Sequence Research", "researchLead": "Ada Reed",
+            "reportedLocation": "Earth", "currentContext": {"gameDate": "2255-01-02", "facts": [
+                {"label": "Project description in the technology catalogue", "value": "Background technology for further in-game genetics research."},
+                {"label": "Research field in the technology catalogue", "value": "Biology / Genetics"},
+                {"label": "Ada's current assignment", "value": "Later Study"},
+            ]},
+        }}
+        narrative = {"account": ["The catalogue places the completed work within the broader genetics programme."],
+                     "vignette": "The technician left the bench lamp on for the next shift.", "model": "gpt-6.2-sol"}
+        with patch("event_reports.generate_event_narrative", return_value=narrative) as provider, \
+             patch("event_reports.render_event_pdf", return_value=b"pdf"):
+            report = compose_event_report(event=event, campaign=CAMPAIGN, provider="openai", model=narrative["model"])["document"]
+        evidence = provider.call_args.args[0]
+        self.assertIn("Ada Reed completed Genome Sequence Research on Earth in Sol on 23 September 2254", evidence["eventLead"])
+        self.assertIn("Background technology", evidence["researchPurpose"])
+        self.assertEqual(evidence["researchField"], "Biology / Genetics")
+        self.assertNotIn("Later Study", evidence["eventLead"])
+        self.assertEqual(report["sections"][0]["paragraphs"], [evidence["eventLead"], *narrative["account"]])
+        self.assertEqual(report["sections"][-1]["paragraphs"], [narrative["vignette"]])
+
+    def test_offline_personnel_and_mineral_report_preserve_outcome(self):
+        health = EVENT | {"kind": "commander-health", "title": "Commander health event", "systemName": None,
+                          "evidence": {"source": "save-log", "commanderName": "Scientist Ellis Vale",
+                                       "healthObservation": "died of natural causes", "healthOutcome": "death",
+                                       "recordDetails": [{"label": "Assignment prior to death", "value": "Unassigned"}]}}
+        report = prepare_event_report(event=health, campaign=CAMPAIGN)
+        self.assertEqual(report["headline"], "Scientist Ellis Vale dies of natural causes")
+        self.assertEqual(report["evidence"]["personnelAssignmentStatus"], "unassigned")
+        self.assertIn("no active assignment", str(report["sections"][0]))
+        self.assertIn("share a memory", str(report["sections"][-1]))
+        self.assertNotIn("relief officer", str(report["sections"]))
+
+        event = EVENT | {"kind": "mineral-exhaustion", "systemName": "Lalande 21185", "evidence": {
+            "source": "save-log", "mineral": "Neutronium", "bodyName": "Lalande 21185 II", "eventTypeId": 376,
+        }}
+        report = prepare_event_report(event=event, campaign=CAMPAIGN)
+        self.assertEqual(report["headline"], "Neutronium deposits exhausted on Lalande 21185 II")
+        self.assertIn("all mineral deposits", str(report["sections"][0]))
+        self.assertNotIn("closed", str(report["sections"][0]))
+        limited = prepare_event_report(event=event | {"evidence": event["evidence"] | {"eventTypeId": 66}}, campaign=CAMPAIGN)
+        self.assertNotIn("all mineral deposits", str(limited["sections"][0]))
+
+    def test_mineral_exhaustion_direction_and_boolean_are_sent_to_provider(self):
+        evidence = EVENT | {"source": "save-log", "template": "colonial", "kind": "mineral-exhaustion", "mineral": "Neutronium",
+                            "bodyName": "Lalande 21185 II", "allDepositsExhausted": False}
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "fake-event-report-test-key"}):
+            transport = account_transport()
+            generate_event_narrative(evidence, model="gpt-6.2-sol", transport=transport)
+        facts = json.loads(transport.payload["input"])
+        self.assertEqual(facts["bodyName"], "Lalande 21185 II")
+        self.assertIs(facts["allDepositsExhausted"], False)
+        self.assertIn("Exhaustion alone does not establish closure", transport.payload["instructions"])
+
 
 if __name__ == "__main__":
     unittest.main()

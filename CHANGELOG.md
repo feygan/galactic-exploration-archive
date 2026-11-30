@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.8.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.8.0)
+
+### Event suggestions, reports and artwork
+
+- Turn on **Hide events about unassigned personnel** under **Settings → Event suggestions**. The inbox uses the assignment recorded at the time of the event. Hidden suggestions are still available in the Historical Archive.
+- Event reports use specific source evidence about the subject, location, people, assignment and outcome. Later observations are dated separately from the event.
+- Open **Event artwork** from a saved report to use that revision as the illustration source. The gallery can also prepare an illustration from the event record. Use the resulting artwork in a report PDF.
+
 ## [v1.7.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.7.0)
 
 ### System Explorer body icons

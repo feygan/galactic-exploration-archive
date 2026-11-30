@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from archive import Archive
+from event_artwork import prepared_prompt
 from source import ArchiveError
 from test_archive import make_game_file
 
@@ -89,6 +90,92 @@ class RecordArtworkTest(unittest.TestCase):
         export = next(file for file in result["reports"][0]["files"] if file["kind"] == "json")
         path = self.archive.eventReportFile({"eventId": event_id, "fileId": export["id"]})["path"]
         self.assertEqual(json.loads(Path(path).read_text(encoding="utf-8"))["artworkId"], image_id)
+
+    def test_event_prompt_and_illustrated_revision_use_the_selected_version(self):
+        event_id = self.event["targetId"]
+        key = {"eventId": event_id}
+        narrative = {"account": ["The milestone closed one line of enquiry."], "model": "test-narrative"}
+        first_scene = "An analyst turned a brass dial beside the sample drawer."
+        second_scene = "The doorway framed a crowded waiting room."
+        with patch("dossier.provider_model", return_value="test-narrative"), patch(
+            "event_reports.generate_event_narrative",
+            side_effect=[narrative | {"vignette": scene} for scene in (first_scene, second_scene)],
+        ), patch("event_reports.render_event_pdf", return_value=b"%PDF-fixture"):
+            [first] = self.archive.generateEventReport(key | {"provider": "openai"})["reports"]
+            second, _first = self.archive.generateEventReport(key | {
+                "provider": "openai", "confirmRegeneration": True,
+            })["reports"]
+            discovery = self.archive.events({"category": "discovery"})["events"][0]
+            [unrelated] = self.archive.generateEventReport({"eventId": discovery["id"]})["reports"]
+
+        request = self.event | {"sourceReportId": first["id"]}
+        self.assertEqual(self.archive.recordArtwork(self.event)["sourceReport"]["id"], second["id"])
+        self.assertEqual(self.archive.recordArtwork(request)["sourceReport"]["id"], first["id"])
+        prepared = self.archive.recordArtworkPrompt(request)["prompt"]
+        self.assertIn(first_scene, prepared)
+        self.assertNotIn(second_scene, prepared)
+        self.assertNotIn(first_scene, self.archive.recordArtworkPrompt(self.event)["prompt"])
+        self.assertNotIn(first_scene, self.archive.recordArtworkPrompt(request | {"style": "documentary-study"})["prompt"])
+        with self.assertRaises(ArchiveError) as wrong_report:
+            self.archive.recordArtworkPrompt(self.event | {"sourceReportId": unrelated["id"]})
+        self.assertEqual(wrong_report.exception.code, "report_unavailable")
+
+        provider_response = {"image_bytes": self.art.read_bytes(), "provider": "openai", "model": "test-image"}
+        direction = "Show a warmly lit instrument and a quiet workspace."
+        with patch("dossier.provider_model", return_value="test-image"), patch("ai_provider.generate_artwork", return_value=provider_response) as provider:
+            [image] = self.archive.generateRecordArtwork(request | {"prompt": direction})["artwork"]
+            self.assertIn(prepared, provider.call_args.args[0])
+            self.assertIn(direction, provider.call_args.args[0])
+            self.assertEqual(image["settings"]["sourceReportId"], first["id"])
+            self.assertEqual(image["prompt"], direction)
+            record_art, _photo = self.archive.generateRecordArtwork(self.event | {
+                "prompt": direction, "confirmRegeneration": True,
+            })["artwork"]
+            self.assertNotIn("sourceReportId", record_art["settings"])
+            self.assertNotIn(first_scene, provider.call_args.args[0])
+
+        def document(report):
+            registration = next(file["id"] for file in report["files"] if file["kind"] == "json")
+            path = self.archive.eventReportFile(key | {"fileId": registration})["path"]
+            return json.loads(Path(path).read_text(encoding="utf-8"))
+
+        with patch("event_reports.generate_event_narrative") as text_provider, patch(
+            "event_reports.render_event_pdf", return_value=b"%PDF-illustrated",
+        ) as render:
+            illustrated, *_history = self.archive.generateEventReport(key | {
+                "sourceReportId": first["id"], "artworkId": image["id"], "confirmRegeneration": True,
+            })["reports"]
+            text_provider.assert_not_called()
+            self.assertEqual(render.call_args.kwargs["artwork"], self.art.read_bytes())
+        new_document, old_document = document(illustrated), document(first)
+        self.assertEqual(new_document["sections"], old_document["sections"])
+        self.assertEqual(new_document["briefing"], old_document["briefing"])
+        self.assertEqual(new_document["artworkSourceReportId"], first["id"])
+        self.assertEqual(new_document["artworkId"], image["id"])
+        self.assertNotIn("artworkId", old_document)
+
+    def test_artwork_targets_the_actual_subject_and_outcome(self):
+        event = {"id": "fixture", "gameDate": "2254-04-25", "provenance": "aurora-log"}
+        research = event | {"kind": "research", "title": "Research completed", "systemName": "Sol", "evidence": {
+            "source": "save-log", "researchProject": "Genome Sequence Research", "researchSite": "Earth",
+            "researchLead": "Ada Reed", "locationLabel": "Earth, Sol",
+        }}
+        death = event | {"kind": "commander-health", "title": "Commander health event", "evidence": {
+            "source": "save-log", "healthObservation": "died of natural causes", "healthOutcome": "death",
+            "commanderName": "Scientist Ellis Vale", "personnelAssignmentStatus": "unassigned",
+        }}
+        mine = event | {"kind": "mineral-exhaustion", "title": "All mineral deposits exhausted", "evidence": {
+            "source": "save-log", "bodyName": "Lalande 21185 II", "mineral": "Neutronium", "allDepositsExhausted": True,
+        }}
+        for record, details in ((research, ("Genome Sequence Research", "Earth, Sol", "sequence-analysis")),
+                                (death, ("died of natural causes", "records a death", "Exclude invented symptoms")),
+                                (mine, ("Lalande 21185 II", "Neutronium", "spent working face"))):
+            with self.subTest(kind=record["kind"]):
+                prompt = prepared_prompt(record, "historical-reconstruction")
+                for detail in details:
+                    self.assertIn(detail, prompt)
+                self.assertIn("without archive UI, page layout, panels", prompt)
+                self.assertLessEqual(len(prompt), 4000)
 
     def test_generation_requires_approval_and_keeps_original_image(self):
         original = self.archive.importRecordArtwork(self.system | {"filePath": str(self.art)})["artwork"][0]

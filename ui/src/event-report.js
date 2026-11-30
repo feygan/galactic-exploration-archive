@@ -185,6 +185,16 @@ function generationForm(record, subject, draft = {}) {
     '</button></footer></form>';
 }
 
+function illustratedRevisionForm(report, artwork) {
+  return '<form class="dossier-dialog-form" data-event-report-generation>' +
+    '<p>Keep the writing from <strong>' + escape(report.title) + '</strong> and add <strong>' +
+    escape(artwork.title ?? artwork.name) + '</strong>. The illustrated revision becomes current and the original stays in Report history.</p>' +
+    '<input type="hidden" name="sourceReportId" value="' + escape(report.id) + '">' +
+    '<input type="hidden" name="artworkId" value="' + escape(artwork.id) + '">' +
+    '<footer class="dossier-dialog-actions">' + button('cancel', 'Cancel', '', '', ' autofocus') +
+    '<button type="submit" class="dossier-button dossier-primary">Create illustrated revision</button></footer></form>';
+}
+
 const eventView = {
   read: 'eventReport',
   generate: 'generateEventReport',
@@ -322,9 +332,14 @@ function createReportView({
     if (record && scope.draftArtworkId) {
       const artworkId = scope.draftArtworkId;
       scope.draftArtworkId = null;
-      if (record.artwork?.some(item => item.id === artworkId)) {
-        generationDraft = { ...generationDraft, artworkId };
-        startDialog();
+      const artwork = record.artwork?.find(item => item.id === artworkId);
+      if (artwork) {
+        const report = subject() === 'event' ? record.reports.find(item => item.id === scope.reportId && item.canIllustrateRevision) : null;
+        if (report) startDialog(report, artwork);
+        else {
+          generationDraft = { ...generationDraft, artworkId };
+          startDialog();
+        }
       }
     }
   }
@@ -459,12 +474,13 @@ function createReportView({
     }
   }
 
-  function startDialog() {
+  function startDialog(report, artwork) {
     const dialog = find('[data-event-report-dialog]');
     if (!record || !dialog || dialog.open || !mayGenerate()) return;
     const subjectLabel = subject();
-    dialog.innerHTML = '<header><h3 id="event-report-dialog-title">Generate ' + subjectLabel +
-      ' report</h3></header>' + generationForm(record, subjectLabel, generationDraft);
+    dialog.innerHTML = '<header><h3 id="event-report-dialog-title">' +
+      (report ? 'Create illustrated revision' : 'Generate ' + subjectLabel + ' report') + '</h3></header>' +
+      (report ? illustratedRevisionForm(report, artwork) : generationForm(record, subjectLabel, generationDraft));
     dialog.showModal();
   }
 
@@ -532,10 +548,11 @@ function createReportView({
     event.preventDefault();
     event.stopPropagation();
     if (busy || !mayGenerate()) return;
-    const { template, provider, artworkId, classification, overrideClassification } = Object.fromEntries(new FormData(event.target));
-    generationDraft = { template, provider, artworkId, classification, overrideClassification };
+    const { template, provider, artworkId, classification, overrideClassification, sourceReportId } = Object.fromEntries(new FormData(event.target));
+    if (!sourceReportId) generationDraft = { template, provider, artworkId, classification, overrideClassification };
     const identity = scope.identity;
-    const options = { ...identity, template, provider, confirmRegeneration: record.reports.length > 0 };
+    const writing = sourceReportId ? { sourceReportId } : { template, provider };
+    const options = { ...identity, ...writing, confirmRegeneration: record.reports.length > 0 };
     if (artworkId) options.artworkId = artworkId;
     if (overrideClassification) options.classification = classification.trim();
     const attempt = scopeVersion;
@@ -549,7 +566,7 @@ function createReportView({
       }
       if (onChanged) void Promise.resolve().then(() => onChanged(identity)).catch(() => {});
       return true;
-    }, 'Report generated and set current.');
+    }, sourceReportId ? 'Illustrated revision saved and set current.' : 'Report generated and set current.');
   }
 
   function print() {

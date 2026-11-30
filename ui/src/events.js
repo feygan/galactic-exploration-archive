@@ -8,6 +8,7 @@ const statusText = {
   pending: 'Needs review',
   dismissed: 'Dismissed',
   ignored: 'Type ignored',
+  'filtered-unassigned': 'Hidden by event preferences',
   generated: 'Report generated',
   reported: 'Report generated',
 };
@@ -72,7 +73,7 @@ function eventName(event, model) {
 function entries(model, view) {
   const matching = [...model.byId.values()].filter(event => {
     if (view.tab === 'inbox' && !model.suggestedIds.has(event.id)) return false;
-    if (view.tab === 'reviewed' && model.suggestedIds.has(event.id)) return false;
+    if (view.tab === 'reviewed' && (model.suggestedIds.has(event.id) || event.inboxStatus === 'filtered-unassigned')) return false;
     return (!view.category || event.kind === view.category) &&
       (!view.systemId || String(event.systemId) === view.systemId);
   });
@@ -526,7 +527,7 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
         view.systemId = '';
         view.eventId = eventId;
         view.tab = model.suggestedIds.has(eventId) ? 'inbox' : 'reviewed';
-        view.page = Math.floor(entries(model, view).findIndex(item => item.id === eventId) / pageSize);
+        view.page = Math.max(0, Math.floor(entries(model, view).findIndex(item => item.id === eventId) / pageSize));
       } else if (!model.byId.has(previous) || !entries(model, view).some(item => item.id === previous)) {
         pickFirst();
       }

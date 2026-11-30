@@ -5,6 +5,7 @@ import json
 import re
 
 import dossier
+import event_artwork
 from exploration import ensure_visible
 from history import event_context, table_exists
 from source import ArchiveError
@@ -48,7 +49,7 @@ def context(conn, record, target_kind, target_id):
         }
     elif target_kind == "event":
         event = event_context(conn, record, target_id)
-        detail = {key: event.get(key) for key in ("title", "systemId", "systemName", "gameDate")}
+        detail = {key: event.get(key) for key in ("title", "summary", "systemId", "systemName", "gameDate")}
         detail["eventKind"] = event["kind"]
     else:
         raise ArchiveError("selection_invalid", "Select a known system, star or historical event for this artwork.")
@@ -77,6 +78,17 @@ def manifest(conn, record, request):
         items = [dossier.asset_manifest(row) | json.loads(row["details"]) for row in rows]
     settings = dossier.preferences(record["settings"])
     styles = STYLES[target_kind]
+    if target_kind == "event":
+        sources = event_artwork.report_options(conn, target_id)
+        requested_report = request.get("sourceReportId")
+        source_report = next((item for item in sources if item["id"] == requested_report), None) if requested_report is not None else (
+            sources[0] if sources else None
+        )
+        if requested_report is not None and source_report is None:
+            raise ArchiveError("report_unavailable", "Select an existing report revision for this event.")
+        detail["reportSources"] = sources
+        if source_report:
+            detail["sourceReport"] = source_report
     return detail | {
         "targetKind": target_kind, "targetId": target_id,
         "styles": [{"id": key, "label": style_label} for key, (style_label, _) in styles.items()],
@@ -110,25 +122,23 @@ def prompt(conn, record, request):
     style = style_value(target_kind, request.get("style"))
     if target_kind == "star":
         return {"style": style, "prompt": star_prompt(record["campaign"], detail, style)}
+    if target_kind == "event":
+        event = event_context(conn, record, target_id)
+        source_report = event_artwork.saved_report(conn, target_id, request.get("sourceReportId"))
+        return {"style": style, "prompt": event_artwork.prepared_prompt(event, style, source_report)}
     caption = STYLES[target_kind][style][1]
-    if target_kind == "system":
-        campaign = record["campaign"]
-        stars = sorted(
-            (star for star in campaign.get("stars", {}).values() if star["systemId"] == target_id),
-            key=lambda star: star["starId"],
-        )
-        evidence = {
-            "system": detail["systemName"],
-            "catalogued stars": [
-                {key: star[key] for key in ("name", "spectralType") if star.get(key)}
-                for star in stars[:12]
-            ],
-        }
-    else:
-        evidence = {
-            "historical event": detail["title"], "category": detail["eventKind"],
-            "location": detail["systemName"], "recorded in-game date": detail["gameDate"],
-        }
+    campaign = record["campaign"]
+    stars = sorted(
+        (star for star in campaign.get("stars", {}).values() if star["systemId"] == target_id),
+        key=lambda star: star["starId"],
+    )
+    evidence = {
+        "system": detail["systemName"],
+        "catalogued stars": [
+            {key: star[key] for key in ("name", "spectralType") if star.get(key)}
+            for star in stars[:12]
+        ],
+    }
     return {
         "style": style,
         "prompt": " ".join((
@@ -173,10 +183,17 @@ def prepare_generation(conn, record, request):
     if not isinstance(size, str) or size not in dossier.SIZES or not isinstance(quality, str) or quality not in dossier.QUALITIES:
         raise ArchiveError("input_invalid", "Choose a supported image size and quality.")
     provider_prompt = artwork_prompt
+    source_report = None
     if target_kind == "star":
         prepared = star_prompt(record["campaign"], detail, style)
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nUse this visual direction within the recorded details and constraints:\n{artwork_prompt}"
+    elif target_kind == "event":
+        event = event_context(conn, record, target_id)
+        source_report = event_artwork.saved_report(conn, target_id, request.get("sourceReportId"))
+        prepared = event_artwork.prepared_prompt(event, style, source_report)
+        if artwork_prompt != prepared:
+            provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the scene and verified facts above.\n{artwork_prompt}"
     conn.rollback()
     try:
         generated = call_provider(provider_prompt, model=model, size=size, quality=quality)
@@ -191,6 +208,9 @@ def prepare_generation(conn, record, request):
     }
     if previous_id:
         settings["previousArtworkId"] = previous_id
+    if source_report:
+        settings["sourceReportId"] = source_report["id"]
+        settings["sourceReportTitle"] = source_report["title"]
     name = detail["title"][:120] + " - " + STYLES[target_kind][style][0] + suffix
     return identity, dossier.new_asset(
         "artwork", name, content, mime, suffix, model=generated["model"], prompt=artwork_prompt, settings=settings,

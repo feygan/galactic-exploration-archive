@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 
 from ai_provider import AIProviderError, EVENT_EVIDENCE_SOURCES, generate_event_narrative
-from event_story import offline_reconstruction, offline_story
+from event_story import documented_lead, offline_reconstruction, offline_story
 from source import ArchiveError
 from survey_report import calendar, display_date, section
 
@@ -40,8 +40,14 @@ ACCOUNT_TITLES = {
 EVENT_FIELDS = (
     "researchProject", "researchLead", "researchSite", "bodyName", "colonyName", "observationType",
     "companyName", "miningOutcome", "productionItem", "shipName", "shipClass", "commanderName",
-    "healthObservation", "mineral", "previousTerrain", "newTerrain", "statedCause",
+    "healthObservation", "mineral", "previousTerrain", "newTerrain", "statedCause", "assignmentAtEvent", "researchField",
 )
+ASSIGNMENT_LABELS = {"assignment at retirement", "assignment prior to death", "assignment prior to retirement",
+                     "assignment recorded in the health entry", "current assignment"}
+RESEARCH_CATALOGUE_LABELS = {
+    "researchField": "Research field in the technology catalogue",
+    "researchPurpose": "Project description in the technology catalogue",
+}
 PARTICIPANT_FIELDS = (
     ("researchLead", "Science team lead"), ("companyName", "Civilian operator"),
     ("commanderName", "Commander"), ("shipName", "Vessel"),
@@ -80,10 +86,26 @@ def approved_discovery_activity(value):
     if not isinstance(value, Mapping):
         return None
     clock_fields = (("gameDate", 10), ("gameDateTime", 32), ("record", 500))
+    activity_fields = (("kind", 100), ("name", 180), *clock_fields)
+    contemporaneous = []
+    entries = value.get("contemporaneous")
+    for item in entries[:10] if isinstance(entries, (tuple, list)) else ():
+        rows = projected_rows([item], activity_fields, 1)
+        if not rows:
+            continue
+        row = rows[0]
+        where = item.get("namesDiscoveredSystem")
+        if type(where) is bool:
+            row["namesDiscoveredSystem"] = where
+        appointment = projected_rows([item.get("lastRecordedAppointment")],
+                                     (("name", 180), ("gameDate", 10), ("gameDateTime", 32)), 1)
+        if appointment and calendar(appointment[0]["gameDate"]):
+            row["lastRecordedAppointment"] = appointment[0]
+        contemporaneous.append(row)
     activity = {
         "eventTime": text(value.get("eventTime"), 32),
         "attributionStatus": text(value.get("attributionStatus"), 80),
-        "contemporaneous": projected_rows(value.get("contemporaneous"), (("kind", 100), ("name", 180), *clock_fields), 10),
+        "contemporaneous": contemporaneous,
         "laterSurvey": projected_rows(value.get("laterSurvey"), (("fleetName", 180), ("bodyName", 160), *clock_fields), 4),
     }
     return activity if any(activity.values()) else None
@@ -111,6 +133,35 @@ def approved_ship_presence(value):
             fleets.append({"fleetName": text(fleet.get("fleetName"), 150), "ships": ships})
     return {"gameDate": value["gameDate"], "shipCount": total, "fleets": fleets,
             "omittedShips": max(0, total - sum(len(fleet["ships"]) for fleet in fleets))}
+
+
+def project_event_outcome(details, source_evidence, kind):
+    if kind in {"retirement", "commander-health"}:
+        if "assignmentAtEvent" not in details:
+            for row in details.get("recordDetails", []):
+                if row["label"].casefold() in ASSIGNMENT_LABELS:
+                    details["assignmentAtEvent"] = row["value"]
+                    break
+        status = source_evidence.get("personnelAssignmentStatus")
+        assignment = details.get("assignmentAtEvent")
+        if status in ("assigned", "unassigned", "unknown"):
+            details["personnelAssignmentStatus"] = status
+        elif assignment:
+            details["personnelAssignmentStatus"] = "unassigned" if assignment.casefold().rstrip(".") == "unassigned" else "assigned"
+        outcome = source_evidence.get("healthOutcome")
+        if kind == "commander-health" and outcome in ("death", "forced-retirement", "ongoing-health-impact", "medical-problem"):
+            details["healthOutcome"] = outcome
+    elif kind == "mineral-exhaustion":
+        all_deposits = source_evidence.get("allDepositsExhausted")
+        if type(all_deposits) is bool:
+            details["allDepositsExhausted"] = all_deposits
+        elif source_evidence.get("eventTypeId") in (66, 376):
+            details["allDepositsExhausted"] = source_evidence["eventTypeId"] == 376
+    elif kind == "research":
+        catalogue = {row["label"]: row["value"] for row in details.get("currentContext", {}).get("facts", [])}
+        for key, label in RESEARCH_CATALOGUE_LABELS.items():
+            if value := text(source_evidence.get(key), 420) or catalogue.get(label):
+                details[key] = value
 
 
 def approved_event_evidence(event, template, civilisation_name=None):
@@ -165,6 +216,8 @@ def approved_event_evidence(event, template, civilisation_name=None):
         rows = projected_rows(latest.get("facts"), fact_fields, 14)
         if rows:
             details["currentContext"] = {"gameDate": latest["gameDate"], "facts": rows}
+    if source == "save-log":
+        project_event_outcome(details, source_evidence, kind)
     if source == "race-discovery":
         if activity := approved_discovery_activity(source_evidence.get("discoveryActivity")):
             details["discoveryActivity"] = activity
@@ -176,12 +229,15 @@ def approved_event_evidence(event, template, civilisation_name=None):
         details["location"] = location
     if name := text(civilisation_name, 180):
         details["civilisationName"] = name
-    return {
+    evidence = {
         "eventId": identifier, "kind": kind, "title": title, "source": source,
         "gameDate": day if calendar(day) else None,
         "systemName": system_name, "summary": text(event.get("summary"), 600) or None,
         "template": template,
     } | details
+    if lead := documented_lead(evidence):
+        evidence["eventLead"] = lead
+    return evidence
 
 
 def colony_profile_evidence(profile):
@@ -256,10 +312,11 @@ def briefing_facts(evidence):
 def record_sections(evidence, account):
     source = evidence["source"]
     sections = []
+    account_text = " ".join(account).casefold()
     if details := evidence.get("recordDetails"):
         in_brief = {item["value"].casefold() for item in briefing_facts(evidence)} | {evidence["title"].casefold()}
         facts = [f"{row['label']}  ·  {row['value']}" for row in details
-                 if row["value"].casefold() not in in_brief and row["value"].casefold() not in " ".join(account).casefold()]
+                 if row["value"].casefold() not in in_brief and row["value"].casefold() not in account_text]
         if facts:
             sections.append(section("Details from the record", "record", *facts))
     if evidence.get("colonyProfile"):
@@ -269,9 +326,12 @@ def record_sections(evidence, account):
             f"{display_date(row['gameDate'])}  ·  {row['title']}. {row['summary']}" for row in related
         )))
     if latest := evidence.get("currentContext"):
-        sections.append(section(f"Archive context · {display_date(latest['gameDate'])}", "record", *(
+        facts = [
             f"{row['label']}  ·  {row['value']}" for row in latest["facts"]
-        )))
+            if row["label"] not in RESEARCH_CATALOGUE_LABELS.values() or row["value"].casefold() not in account_text
+        ]
+        if facts:
+            sections.append(section(f"Archive context · {display_date(latest['gameDate'])}", "record", *facts))
     current = evidence.get("currentContext") or {}
     has_ship_register = any(row["label"] == "Own ships present at latest sync" for row in current.get("facts", []))
     if (presence := evidence.get("currentPresence")) and presence["shipCount"] and not has_ship_register:
@@ -311,7 +371,7 @@ def prepare_event_report(*, event, campaign, branding=None, report_metadata=None
     if narrative:
         model = text(narrative.get("model"), 128) or None
         provider = "openai"
-        account = narrative["account"]
+        account = ([evidence["eventLead"]] if evidence.get("eventLead") else []) + narrative["account"]
         scene = narrative["vignette"]
         provenance["composition"] = "AI-assisted historical account"
         provenance["ai"] = {

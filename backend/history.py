@@ -3,9 +3,10 @@
 from datetime import date, datetime, timezone
 from hashlib import sha256
 import json
+import re
 from uuid import uuid4
 
-from event_context import discovery_context
+from event_context import discovery_context, readable
 from exploration import ensure_visible, map_settings
 from source import ArchiveError, finite_number
 
@@ -28,6 +29,14 @@ CATEGORIES = {
     "ship-destruction": "Ship destruction reports",
     "archaeology": "Archaeological reports",
 }
+ASSIGNMENT_LABELS = {
+    "current assignment", "assignment prior to death", "assignment prior to retirement",
+    "assignment at retirement", "assignment recorded in the health entry",
+}
+FINAL_ASSIGNMENT = re.compile(
+    r"(?:^|[.!?]\s+|\n) *(?:Current Assignment|Assignment prior to death|Assignment prior to retirement): *([^\r\n]{1,200})$",
+    re.IGNORECASE,
+)
 
 
 def encode(value):
@@ -88,6 +97,30 @@ def old_document(event, system_id):
     }
 
 
+def unassigned_personnel(event):
+    evidence = event["evidence"]
+    status = evidence.get("personnelAssignmentStatus")
+    if status is not None:
+        return status == "unassigned"
+
+    # Earlier archive records may only have the assignment in the original log
+    # or its recorded facts. A later snapshot says nothing about this event.
+    if evidence.get("source") != "save-log":
+        return False
+    people = {readable(item.get("name")).casefold() for item in evidence.get("participants", ())}
+    people.add(readable(evidence.get("commanderName")).casefold())
+    people.discard("")
+    if len(people) != 1:
+        return False
+
+    assignments = [fact.get("value") for fact in evidence.get("recordDetails", ())
+                   if readable(fact.get("label")).casefold() in ASSIGNMENT_LABELS]
+    message = evidence.get("logText")
+    if isinstance(message, str) and (match := FINAL_ASSIGNMENT.search(message.strip())):
+        assignments.append(match[1])
+    return bool(assignments) and all(readable(value).rstrip(".").strip().casefold() == "unassigned" for value in assignments)
+
+
 def event_query(conn):
     if not table_exists(conn, "historical_events"):
         return None
@@ -124,6 +157,9 @@ def manifest(row, record):
         status = "generated"
     elif status == "pending" and kind in record.get("ignoredEventCategories", []):
         status = "ignored"
+    elif (status == "pending" and record.get("settings", {}).get("events", {}).get("hideUnassignedPersonnel") is True
+          and unassigned_personnel(event)):
+        status = "filtered-unassigned"
     return event | {
         "systemName": system["name"] if system else None, "bodyId": body_id,
         "reportCount": row["report_count"], "inboxStatus": status, "journal": bool(row["journal"]),
@@ -227,7 +263,8 @@ def inbox(conn, record, request):
 
 def dashboard(conn, record):
     data = inbox(conn, record, {})
-    return len(data["suggestions"]), [event for event in data["events"] if event["kind"] != "discovery"][:8]
+    recent = [event for event in data["events"] if event["kind"] != "discovery" and event["inboxStatus"] != "filtered-unassigned"]
+    return len(data["suggestions"]), recent[:8]
 
 
 def insert_source_event(conn, table, event, ignored):

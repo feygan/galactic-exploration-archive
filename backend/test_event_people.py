@@ -68,6 +68,8 @@ class EventPeopleTest(unittest.TestCase):
         item = self.enrich("retirement", "Lieutenant Example Person has retired from the service at the age of 44. Current Assignment: C.O. Precinct A", {})
         self.assertEqual(item["relatedRecords"][0]["gameDate"], "2254-01-05")
         self.assertEqual(item["recordDetails"][0]["value"], "Commanding officer of Precinct A")
+        self.assertEqual(item["assignmentAtEvent"], "Commanding officer of Precinct A")
+        self.assertEqual(item["personnelAssignmentStatus"], "assigned")
         self.assertEqual(item["ageYears"], 44)
         self.assertNotIn("currentContext", item)
 
@@ -76,12 +78,28 @@ class EventPeopleTest(unittest.TestCase):
                            {"commanderName": "Scientist Example Person", "healthObservation": "died of natural causes"})
         self.assertEqual(item["recordDetails"], [{"label": "Assignment prior to death", "value": "Research Project: Example Study"}])
 
+    def test_assignment_status_distinguishes_unassigned_from_missing_or_named_postings(self):
+        base = "Lieutenant Example Person has retired at the age of 44"
+        for suffix, status in ((". Current Assignment: Unassigned", "unassigned"),
+                               (". Current Assignment: Planetary Governor: Homeworld", "assigned"),
+                               (". Current Assignment: Unassigned Logistics Division", "assigned"),
+                               (". Current Assignment: Unknown", None), ("", None)):
+            with self.subTest(suffix=suffix):
+                item = self.enrich("retirement", base + suffix, {})
+                self.assertEqual(item.get("personnelAssignmentStatus"), status)
+
+        health = self.enrich("commander-health", "Scientist Example Person has died of natural causes. Assignment prior to death: Unassigned",
+                             {"commanderName": "Scientist Example Person", "healthObservation": "died of natural causes"})
+        self.assertEqual(health["personnelAssignmentStatus"], "unassigned")
+
     def test_research_definition_and_current_assignment_have_separate_dated_context(self):
         evidence = {"researchProject": "Example Study", "reportedLocation": "Homeworld",
                     "participants": [{"role": "Science team lead", "name": "Example Scientist"}],
                     "currentContext": {"gameDate": "2254-01-20", "facts": [{"label": "Existing installation", "value": "Laboratory"}]}}
         result = self.enrich("research", "Example research event", evidence)
         self.assertEqual(result["researchLead"], "Example Scientist")
+        self.assertEqual(result["researchField"], "Biology / Genetics")
+        self.assertEqual(result["researchPurpose"], "Catalogue description.")
         context = result["currentContext"]
         self.assertEqual(context["gameDate"], "2254-01-20")
         values = {row["value"] for row in context["facts"]}

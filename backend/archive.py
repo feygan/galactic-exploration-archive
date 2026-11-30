@@ -297,6 +297,7 @@ class Archive:
                 "dossier": dossier.public_preferences(record["settings"]),
                 "branding": branding.public_settings(record),
                 "backups": backup.preferences(record["settings"].get("backups")),
+                "events": {"hideUnassignedPersonnel": False} | record["settings"].get("events", {}),
             },
             "identity": branding.effective_identity(record),
             "identityReview": branding.identity_review(record),
@@ -796,6 +797,7 @@ class Archive:
             dossier.change_preferences(settings, request["dossier"])
         prefer_bool_setting(settings, request, "appearance", "reduceMotion")
         prefer_bool_setting(settings, request, "notifications", "syncResults")
+        prefer_bool_setting(settings, request, "events", "hideUnassignedPersonnel")
         with self.connect(write=True) as conn:
             self.assert_revision(conn, revision)
             self.save_record(conn, revision, record)

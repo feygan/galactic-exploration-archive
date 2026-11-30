@@ -8,6 +8,7 @@ from uuid import uuid4
 import artwork
 import branding
 import dossier
+import event_artwork
 import event_reports
 import report_titles
 from archive_labels import filename
@@ -34,6 +35,7 @@ def manifest(conn, record, event_id):
                 "id": row["id"], "eventId": event_id, "title": names.get(row["id"], data["title"]), "kind": data["kind"],
                 "template": data["template"], "createdAt": row["created_at"], "gameDate": data["gameDate"],
                 "reportIdentifier": data.get("reportIdentifier"), "classification": data.get("classification"),
+                "canIllustrateRevision": event_artwork.can_illustrate_revision(data),
                 "provider": data["provider"], "model": data["model"], "files": [dossier.asset_manifest(asset) for asset in files],
             })
     return {
@@ -86,7 +88,17 @@ def prepare(conn, record, request):
         raise ArchiveError("regeneration_confirmation_required", "Approve a new report revision before regenerating this event.")
     artwork_id = request.get("artworkId")
     picture = artwork.selected_image(conn, record, "event", event["id"], artwork_id) if artwork_id else None
+    source_report = event_artwork.saved_report(conn, event["id"], request.get("sourceReportId"))
+    if source_report and (not picture or not event_artwork.can_illustrate_revision(source_report["document"])):
+        raise ArchiveError("input_invalid", "Choose an existing report and an image to create an illustrated revision.")
     conn.rollback()
+    if source_report:
+        original = source_report["document"]
+        imprint = branding.allocate_report(record, original["template"], original.get("classification"))
+        document = original | {"generatedAtUtc": dossier.timestamp(), "reportIdentifier": imprint["reportIdentifier"],
+                               "artworkId": artwork_id, "artworkSourceReportId": source_report["id"]}
+        pdf = event_reports.render_event_pdf(document, artwork=picture, emblem=branding.emblem_bytes(record))
+        return event["id"], document, report_files(document, pdf)
     provider = request.get("provider", "local")
     if provider not in ("local", "openai"):
         raise ArchiveError("input_invalid", "Choose a supported event report provider.")
@@ -103,10 +115,14 @@ def prepare(conn, record, request):
     document = result["document"]
     if picture:
         document["artworkId"] = artwork_id
+    return event["id"], document, report_files(document, result["pdf"])
+
+
+def report_files(document, pdf):
     name = document["title"] + " " + (document["gameDate"] or "Undated")
     document_bytes = dossier.encode(document).encode("utf-8")
-    return event["id"], document, [
-        dossier.new_asset("pdf", name + ".pdf", result["pdf"], "application/pdf", ".pdf"),
+    return [
+        dossier.new_asset("pdf", name + ".pdf", pdf, "application/pdf", ".pdf"),
         dossier.new_asset("json", name + ".json", document_bytes, "application/json", ".json"),
     ]
 

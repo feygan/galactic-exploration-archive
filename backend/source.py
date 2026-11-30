@@ -11,7 +11,7 @@ import sqlite3
 from time import monotonic
 
 from colony_profiles import CAPABILITIES, capabilities_for, profile_for
-from event_context import link_mining_history, research_site_context, scope_detail, terrain_site_context
+from event_context import fact, link_mining_history, location_label, research_site_context, scope_detail, terrain_site_context
 from event_people import EventPeople
 
 
@@ -74,7 +74,10 @@ EVENT_TYPES = {
     (260, "ancient construct"): ("archaeology", "Ancient Construct reported"),
     (373, "xenoarchaeology research"): ("archaeology", "Xenoarchaeology research reported"),
 }
-MINERAL_EXHAUSTED = re.compile(r"^Deposits of ([\w ]+?) have been exhausted on (.+?)(?:\. |\.?$)", re.I)
+MINERAL_EXHAUSTED = re.compile(
+    r"Deposits of ([\w ]{1,80}?) have been exhausted on ([^\r\n]{1,160}?)(?:\. This body is now exhausted of all deposits)?\.?",
+    re.IGNORECASE,
+)
 COMMANDER_HEALTH = re.compile(
     r"^(.{1,160}?) has (died of natural causes|been killed in an accident|"
     r"developed a (?:(?:severe|serious|significant) )?medical problem)"
@@ -133,25 +136,37 @@ def log_summary(kind, event_type, text, colony, known_body_names):
         if match and log_name(match[1]):
             person, status = log_name(match[1]), match[2].casefold()
             consequence = (match[3] or "").casefold()
+            outcome = "death" if status.startswith(("died", "been killed")) else "medical-problem"
             if consequence.startswith("has forced"):
                 status += " that forced retirement"
+                outcome = "forced-retirement"
             elif consequence.startswith("will affect"):
                 status += " with expected long-term health effects"
-            return f"The player log records that {person} has {status}.", {"commanderName": person, "healthObservation": status}
+                outcome = "ongoing-health-impact"
+            return f"The player log records that {person} has {status}.", {
+                "commanderName": person, "healthObservation": status, "healthOutcome": outcome,
+            }
     if kind == "mineral-exhaustion":
-        match = MINERAL_EXHAUSTED.match(text)
+        match = MINERAL_EXHAUSTED.fullmatch(text)
         if match:
             mineral = next((label for label in MINERAL_NAMES.values() if label.casefold() == match[1].casefold()), None)
             matched_name = match[2].strip().casefold()
-            body_name = known_body_names.get(matched_name)
-            if colony and not body_name and colony["name"].casefold() == matched_name:
-                body_name = colony["name"]
+            body = known_body_names.get(matched_name)
+            if not body and colony and matched_name in (colony["name"].casefold(), colony["bodyName"].casefold()):
+                body = {"bodyId": colony["bodyId"], "name": colony["bodyName"]}
             if mineral:
-                location = f" on {body_name}" if body_name else ""
+                location = f" on {body['name']}" if body else ""
                 summary = f"Aurora recorded exhaustion of {mineral} deposits{location}."
-                if event_type == 376:
+                all_deposits = event_type == 376
+                if all_deposits:
                     summary += " The entry records that the site has exhausted all deposits."
-                return summary, {"mineral": mineral, **({"bodyName": body_name} if body_name else {})}
+                details = {"mineral": mineral, "allDepositsExhausted": all_deposits, "recordDetails": [
+                    fact("Exhausted mineral", mineral),
+                    fact("Scope of deposit exhaustion", "All deposits on the body" if all_deposits else "The named mineral deposit"),
+                ]}
+                if body:
+                    details.update(bodyId=body["bodyId"], bodyName=body["name"], logText=text)
+                return summary, details
     return "Aurora recorded this event in the player's game log.", {}
 
 
@@ -967,7 +982,9 @@ class AuroraSnapshot:
                     terrain_names[label.casefold()] = item if label.casefold() not in terrain_names else None
         body_names = {}
         for body in bodies.values():
-            body_names.setdefault(body["systemId"], {})[body["name"].casefold()] = body["name"]
+            index = body_names.setdefault(body["systemId"], {})
+            name = body["name"].casefold()
+            index[name] = body if name not in index else None
         for row in rows:
             system_id = row["SystemID"] or None
             if system_id is not None and system_id not in systems:
@@ -991,9 +1008,15 @@ class AuroraSnapshot:
                 summary = recorded
                 details.update(specific)
             if kind == "research" and specific:
-                context = research_site_context(colony, snapshot_date)
-                if context:
-                    details["currentContext"] = context
+                site = details["reportedLocation"].casefold()
+                local_body = body_names.get(system_id, {}).get(site)
+                if colony and site in {colony["bodyName"].casefold(), colony["name"].casefold()}:
+                    local_body = bodies.get(colony["bodyId"])
+                    context = research_site_context(colony, snapshot_date)
+                    if context:
+                        details["currentContext"] = context
+                if local_body:
+                    details.update(bodyId=local_body["bodyId"], bodyName=local_body["name"])
             if kind == "terrain" and specific:
                 confirmed = {
                     field: info for field, key in (("previous", "previousTerrain"), ("new", "newTerrain"))
@@ -1008,9 +1031,17 @@ class AuroraSnapshot:
                     supporting = self.related_terrain_reports(game["GameID"], race_id, row, day)
                     if supporting:
                         details["relatedRecords"] = supporting
+            if kind == "mineral-exhaustion" and details.get("bodyId") is not None:
+                details["locationLabel"] = location_label(details["bodyName"], systems[system_id]["name"])
+                matched_colony = colony if colony and colony["bodyId"] == details["bodyId"] else None
+                context = terrain_site_context(bodies.get(details["bodyId"]), matched_colony, snapshot_date)
+                if context:
+                    details["currentContext"] = context
             details = people.enrich(kind, row, details, colony, systems.get(system_id))
             linked_body = {}
-            if colony and clean_text(details.get("bodyName", colony["bodyName"])).casefold() == colony["bodyName"].casefold():
+            if colony and kind not in {"research", "mineral-exhaustion"} and (
+                clean_text(details.get("bodyName", colony["bodyName"])).casefold() == colony["bodyName"].casefold()
+            ):
                 linked_body = {"bodyId": colony["bodyId"], "bodyName": colony["bodyName"]}
             # Source rows have no primary key. Retain identity evidence as a
             # fingerprint, without copying unstructured game messages into the archive.
