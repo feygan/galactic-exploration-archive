@@ -1,0 +1,96 @@
+name: Windows release
+
+on:
+  create:
+  push:
+    branches:
+      - 'release/v*'
+      - 'release-test/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'feygan/galactic-exploration-archive' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && !github.event.created && !github.event.deleted) ||
+       (github.event_name == 'create' && github.event.ref_type == 'branch' &&
+        (startsWith(github.event.ref, 'release/v') || startsWith(github.event.ref, 'release-test/'))))
+    runs-on: windows-2025
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      artifact: ${{ steps.version.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check version
+        id: version
+        shell: pwsh
+        env:
+          RELEASE_EVENT: ${{ github.event_name }}
+        run: |
+          $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'The package version must use X.Y.Z.'
+          }
+          $tag = "v$version"
+          if ($env:RELEASE_EVENT -ne 'workflow_dispatch' -and
+              !$env:GITHUB_REF.StartsWith('refs/heads/release-test/') -and
+              $env:GITHUB_REF -cne "refs/heads/release/$tag") {
+            throw "The release branch must be release/$tag."
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "artifact=windows-packages-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
+      - name: Fetch the pinned Windows runtime
+        shell: pwsh
+        run: |
+          $uri = 'https://github.com/feygan/galactic-exploration-archive/releases/download/v1.10.0/GalacticExplorationArchive-v1.10.0-Windows-x64.zip'
+          Invoke-WebRequest -Uri $uri -OutFile (Join-Path $env:RUNNER_TEMP 'archive-runtime.zip') -MaximumRetryCount 3
+      - name: Build and check both Windows ZIPs
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python -B tools/build_release.py --tag $env:RELEASE_TAG `
+            --runtime-zip (Join-Path $env:RUNNER_TEMP 'archive-runtime.zip') `
+            --output (Join-Path $env:RUNNER_TEMP 'archive-release')
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ steps.version.outputs.artifact }}
+          path: ${{ runner.temp }}/archive-release/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name != 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency:
+      group: windows-release-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/archive-release
+      - name: Publish the release and advance the homepage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        run: python -B tools/publish_release.py "$RELEASE_TAG" "$RUNNER_TEMP/archive-release"

@@ -38,6 +38,18 @@ py -3 -B tools\package_windows.py --update-only `
   --output 'C:\path\to\GalacticExplorationArchive-Update.zip'
 ```
 
+## Publish a release
+
+Prepare the release commit from the current `main`. Set the app version in `package.json`, add that version's entry at the top of `CHANGELOG.md`, and update the current release, both download URLs, and the **New in** section in `README.md`.
+
+Start a dry run in **Actions** on the branch you want to test, or push the commit to a branch under `release-test/`. A dry run builds and checks the full Windows x64 ZIP and the update ZIP. Download both from the run's artifacts.
+
+When the release commit is ready, push it to `release/v<version>`. For example, `release/v1.11.0` matches version `1.11.0` in `package.json`. GitHub Actions verifies the packages, attaches both ZIPs to a draft, and publishes that release. Once the downloads are public, the workflow advances `main` to the release commit so the front page shows the new version and links. GitHub supplies the workflow's short-lived repository credential for the whole release.
+
+The build uses a pinned Windows runtime archive for Electron, portable Python, and the bundled PDF dependencies. When one of those changes, refresh the runtime archive and its SHA-256 pin, then test the new runtime in a dry run.
+
+Apply edits to GitHub workflow files on `main` separately before preparing a versioned release. The repository credential can publish app changes from a release branch that uses the workflow already installed on `main`.
+
 ## Worker interface
 
 Run `python -B backend/main.py <operation> --data-dir <path>` and supply a JSON object on standard input. The result is one JSON response on standard output. `probe`, `setup`, `state`, `sync` and `settings` handle import and configuration. `galaxy`, `system`, `mapSettings` and `route` use the local archive for exploration. Dossiers use the current body record and its archived survey evidence. Events, reports, history, and snapshots are read from the local archive. First-time setup and the explicit Sync action are the import entry points for Aurora data.

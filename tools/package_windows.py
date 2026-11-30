@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import sys
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 APP_NAME = "Galactic Exploration Archive"
@@ -74,7 +74,14 @@ def write_package(output, electron_exe, python_home):
         with ZipFile(part, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
             for item in sorted(app.rglob("*")):
                 if item.is_file():
-                    archive.write(item, item.relative_to(workspace).as_posix())
+                    # Keep retry builds byte-identical even when the checkout is newer.
+                    member = ZipInfo(item.relative_to(workspace).as_posix())
+                    member.create_system = 0
+                    member.external_attr = 0x20
+                    member.compress_type = ZIP_DEFLATED
+                    member.file_size = item.stat().st_size
+                    with item.open("rb") as source, archive.open(member, "w") as destination:
+                        shutil.copyfileobj(source, destination)
         with ZipFile(part) as archive:
             damaged = archive.testzip()
             if damaged:
