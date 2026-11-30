@@ -59,6 +59,8 @@
 .system-star-switch:hover { background: #1a3447; }
 .system-star-switch[aria-pressed="true"] { background: #1b3b49; border-color: #4d8798; color: #bbf5f8; }
 .system-orbit-chart { border: 1px solid #2a4459; border-radius: 9px; overflow: hidden; background: #0b1625; }
+.system-orbit-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+.system-orbit-heading .widget-header { margin-bottom: 0; }
 .system-orbit-svg { display: block; width: 100%; height: auto; overflow: hidden; }
 .system-orbit-ring { fill: none; stroke: #31526c; stroke-width: 1; }
 .system-orbit-ring-active { stroke: #68d8e3; }

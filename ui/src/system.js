@@ -18,6 +18,7 @@ const bodyOrbitSizes = new Map([[2, 20], [4, 22], [5, 24], [7, 15], [9, 19], [11
 const celestialDirectory = '/assets/celestial/';
 const maximumRows = 45;
 const maximumDrawnPlanets = 14;
+const maximumDrawnMoons = 14;
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 const numberFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
 
@@ -108,6 +109,18 @@ function getPlanetScene(planets, selectedBody) {
   return [...drawn.slice(0, -1), selectedBody].sort(orderBodies);
 }
 
+function directMoons(model, bodyId) {
+  return (model.children.get(bodyId) ?? []).filter(body => body.bodyClass === 2);
+}
+
+function moonScene(moons) {
+  const radius = moon => Number.isFinite(moon.radiusKm) && moon.radiusKm > 0 ? moon.radiusKm : 0;
+  return [...moons]
+    .sort((left, right) => radius(right) - radius(left) || orderBodies(left, right) || left.bodyId - right.bodyId)
+    .slice(0, maximumDrawnMoons)
+    .sort(orderBodies);
+}
+
 function orbitMarkup(bodies, selectedBodyId, origin = 'orbit') {
   return bodies.map((body, index) => {
     const fraction = (index + 1) / (bodies.length + 1);
@@ -135,53 +148,85 @@ function orbitMarkup(bodies, selectedBodyId, origin = 'orbit') {
   });
 }
 
+function orbitDiagram(label, grid, marks, centre) {
+  return `<svg class="system-orbit-svg" viewBox="0 0 614 254" role="group" aria-label="${escapeText(label)}">
+    <defs>
+      <pattern id="${grid}" x="0" y="0" width="23" height="23" patternUnits="userSpaceOnUse">
+        <path d="M 23 0 L 0 0 0 23" fill="none" stroke="#244159" stroke-opacity=".52" stroke-width="1"/>
+      </pattern>
+    </defs>
+    <rect width="614" height="254" fill="url(#${grid})"/>
+    <path d="M29 127H585M307 13V241" class="system-orbit-axis"/>
+    ${marks.map(item => item.ring).join('')}
+    ${centre}
+    ${marks.map(item => item.node).join('')}
+  </svg>`;
+}
+
 function graphic(star, planets, selectedBody, showStarDetails) {
   const drawn = getPlanetScene(planets, selectedBody);
   const marks = orbitMarkup(drawn, selectedBody?.bodyId);
   const name = escapeText(visibleStarName(star));
-  return `<svg class="system-orbit-svg" viewBox="0 0 614 254" role="group" aria-label="Schematic planet orbits around ${name}">
-    <defs>
-      <pattern id="system-orbit-grid" x="0" y="0" width="23" height="23" patternUnits="userSpaceOnUse">
-        <path d="M 23 0 L 0 0 0 23" fill="none" stroke="#244159" stroke-opacity=".52" stroke-width="1"/>
-      </pattern>
-    </defs>
-    <rect width="614" height="254" fill="url(#system-orbit-grid)"/>
-    <path d="M29 127H585M307 13V241" class="system-orbit-axis"/>
-    ${marks.map(item => item.ring).join('')}
-    <g class="system-orbit-target system-visual-star ${showStarDetails ? 'system-orbit-target-active' : ''}" tabindex="0" role="button"
+  const centre = `<g class="system-orbit-target system-visual-star ${showStarDetails ? 'system-orbit-target-active' : ''}" tabindex="0" role="button"
       aria-label="${name}" aria-pressed="${showStarDetails}" data-system-action="star" data-origin="stellar-orbit" data-star-id="${escapeText(star.starId)}">
       <title>Open ${name} details</title>
       <circle class="system-orbit-hit" cx="307" cy="127" r="22"/>
       <circle class="system-orbit-halo" cx="307" cy="127" r="18"/>
       ${orbitPortrait(starArt(star), 307, 127, 42)}
       <text x="307" y="153" class="system-orbit-star-label" text-anchor="middle">${name}</text>
-    </g>
-    ${marks.map(item => item.node).join('')}
-  </svg>`;
+    </g>`;
+  return orbitDiagram('Schematic planet orbits around ' + visibleStarName(star), 'system-orbit-grid', marks, centre);
+}
+
+function bodyOrbitGraphic(host, bodies, selection, origin) {
+  const marks = orbitMarkup(bodies, selection?.bodyId, origin);
+  const art = bodyArt(host);
+  const name = escapeText(host.name);
+  const isMainChart = origin === 'moon-orbit';
+  const selected = host.bodyId === selection?.bodyId;
+  const portrait = orbitPortrait(art.url, 307, 127, 40);
+  const centre = isMainChart
+    ? `<g class="system-orbit-target ${selected ? 'system-orbit-target-active' : ''}" tabindex="0" role="button"
+        aria-label="${name}" aria-pressed="${selected}" data-system-action="body" data-origin="moon-host" data-body-id="${escapeText(host.bodyId)}">
+        <title>Open ${name} details</title>
+        <circle class="system-orbit-hit" cx="307" cy="127" r="22"/>
+        <circle class="system-orbit-halo" cx="307" cy="127" r="18"/>
+        ${portrait}
+        <text x="307" y="154" text-anchor="middle">${name}</text>
+      </g>`
+    : `${portrait}<text x="307" y="165" class="system-orbit-star-label" text-anchor="middle">${name}</text>`;
+  const kind = isMainChart ? 'moon' : 'satellite';
+  return orbitDiagram(`Schematic ${kind} orbits around ${host.name}`, `system-${kind}-grid`, marks, centre);
 }
 
 function satelliteGraphic(planet, satellites, selection) {
   const drawn = getPlanetScene(satellites, selection);
-  const marks = orbitMarkup(drawn, selection?.bodyId, 'satellite');
-  const art = bodyArt(planet);
   const name = escapeText(planet.name);
   return `<details class="system-satellite-chart" ${selection?.parentBodyId === planet.bodyId ? 'open' : ''}>
     <summary>Satellite orbits around ${name} <span>${countLabel(satellites.length, 'body', 'bodies')}</span></summary>
-    <div class="system-orbit-chart">
-      <svg class="system-orbit-svg" viewBox="0 0 614 254" role="group" aria-label="Schematic satellite orbits around ${name}">
-        <rect width="614" height="254" fill="url(#system-orbit-grid)"/>
-        <path d="M29 127H585M307 13V241" class="system-orbit-axis"/>
-        ${marks.map(item => item.ring).join('')}
-        ${orbitPortrait(art.url, 307, 127, 40)}
-        <text x="307" y="165" class="system-orbit-star-label" text-anchor="middle">${name}</text>
-        ${marks.map(item => item.node).join('')}
-      </svg>
-    </div>
+    <div class="system-orbit-chart">${bodyOrbitGraphic(planet, drawn, selection, 'satellite')}</div>
     ${satellites.length > maximumDrawnPlanets ? `<p class="system-small">Showing ${maximumDrawnPlanets} of ${valueLabel(satellites.length)} satellite orbits.</p>` : ''}
   </details>`;
 }
 
+function moonOrbitView(host, model, view) {
+  const moons = directMoons(model, host.bodyId);
+  const drawn = moonScene(moons);
+  const selected = model.byBody.get(view.bodyId);
+  return `<section class="widget system-orbits" aria-labelledby="system-orbits-title">
+    <div class="system-orbit-heading">
+      <div class="widget-header">${icon('moon', 18)}<h2 id="system-orbits-title" tabindex="-1">${escapeText(host.name)} moon orbits</h2></div>
+      ${action('Back to stellar orbits', 'stellar-orbits', 'back', '', 'button-text')}
+    </div>
+    <div class="system-orbit-chart">${bodyOrbitGraphic(host, drawn, selected, 'moon-orbit')}</div>
+    <div class="system-orbit-caption"><span>Orbital order is schematic. Colours, sizes, angles and spacing are illustrative.</span><span>${countLabel(moons.length, 'known moon')}</span></div>
+    ${moons.length > drawn.length ? `<p class="system-small">Showing ${drawn.length} of ${valueLabel(moons.length)} known moons, prioritised by recorded radius. All known moons are in the body catalogue.</p>` : ''}
+  </section>`;
+}
+
 function orbitView(model, view) {
+  const moonHost = model.byBody.get(view.moonHostId);
+  if (moonHost) return moonOrbitView(moonHost, model, view);
   const selected = model.stars.get(view.starId);
   const planets = selected ? model.bodies.filter(body => body.bodyClass === 1 && body.starId === selected.starId).sort(orderBodies) : [];
   const orbitSelection = model.byBody.get(view.bodyId);
@@ -338,10 +383,14 @@ function detail(model, view) {
   const star = model.stars.get(body.starId);
   const parent = model.byBody.get(body.parentBodyId);
   const satellites = model.children.get(body.bodyId) ?? [];
+  const showMoonButton = view.moonHostId !== body.bodyId && satellites.some(item => item.bodyClass === 2);
   const colonies = model.colonies.filter(colony => colony.bodyId === body.bodyId);
   return `<div class="system-body-hero">${celestialPortrait(bodyArt(body).url, 'system-celestial-hero')}
     <div><span class="system-eyebrow">${escapeText(body.bodyType || bodyClass(body))}</span><h2 id="system-detail-title">${escapeText(body.name)}</h2><span class="system-survey-status ${body.surveyed ? 'system-survey-done' : ''}">${surveyLabel(body.surveyed)}</span></div></div>
-    ${view.canOpenDossier ? `<div class="system-detail-actions">${action('Open dossier', 'dossier', 'reports', `data-body-id="${escapeText(body.bodyId)}"`, 'button-primary')}</div>` : ''}
+    ${view.canOpenDossier || showMoonButton ? `<div class="system-detail-actions">
+      ${view.canOpenDossier ? action('Open dossier', 'dossier', 'reports', `data-body-id="${escapeText(body.bodyId)}"`, 'button-primary') : ''}
+      ${showMoonButton ? action('Moon orbits', 'moon-orbits', 'moon', `data-origin="moon-orbits-button" data-body-id="${escapeText(body.bodyId)}"`) : ''}
+    </div>` : ''}
     <dl class="system-facts">
       ${definition('Host star', star ? visibleStarName(star) : 'Unavailable')}
       ${definition('Orbits', parent?.name || (star ? visibleStarName(star) : 'Unavailable'))}
@@ -504,6 +553,7 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
   const view = {
     starId: null,
     bodyId: null,
+    moonHostId: null,
     showStarDetails: false,
     canOpenDossier: typeof onOpenDossier === 'function',
     canOpenArtwork: typeof onOpenArtwork === 'function',
@@ -543,15 +593,21 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
     else mount(container, { systemId });
   }
 
-  function selectBody(id, origin) {
-    const body = model.byBody.get(id);
-    if (!body) return;
-    view.bodyId = id;
-    view.showStarDetails = false;
-    if (model.stars.has(body.starId)) view.starId = body.starId;
+  function refreshSelection() {
     region('orbits').innerHTML = orbitView(model, view);
     region('detail').innerHTML = detail(model, view);
     refreshCatalogue(true);
+  }
+
+  function selectBody(id, origin) {
+    const body = model.byBody.get(id);
+    if (!body) return;
+    const inMoonView = id === view.moonHostId || (body.bodyClass === 2 && body.parentBodyId === view.moonHostId);
+    if (!inMoonView) view.moonHostId = null;
+    view.bodyId = id;
+    view.showStarDetails = false;
+    if (model.stars.has(body.starId)) view.starId = body.starId;
+    refreshSelection();
     const control = [...container.querySelectorAll('[data-body-id]')].find(element => Number(element.dataset.bodyId) === id && element.dataset.origin === origin);
     if (origin === 'detail') region('detail').focus({ preventScroll: true });
     else control?.focus({ preventScroll: true });
@@ -562,15 +618,29 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
     if (!model.stars.has(id)) return;
     view.starId = id;
     view.bodyId = null;
+    view.moonHostId = null;
     view.showStarDetails = true;
-    region('orbits').innerHTML = orbitView(model, view);
-    region('detail').innerHTML = detail(model, view);
-    refreshCatalogue(true);
+    refreshSelection();
     const control = [...region('orbits').querySelectorAll('[data-star-id]')]
       .find(element => Number(element.dataset.starId) === id && element.dataset.origin === origin);
     if (origin === 'detail') region('detail').focus({ preventScroll: true });
     else control?.focus({ preventScroll: true });
     if (container.clientWidth < 806) region('detail').scrollIntoView({ block: 'nearest' });
+  }
+
+  function openMoonOrbits(id) {
+    if (id !== view.bodyId || !directMoons(model, id).length) return;
+    view.moonHostId = id;
+    refreshSelection();
+    const orbits = region('orbits');
+    orbits.querySelector('#system-orbits-title')?.focus({ preventScroll: true });
+    orbits.scrollIntoView({ block: 'nearest' });
+  }
+
+  function returnToStellarOrbits() {
+    const hostId = view.moonHostId;
+    view.moonHostId = null;
+    selectBody(hostId, 'moon-orbits-button');
   }
 
   function browseStarBodies(id) {
@@ -620,6 +690,12 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
         break;
       case 'star':
         changeStar(Number(control.dataset.starId), control.dataset.origin);
+        break;
+      case 'moon-orbits':
+        openMoonOrbits(Number(control.dataset.bodyId));
+        break;
+      case 'stellar-orbits':
+        returnToStellarOrbits();
         break;
       case 'browse-star-bodies':
         browseStarBodies(Number(control.dataset.starId));
@@ -747,6 +823,7 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
       }
       model = dataModel(result);
       view.bodyId = model.byBody.has(bodyId) ? bodyId : null;
+      view.moonHostId = null;
       view.showStarDetails = view.bodyId === null && model.stars.has(starId);
       const bodyStarId = model.byBody.get(view.bodyId)?.starId;
       view.starId = view.showStarDetails ? starId : model.stars.has(bodyStarId) ? bodyStarId : model.stars.keys().next().value;

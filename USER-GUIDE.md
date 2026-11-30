@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.5.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.6.0 interface.
 
 ## Contents
 
@@ -50,6 +50,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [System Explorer](#system-explorer)
   - [Open a system and read its summary](#open-a-system-and-read-its-summary)
   - [Read the stellar and satellite diagrams](#read-the-stellar-and-satellite-diagrams)
+  - [Focus on a body's moons](#focus-on-a-bodys-moons)
   - [Filter the body catalogue](#filter-the-body-catalogue)
   - [Inspect a star](#inspect-a-star)
   - [Inspect a planet, moon, or minor body](#inspect-a-planet-moon-or-minor-body)
@@ -301,13 +302,21 @@ The system header shows the discovery date, numbers of stars, planets and moons,
 
 In **Stellar orbits**, select a stellar component above the diagram or the star at its centre. This switches the diagram and opens the star’s details. Select a planet in the diagram to open that world. When the selected planet has recorded satellites, expand **Satellite orbits around** that planet and select one from the chart. Tab to an orbit control and press `Enter` or `Space` to select it from the keyboard.
 
-The diagrams are schematic. Colours, sizes, angles, and spacing are illustrative. Stellar portraits indicate the recorded stellar type when available. The set includes graphics for 408 stellar labels and four portraits per known body type, with a consistent portrait for each world. Orbital measurements are in the details panel. The diagrams display up to 14 planetary or satellite orbits at a time and include the selected body where applicable. Use the full **Body catalogue** for systems with more bodies.
+The diagrams are schematic. Colours, sizes, angles, and spacing are illustrative. Stellar portraits indicate the recorded stellar type when available. The set includes graphics for 408 stellar labels and four portraits per known body type, with a consistent portrait for each world. Orbital measurements are in the details panel. The stellar diagram shows up to 14 planetary orbits, including the selected planet where applicable. Use the full **Body catalogue** for systems with more bodies.
+
+### Focus on a body's moons
+
+1. Select a planet or other body with known moons. In its details panel, choose **Moon orbits**. The body replaces the star at the centre of the main diagram.
+2. Select a moon in the diagram to open its details without leaving the moon view. Select the body at the centre to reopen the parent’s details.
+3. Choose **Back to stellar orbits** to restore the stellar diagram with the parent body selected.
+
+The moon diagram shows up to 14 directly orbiting moons, prioritised by recorded radius. It arranges those moons in orbital order. When radius is unavailable, a moon receives a place after moons with recorded sizes. You can select additional moons in the **Body catalogue** while the diagram continues to show the same selection of orbits.
 
 ### Filter the body catalogue
 
 Use **Find a body** to search by name or type. The search also considers the body's orbital parent and host star. Use **Body type** to limit the list to **All bodies**, **Planets**, **Moons**, or **Minor bodies**. Use **Host star** to narrow the list in a system with several stellar components. These filters work together. Use **Previous** and **Next** below the results when there is more than one page.
 
-Each entry shows the body name and type, the object it orbits, and its geological survey status. Select the body to open the details and switch the orbit diagram to its host star where that star is known.
+Each entry shows the body name and type, the object it orbits, and its geological survey status. Select a body to open its details. In stellar view, the orbit diagram switches to its host star where that star is known. In a moon view, selecting the parent or one of its moons keeps that chart open. Selecting another body returns to the stellar view.
 
 ### Inspect a star
 

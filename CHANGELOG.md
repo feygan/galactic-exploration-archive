@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.6.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.6.0)
+
+### Moon orbits
+
+- Select a body with known moons in System Explorer and choose **Moon orbits** in the details panel to put that body at the centre of the main chart.
+- The new view selects the 14 largest directly orbiting moons by recorded radius and renders them in orbital order. Click a moon to see its details, or use the Body catalogue to inspect the rest.
+- Choose **Back to stellar orbits** to return with the parent body selected.
+
 ## [v1.5.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.5.0)
 
 ### API credit estimate
