@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.8.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.9.0 interface.
 
 ## Contents
 
@@ -317,6 +317,8 @@ Recognised Solar System bodies with a bundled spacecraft image use it while thei
 
 Press **Sync** after installing the update and whenever your game has advanced. The Archive picks the icons again from the new save data. Terraforming can change a world's terrain or atmosphere, and a highly eccentric orbit can change its recorded temperature as the body moves around its star. A comet can also change from a quiet nucleus to an active coma. Icons update when the new measurements cross a portrait band.
 
+Gas giants and superjovians each have 16 ringed illustrations across the same temperature and atmosphere bands. The Archive uses the ring status saved by Aurora, whose game generation gives roughly a quarter of giants rings. When the ring field is unavailable, each extrasolar giant has a stable one-in-four chance of receiving illustrative rings. The card's **Ring system** field identifies a recorded, reference or illustrative ring system. Saturn uses its ringed reference image under its starting conditions. [Aurora's system body visuals](https://aurora4x.com/t/system-body-visuals/1371)
+
 ### Focus on a body's moons
 
 1. Select a planet or other body with known moons. In its details panel, choose **Moon orbits**. The body replaces the star at the centre of the main diagram.
@@ -333,7 +335,9 @@ Each entry shows the body name and type, the object it orbits, and its geologica
 
 ### Inspect a star
 
-The star details show its spectral type, effective temperature, and mass, radius and luminosity relative to the Sun. If the archive has the relevant parent and orbital measurements, it also shows the star’s parent, eccentricity, distance, and period. Follow links to the parent and orbiting stars to switch components. Select an orbiting planet to open its details, or choose **Browse bodies for** the star to apply the host-star filter and clear the catalogue’s other filters.
+Above the star's name, the card shows a readable type derived from its spectral class and luminosity class. For example, `M6V` is shown as **Red dwarf**, `G2V` as **Yellow dwarf**, and `K0III` as **Red giant**. The exact code remains under **Spectral type**. The lookup also covers white and brown dwarfs, evolved stars, and special catalogue types such as Wolf–Rayet stars. [Stellar classification](https://en.wikipedia.org/wiki/Stellar_classification#Morgan%E2%80%93Keenan_classification) · [Dwarf stars](https://en.wikipedia.org/wiki/Dwarf_star)
+
+The star details also show its effective temperature and its mass, radius and luminosity relative to the Sun. If the archive has the relevant parent and orbital measurements, it also shows the star's parent, eccentricity, distance, and period. Follow links to the parent and orbiting stars to switch components. Select an orbiting planet to open its details, or choose **Browse bodies for** the star to apply the host-star filter and clear the catalogue's other filters.
 
 **Open star report** opens the report collection for that stellar component. **Star artwork** opens its gallery. Use **System notes** to record notes about a star in the context of its system.
 

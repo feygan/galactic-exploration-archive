@@ -129,26 +129,42 @@ function temperatureBand(body, type, terrain) {
   return band(body.surfaceTemperatureC, thresholds);
 }
 
+function ringOrigin(body, isSol, solName) {
+  if (isSol && (solName || slug(body.name)) === 'saturn') return 'Solar System reference';
+  if (body.hasRings === true) return 'Recorded by Aurora';
+  if (isSol || body.hasRings === false || !Number.isSafeInteger(body.bodyId)) return null;
+
+  // Hash stable IDs so the one-in-four fallback does not depend on the name,
+  // display order, current climate or most recent sync date.
+  const key = `${body.systemId ?? ''}:${body.bodyId}`;
+  let hash = 2166136261;
+  for (const char of key) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return ((hash ^ (hash >>> 16)) >>> 0) < 0x40000000 ? 'Illustrative' : null;
+}
+
 export function bodyIcon(body, star, isSol) {
   const type = bodyType(body);
   const orbitSize = bodyOrbitSizes.get(type) ?? 17;
+  const giant = type === 4 || type === 5;
   const solName = slug(body.canonicalSolName);
+  const rings = giant ? ringOrigin(body, isSol, solName) : null;
   if (isSol && solImageSlugs.has(solName) && matchesSolBaseline(body, type, solName)) {
-    return { url: `/assets/bodies/sol/${solName}.png`, orbitSize };
+    return { url: `/assets/bodies/sol/${solName}.png`, orbitSize, rings };
   }
 
-  const giant = type === 4 || type === 5;
   const comet = type === 14;
   const terrain = slug(body.dominantTerrain);
   // Comets and gas giants carry a placeholder terrain. Small irregular bodies
   // with only the default Barren value retain their distinctive shapes.
   const group = !giant && !comet && !(terrain === 'barren' && (type === 1 || type === 7))
     ? bodyAtlasGroups.get(`terrain-${terrain}`) : null;
-  const [sheet, x, y] = group ?? bodyAtlasGroups.get(`body-${type}`);
+  const [sheet, x, y] = group ?? bodyAtlasGroups.get(rings ? `body-${type}-ringed` : `body-${type}`);
   const temperature = temperatureBand(body, type, terrain);
   const atmosphere = comet ? cometActivity(body, star) : atmosphereBand(body, giant);
   return {
-    url: `/assets/bodies/spectra/sheet-${sheet}.webp`, orbitSize,
+    url: `/assets/bodies/spectra/sheet-${sheet}.webp`, orbitSize: rings ? Math.round(orbitSize * 1.35) : orbitSize, rings,
     tile: [x + atmosphere * bodyAtlasTileSize, y + temperature * bodyAtlasTileSize],
   };
 }

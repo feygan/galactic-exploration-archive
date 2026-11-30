@@ -522,7 +522,7 @@ class AuroraSnapshot:
             "StarID PlanetNumber OrbitNumber ParentBodyID BodyTypeID Xcor Ycor Radius Gravity SurfaceTemp AtmosPress "
             "HydroExt HydroID OrbitalDistance Eccentricity Year DayValue Mass Density TidalLock DominantTerrain "
             "RuinID RuinRaceID AbandonedFactories Tilt MagneticField RadiationLevel DustLevel BaseTemp GHFactor AGHFactor "
-            "Albedo TectonicActivity Name ParentBodyType DistanceToParent",
+            "Albedo TectonicActivity Name ParentBodyType DistanceToParent Ring",
         )
         terrain = {}
         if self.supports("DIM_PlanetaryTerrain", "TerrainID Name"):
@@ -574,6 +574,7 @@ class AuroraSnapshot:
                     "starId": row["StarID"], "parentBodyId": row["ParentBodyID"],
                     "planetNumber": row["PlanetNumber"], "orbitNumber": row["OrbitNumber"],
                     "bodyTypeId": row["BodyTypeID"], "bodyType": BODY_TYPES.get(row["BodyTypeID"]),
+                    "hasRings": bool(row["Ring"]) if row["Ring"] in (0, 1) else None,
                     "xKm": finite_number(row["Xcor"]), "yKm": finite_number(row["Ycor"]),
                     "radiusKm": finite_number(row["Radius"]), "gravityEarth": finite_number(row["Gravity"]),
                     "surfaceTemperatureC": celsius_from_kelvin(row["SurfaceTemp"]),

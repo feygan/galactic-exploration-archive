@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.9.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.9.0)
+
+### Stellar types and planetary rings
+
+- Star cards show a readable type drawn from the recorded spectral code, such as **Red dwarf**, **Yellow dwarf**, or **White dwarf**. The exact spectral code is still visible.
+- Gas giants and superjovians each get 16 new ringed illustrations that follow the existing temperature and atmosphere bands.
+- Rings follow Aurora's recorded status. When it is unavailable, extrasolar giants have a stable one-in-four chance of getting illustrative rings. Saturn keeps its ringed reference image under its starting conditions.
+
 ## [v1.8.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.8.0)
 
 ### Event suggestions, reports and artwork

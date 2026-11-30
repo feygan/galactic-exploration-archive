@@ -90,4 +90,6 @@ export const bodyAtlasGroups = new Map([
   ["body-10", [9, 384, 384]],
   ["body-11", [9, 768, 384]],
   ["body-14", [9, 0, 768]],
+  ["body-4-ringed", [10, 0, 0]],
+  ["body-5-ringed", [10, 384, 0]],
 ]);

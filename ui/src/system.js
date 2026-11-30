@@ -1,5 +1,6 @@
 import { escapeText, icon } from './views.js';
 import { stellarIconSlugs } from './celestial-stars.js';
+import { starTypeName } from './stellar-types.js';
 import { bodyAtlasPortrait, bodyIcon } from './body-icons.js';
 
 const classes = new Map([[1, 'Planet'], [2, 'Moon'], [3, 'Asteroid'], [5, 'Comet']]);
@@ -331,7 +332,7 @@ function starDetails(star, model, view) {
   const directlyOrbitingPlanets = orbitingBodies.filter(body => body.bodyClass === 1);
   return `<div class="system-body-hero">
       ${celestialPortrait(starArt(star), 'system-celestial-hero')}
-      <div><span class="system-eyebrow">Stellar component</span><h2 id="system-detail-title">${escapeText(name)}</h2></div>
+      <div><span class="system-eyebrow">${escapeText(starTypeName(star.spectralType))}</span><h2 id="system-detail-title">${escapeText(name)}</h2></div>
     </div>
     ${view.canOpenStellarReport || view.canOpenArtwork ? `<div class="system-detail-actions">
       ${view.canOpenStellarReport ? action('Open star report', 'star-report', 'reports', '', 'button-primary') : ''}
@@ -388,6 +389,7 @@ function detail(model, view) {
       ${definition('Atmospheric pressure', valueLabel(body.atmospherePressureAtm, 'atm'))}
       ${definition('Hydrosphere', Number.isFinite(body.hydrospherePercent) ? valueLabel(body.hydrospherePercent) + '%' : 'Unavailable')}
       ${definition('Dominant terrain', body.dominantTerrain || 'Unavailable')}
+      ${body.art.rings ? definition('Ring system', body.art.rings) : ''}
     </dl>
     <details class="system-orbit-facts">
       <summary>More orbital and physical data</summary>
@@ -509,7 +511,8 @@ function dataModel(data) {
     else starsByComponent.set(star.componentNumber, star);
   }
   for (const component of duplicateComponents) starsByComponent.delete(component);
-  const bodies = (data.bodies ?? []).map(body => ({ ...body, art: bodyIcon(body, stars.get(body.starId), data.system.isSol) }))
+  const isSol = data.system.isSol ?? (data.system.name.trim().toLowerCase() === 'sol');
+  const bodies = (data.bodies ?? []).map(body => ({ ...body, art: bodyIcon(body, stars.get(body.starId), isSol) }))
     .sort((left, right) => left.bodyClass - right.bodyClass || orderBodies(left, right));
   const byBody = new Map(bodies.map(body => [body.bodyId, body]));
   const children = new Map();

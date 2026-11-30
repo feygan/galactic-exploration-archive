@@ -163,6 +163,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual({body["name"] for body in constellation["bodies"]}, {"Home-B IV", "Home-B IV - Moon 2"})
         planet, moon = details["bodies"]
         self.assertEqual(planet["surfaceTemperatureC"], 15)
+        self.assertIsNone(planet["hasRings"])
         self.assertEqual(planet["orbitalDistanceUnit"], "AU")
         self.assertEqual(moon["orbitalDistanceUnit"], "km")
         self.assertEqual(moon["parentBodyId"], planet["bodyId"])
@@ -175,6 +176,21 @@ class ArchiveTest(unittest.TestCase):
             self.archive.mapSettings({"positions": [{"systemId": 3, "x": 80, "y": 80}]})
         with self.assertRaises(ArchiveError):
             self.archive.mapSettings({"bodyNote": {"bodyId": 102, "note": "hidden"}})
+
+    def test_system_sync_imports_recorded_ring_values_when_available(self):
+        with closing(sqlite3.connect(self.source)) as source:
+            source.executescript("""
+                ALTER TABLE FCT_SystemBody ADD COLUMN Ring BOOLEAN;
+                UPDATE FCT_SystemBody SET Ring = 1 WHERE SystemBodyID = 100;
+                UPDATE FCT_SystemBody SET Ring = 0 WHERE SystemBodyID = 101;
+            """)
+        self.archive.setup(self.request)
+        self.assertEqual({body["bodyId"]: body["hasRings"] for body in self.archive.system({"systemId": 1})["bodies"]},
+                         {100: True, 101: False})
+        with closing(sqlite3.connect(self.source)) as source, source:
+            source.execute("UPDATE FCT_SystemBody SET Ring = 0 WHERE SystemBodyID = 100")
+        self.archive.sync({})
+        self.assertIs(self.archive.system({"systemId": 1})["bodies"][0]["hasRings"], False)
 
     def test_layout_positions_markers_and_notes_survive_sync_and_explicit_reset(self):
         self.archive.setup(self.request)
