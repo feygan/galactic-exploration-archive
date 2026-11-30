@@ -6,20 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.5.0**
+**Current release · v2.5.1**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.0/GalacticExplorationArchive-v2.5.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.0/GalacticExplorationArchive-v2.5.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.1/GalacticExplorationArchive-v2.5.1-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.1/GalacticExplorationArchive-v2.5.1-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.5.0
+## New in v2.5.1
 
-- **Colonies** offers a wider selection of settlement themes, biosphere treatments, report styles, and illustration styles. The default biosphere still follows the host world's saved planetary survey. [Colony reports and artwork](USER-GUIDE.md#create-colony-reports-and-artwork)
-- **Commanders**, **Naval Organisation**, and **Events** have separate theme and style choices for writing and artwork. This covers personnel reports and portraits, ships and ship classes, fleets, and event reports and scenes. [Reports and dossiers](USER-GUIDE.md#reports-and-dossiers) · [Artwork](USER-GUIDE.md#artwork)
-- **Planetary surveys** offer report themes and styles for both initial surveys and resurveys. The selected treatment shapes the account alongside the evidence in the Survey Record. [Planetary surveys](USER-GUIDE.md#initial-planetary-surveys-and-resurveys)
+- **Visual style** now offers 24 science-fiction influences such as **Star Trek**, **Star Wars**, **The Expanse**, **Babylon 5**, and **Stargate**. New artwork prompts use photorealistic rendering for colonies, commanders, events, fleets, ships, and ship classes. [Artwork guide](USER-GUIDE.md#prepare-an-illustration-prompt)
+- Choose **Artwork type** independently for compositions like an engineering cutaway, fleet formation, settlement panorama, or portrait. Settlement themes and biosphere treatments remain available in colony galleries. [Colony reports and artwork](USER-GUIDE.md#create-colony-reports-and-artwork)
 
 ## Explore your campaign
 

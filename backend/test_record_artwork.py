@@ -54,7 +54,7 @@ class RecordArtworkTest(unittest.TestCase):
         self.assertIn('"name": "Star A"', system["prompt"])
         event = self.archive.recordArtworkPrompt(self.event | {"style": "documentary-study"})
         self.assertIn('"category": "research"', event["prompt"])
-        self.assertIn("documentary-style study", event["prompt"])
+        self.assertIn("Photorealistic cinematic image", event["prompt"])
         self.assertNotIn(str(self.source), event["prompt"])
         with self.assertRaises(ArchiveError) as hidden:
             self.archive.recordArtworkPrompt(self.system | {"targetId": 3})
@@ -84,13 +84,33 @@ class RecordArtworkTest(unittest.TestCase):
         gallery = self.archive.recordArtwork(self.event)
         self.assertEqual(gallery["defaultTheme"], "as-recorded")
         self.assertEqual(gallery["defaultStyle"], "historical-reconstruction")
+        self.assertEqual(gallery["defaultVisualStyle"], "archive-realism")
+        visual_options = {option["id"] for option in gallery["visualStyles"]}
+        self.assertGreaterEqual(len(visual_options), 20)
+        self.assertTrue({"star-trek", "star-wars", "the-expanse", "babylon-5", "stargate"} <= visual_options)
+        self.assertNotIn("visualStyles", self.archive.recordArtwork(self.star))
         self.assertIn("working-industry", {option["id"] for option in gallery["themes"]})
-        self.assertIn("ink-and-wash", {option["id"] for option in gallery["styles"]})
-        request = self.event | {"style": "ink-and-wash", "theme": "working-industry"}
+        self.assertNotIn("ink-and-wash", {option["id"] for option in gallery["styles"]})
+        self.assertEqual(gallery["legacyArtworkTypeLabels"]["ink-and-wash"], "Ink and wash")
+        request = self.event | {"style": "photojournalism", "theme": "working-industry", "visualStyle": "star-wars"}
         prepared = self.archive.recordArtworkPrompt(request)
-        self.assertIn("ink-and-wash study", prepared["prompt"])
+        self.assertEqual(prepared["visualStyle"], "star-wars")
+        self.assertIn("Photorealistic cinematic image", prepared["prompt"])
+        self.assertIn("Visual style: Star Wars", prepared["prompt"])
+        self.assertIn("practical equipment, physical wear", prepared["prompt"])
+        self.assertIn("original campaign characters", prepared["prompt"])
         self.assertIn("working surfaces", prepared["prompt"])
         self.assertIn('"category": "research"', prepared["prompt"])
+        alternative = self.archive.recordArtworkPrompt(request | {"visualStyle": "star-trek"})
+        self.assertIn("Visual style: Star Trek", alternative["prompt"])
+        self.assertEqual(alternative["style"], prepared["style"])
+        self.assertEqual(alternative["theme"], prepared["theme"])
+        with self.assertRaises(ArchiveError) as wrong_franchise:
+            self.archive.recordArtworkPrompt(request | {"visualStyle": "oil-painting"})
+        self.assertEqual(wrong_franchise.exception.code, "input_invalid")
+        legacy = self.archive.recordArtworkPrompt(request | {"style": "ink-and-wash"})
+        self.assertEqual(legacy["style"], gallery["legacyArtworkTypes"]["ink-and-wash"])
+        self.assertIn("Photorealistic cinematic image", legacy["prompt"])
         provider_response = {"image_bytes": self.art.read_bytes(), "provider": "openai", "model": "test-image"}
         with patch("dossier.provider_model", return_value="test-image"), \
                 patch("ai_provider.generate_artwork", return_value=provider_response) as provider:
@@ -99,10 +119,17 @@ class RecordArtworkTest(unittest.TestCase):
             self.assertEqual(other_subject_theme.exception.code, "input_invalid")
             provider.assert_not_called()
             [item] = self.archive.generateRecordArtwork(request | {"prompt": prepared["prompt"]})["artwork"]
-        self.assertEqual(provider.call_args.args[0], prepared["prompt"])
+            self.assertEqual(provider.call_args.args[0], prepared["prompt"])
+            edited, _earlier = self.archive.generateRecordArtwork(request | {
+                "prompt": "Frame the lab door from a low angle.", "confirmRegeneration": True,
+            })["artwork"]
+            self.assertIn(prepared["prompt"], provider.call_args.args[0])
+            self.assertIn("photographic treatment", provider.call_args.args[0])
+            self.assertIn("Frame the lab door from a low angle.", provider.call_args.args[0])
         self.assertEqual(item["settings"]["themeLabel"], "Working industry")
-        self.assertEqual(item["settings"]["styleLabel"], "Ink and wash")
-        self.assertEqual(self.archive.recordArtwork(self.event)["artwork"], [item])
+        self.assertEqual(item["settings"]["styleLabel"], "Photojournalism")
+        self.assertEqual((item["settings"]["visualStyle"], item["settings"]["visualStyleLabel"]), ("star-wars", "Star Wars"))
+        self.assertEqual(self.archive.recordArtwork(self.event)["artwork"], [edited, item])
 
     def test_event_report_binds_the_selected_event_image(self):
         album = self.archive.importRecordArtwork(self.event | {"filePath": str(self.art)})

@@ -41,6 +41,11 @@ class ShipArtworkTest(TestCase):
         self.assertTrue({"ship-schematic", "ship-scene"}.issubset({option["id"] for option in gallery["styles"]}))
         self.assertGreaterEqual(len(gallery["styles"]), 10)
         self.assertGreaterEqual(len(gallery["themes"]), 10)
+        self.assertNotIn("ink-rendering", {option["id"] for option in gallery["styles"]})
+        legacy = self.archive.recordArtworkPrompt(self.ship | {"style": "ink-rendering"})
+        hull_profile = self.archive.recordArtworkPrompt(self.ship | {"style": "hull-profile"})
+        self.assertEqual(legacy["prompt"], hull_profile["prompt"])
+        self.assertIn("a full side-on photograph", hull_profile["prompt"])
 
         schematic = self.ship | {"style": "ship-schematic", "theme": "industrial-modular"}
         scenic = self.ship | {"style": "ship-scene", "theme": "retro-futurist", "confirmRegeneration": True}

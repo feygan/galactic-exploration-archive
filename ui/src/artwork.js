@@ -54,7 +54,7 @@ function selectField(name, label, choices, current) {
 }
 
 function styleLabel(record) {
-  return shipGalleries.has(record.targetKind) ? 'Artwork type' : 'Visual style';
+  return record.visualStyles?.length || shipGalleries.has(record.targetKind) ? 'Artwork type' : 'Visual style';
 }
 
 function themeLabel(record) {
@@ -102,14 +102,16 @@ function artworkDisplay(record, entry, canUseInReport) {
     '<h3>' + (record.classStandard && record.targetKind === 'ship' ? 'No individual ship artwork' : 'No artwork linked') +
     '</h3><p>Import an image or prepare an illustration prompt for this record.</p></div></section>';
   const settings = entry.settings || {};
-  const style = settings.styleLabel ?? record.styles?.find(item => item.id === settings.style)?.label;
+  const style = settings.styleLabel ?? record.styles?.find(item => item.id === settings.style)?.label ??
+    record.legacyArtworkTypeLabels?.[settings.style];
+  const visualStyle = settings.visualStyleLabel ?? record.visualStyles?.find(item => item.id === settings.visualStyle)?.label;
   const theme = settings.themeLabel ?? record.themes?.find(item => item.id === settings.theme)?.label;
   const biosphere = settings.biosphereLabel ?? record.biospheres?.find(item => item.id === settings.biosphere)?.label;
   const dimensions = Number.isFinite(settings.width) && Number.isFinite(settings.height) ?
     settings.width + ' × ' + settings.height : '';
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
-    [styleLabel(record), style], [themeLabel(record), theme], ['Biosphere treatment', biosphere],
+    [styleLabel(record), style], ['Visual style', visualStyle], [themeLabel(record), theme], ['Biosphere treatment', biosphere],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
   ].filter(([, value]) => value).map(([key, value]) =>
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
@@ -205,16 +207,20 @@ function studio(record, draft) {
     options([...liveSources, ...reports.map(report => [report.id, report.title])], draft.sourceReportId ?? '') + '</select></label>' : '';
   const context = generationContext(record.targetKind, draft.sourceReportId);
   const style = selectField('style', styleLabel(record), record.styles.map(item => [item.id, item.label]), draft.style);
+  const visualStyle = record.visualStyles?.length ? selectField('visualStyle', 'Visual style',
+    record.visualStyles.map(item => [item.id, item.label]), draft.visualStyle) : '';
   const theme = record.themes?.length ? selectField('theme', themeLabel(record),
     record.themes.map(item => [item.id, item.label]), draft.theme) : '';
   const biosphere = record.biospheres?.length ? selectField('biosphere', 'Biosphere treatment',
     record.biospheres.map(item => [item.id, item.label]), draft.biosphere) : '';
   const imageSettings = selectField('size', 'Image size', sizes, draft.size) + selectField('quality', 'Quality', qualities, draft.quality);
-  const fields = theme ? '<div class="dossier-artwork-fields record-artwork-presets">' + style + theme + biosphere + '</div>' : '';
+  const hasPresets = visualStyle || theme;
+  const fields = hasPresets ? '<div class="dossier-artwork-fields record-artwork-presets">' +
+    style + visualStyle + theme + biosphere + '</div>' : '';
   return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
     '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
     '<form class="dossier-artwork-form" data-record-artwork-form>' +
-    fields + '<div class="dossier-artwork-fields">' + (theme ? '' : style) + imageSettings + '</div>' + source +
+    fields + '<div class="dossier-artwork-fields">' + (hasPresets ? '' : style) + imageSettings + '</div>' + source +
     (record.targetKind === 'fleet' ? '<section data-fleet-class-references>' + classReferencesMarkup(record, draft) + '</section>' : '') +
     (record.targetKind === 'colony' ? '<p class="dossier-muted" data-survey-biosphere-summary' +
       (record.surveyBiosphereSummary ? '' : ' hidden') + '>' + escape(record.surveyBiosphereSummary) + '</p>' : '') +
@@ -225,7 +231,8 @@ function studio(record, draft) {
     (ready ? '<button type="submit" class="dossier-button dossier-primary"' +
       (record.targetKind === 'fleet' && (!classReferencesReady(record, draft) || classReferenceLimitExceeded(record)) ? ' disabled' : '') +
       '>' + icon('generate') + ' Generate image</button>' : '') + '</div>' +
-    '<p class="dossier-muted">' + (ready ? 'Generation sends this prompt' + context + ' to ' + escape(model.imageModel) + '.' :
+    '<p class="dossier-muted">' + (visualStyle ? 'Visual styles use photorealistic rendering. ' : '') +
+    (ready ? 'Generation sends this prompt' + context + ' to ' + escape(model.imageModel) + '.' :
       'Enable OpenAI and save an image model in Settings to generate artwork. Image imports and prepared prompts work offline.') +
     '</p></form></section>';
 }
@@ -258,7 +265,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   const find = selector => container?.querySelector(selector);
   const selected = () => album?.artwork.find(item => item.id === selectedId);
   const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
-  const freshDraft = () => ({ style: '', theme: null, biosphere: null, size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
+  const freshDraft = () => ({ style: '', visualStyle: null, theme: null, biosphere: null,
+    size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
     sourceReportId: undefined, preparedPrompt: null, referenceArtworkIds: {}, explicitTheme: false, explicitBiosphere: false });
 
   function referenceOptions() {
@@ -350,6 +358,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       album.classReferencesSourceReportId = referenceSource;
     }
     if (!album.styles.some(style => style.id === draft.style)) draft.style = album.defaultStyle;
+    if (!album.visualStyles?.some(style => style.id === draft.visualStyle)) draft.visualStyle = album.defaultVisualStyle ?? null;
     if (!album.themes?.some(theme => theme.id === draft.theme)) draft.theme = album.defaultTheme ?? null;
     if (!album.biospheres?.some(option => option.id === draft.biosphere)) draft.biosphere = album.defaultBiosphere ?? null;
     if (newest || !selected()) selectedId = album.artwork[0]?.id ?? null;
@@ -453,7 +462,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   function prompt({ focus = true } = {}) {
     const attempt = scopeVersion;
     const version = ++promptVersion;
-    const { style, theme, biosphere, sourceReportId } = draft;
+    const { style, visualStyle, theme, biosphere, sourceReportId } = draft;
     const references = referenceOptions();
     const referenceVersion = classReferenceVersion;
     const field = find('[name="prompt"]');
@@ -463,9 +472,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     }
     const prior = draft.prompt;
     const current = () => attempt === scopeVersion && version === promptVersion &&
-      draft.prompt === prior && draft.style === style && draft.theme === theme && draft.biosphere === biosphere && draft.sourceReportId === sourceReportId;
+      draft.prompt === prior && draft.style === style && draft.visualStyle === visualStyle &&
+      draft.theme === theme && draft.biosphere === biosphere && draft.sourceReportId === sourceReportId;
     async function prepare() {
-      const result = await request('recordArtworkPrompt', { ...target(), style, ...(theme ? { theme } : {}),
+      const result = await request('recordArtworkPrompt', { ...target(), style, ...(visualStyle ? { visualStyle } : {}), ...(theme ? { theme } : {}),
         ...(biosphere ? { biosphere } : {}), sourceReportId, ...references });
       if (attempt === scopeVersion && referenceVersion === classReferenceVersion) adoptClassReferences(result);
       if (!current()) return false;
@@ -564,9 +574,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       case 'cancel': find('[data-record-artwork-confirm]').close(); break;
       case 'confirm': {
         find('[data-record-artwork-confirm]').close();
-        const { style, theme, biosphere, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
+        const { style, visualStyle, theme, biosphere, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
         update('generateRecordArtwork', {
-          style, ...(theme ? { theme } : {}), ...(biosphere ? { biosphere } : {}), size, quality,
+          style, ...(visualStyle ? { visualStyle } : {}), ...(theme ? { theme } : {}),
+          ...(biosphere ? { biosphere } : {}), size, quality,
           prompt: value, previousArtworkId, sourceReportId, ...referenceOptions(),
           confirmRegeneration: album.artwork.length > 0,
         }, 'Generating image.', 'Image generated and linked.');
@@ -605,7 +616,12 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         else if (album.currentSnapshot !== false) draft.sourceReportId = null;
         if (album.targetKind === 'fleet') draft.referenceArtworkIds = {};
         draft.previousArtworkId = entry.id;
-        if (album.styles.some(item => item.id === entry.settings?.style)) draft.style = entry.settings.style;
+        const savedStyle = entry.settings?.style;
+        const reusableStyle = album.legacyArtworkTypes?.[savedStyle] ?? savedStyle;
+        if (album.styles.some(item => item.id === reusableStyle)) draft.style = reusableStyle;
+        const savedVisualStyle = entry.settings?.visualStyle;
+        draft.visualStyle = album.visualStyles?.some(item => item.id === savedVisualStyle) ?
+          savedVisualStyle : album.defaultVisualStyle ?? null;
         if (album.themes?.some(item => item.id === entry.settings?.theme)) draft.theme = entry.settings.theme;
         if (album.biospheres?.some(item => item.id === entry.settings?.biosphere)) draft.biosphere = entry.settings.biosphere;
         if (album.targetKind === 'colony') {
@@ -656,7 +672,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     }
     if (!field.closest('[data-record-artwork-form]')) return;
     if (field.name === 'prompt') promptVersion += 1;
-    if (['style', 'theme', 'biosphere', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
+    if (['style', 'visualStyle', 'theme', 'biosphere', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
     if (album.targetKind === 'colony' && event.type === 'change') {
       if (field.name === 'theme') draft.explicitTheme = true;
       if (field.name === 'biosphere') draft.explicitBiosphere = true;
@@ -678,7 +694,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       draft.referenceArtworkIds[field.dataset.fleetReferenceClass] = field.value;
       classReferenceVersion += 1;
     }
-    if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) && ['sourceReportId', 'style', 'theme', 'biosphere', 'referenceArtworkId'].includes(field.name) &&
+    if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) &&
+        ['sourceReportId', 'style', 'visualStyle', 'theme', 'biosphere', 'referenceArtworkId'].includes(field.name) &&
         (!draft.prompt || draft.prompt === draft.preparedPrompt)) prompt({ focus: false });
   }
 

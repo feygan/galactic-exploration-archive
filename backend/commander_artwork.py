@@ -10,19 +10,29 @@ from history import table_exists
 from source import ArchiveError
 
 
-STYLES = {
+ARTWORK_TYPES = {
     "formal-portrait": ("Formal portrait", "a formal head-and-shoulders personnel portrait with neutral studio lighting"),
     "posting-portrait": ("Posting portrait", "an editorial portrait with a restrained setting suited to the recorded posting"),
     "archive-study": ("Archive study", "a subdued monochrome portrait study with fine photographic grain"),
     "cinematic-still": ("Cinematic still", "a cinematic character still with a tightly framed pose and directional light"),
     "environmental-photo": ("Environmental photograph", "a naturalistic photograph with an unposed subject in their surroundings"),
-    "oil-portrait": ("Oil portrait", "a painted oil portrait with considered composition and visible brushwork"),
-    "graphite-sketch": ("Graphite sketch", "a fine graphite study on toned paper with soft shading and selective detail"),
-    "ink-wash": ("Ink wash", "an expressive ink-wash portrait with controlled contrast and loose edges"),
-    "gouache-study": ("Gouache study", "an opaque gouache character study with matte colour and clear shapes"),
-    "graphic-novel": ("Graphic novel portrait", "a graphic novel portrait with deliberate contours and dramatic flat shadows"),
-    "retro-print": ("Retro print portrait", "a retro space-age print portrait with halftone textures and a limited palette"),
-    "sculpted-bust": ("Sculpted bust", "a sculpted bust lit as a museum object, keeping the silhouette and expression legible"),
+    "full-length-portrait": ("Full-length portrait", "a posed full-length photograph with enough space to read the subject's clothing and stance"),
+    "portrait-closeup": ("Close-up portrait", "a tightly framed face portrait with shallow depth of field and realistic skin texture"),
+    "light-and-shadow": ("Light and shadow", "an intimate low-key portrait photographed with single-source light and a softly falling shadow"),
+    "working-portrait": ("At-work portrait", "a natural photograph of the subject in a workspace compatible with the recorded duties, using practical light"),
+    "profile-portrait": ("Profile portrait", "a side-on studio photograph with gentle rim lighting to make the subject's profile clear"),
+    "archive-film-portrait": ("Archive film portrait", "an archival colour-film photograph with soft contrast and subtle grain"),
+    "window-light-portrait": ("Window-light portrait", "a natural portrait lit by a broad window or a similarly soft practical source, with an unobtrusive background"),
+}
+LEGACY_TYPES = {
+    "oil-portrait": "full-length-portrait", "graphite-sketch": "portrait-closeup", "ink-wash": "light-and-shadow",
+    "gouache-study": "working-portrait", "graphic-novel": "profile-portrait", "retro-print": "archive-film-portrait",
+    "sculpted-bust": "formal-portrait",
+}
+STYLES = ARTWORK_TYPES | {
+    "oil-portrait": ("Oil portrait", ""), "graphite-sketch": ("Graphite sketch", ""), "ink-wash": ("Ink wash", ""),
+    "gouache-study": ("Gouache study", ""), "graphic-novel": ("Graphic novel portrait", ""),
+    "retro-print": ("Retro print portrait", ""), "sculpted-bust": ("Sculpted bust", ""),
 }
 
 THEMES = {
@@ -81,17 +91,18 @@ def report_options(conn, scope):
             for row in report_rows(conn, scope)]
 
 
-def portrait_prompt(evidence, style, *, theme=None):
+def portrait_prompt(evidence, style, *, theme=None, visual_direction=None):
+    style = LEGACY_TYPES.get(style, style)
     approved = {
         "subject": text(evidence.get("name"), 140), "branch": BRANCH_LABELS.get(evidence.get("branch")),
         "rank": text(evidence.get("rank"), 100), "speciality": text(evidence.get("specialty"), 140),
         "in-game date of record": text(evidence.get("snapshotDate"), 24),
     }
-    if style in ("posting-portrait", "environmental-photo", "cinematic-still"):
+    if style in ("posting-portrait", "environmental-photo", "cinematic-still", "working-portrait"):
         approved["posting"] = text(evidence.get("assignment"), 180)
     approved = {key: value for key, value in approved.items() if value}
-    instructions = (
-        f"Create {STYLES[style][1]} of a fictional Aurora 4X character for the Galactic Exploration Archive. "
+    instructions = (visual_direction + "\n\n" if visual_direction else "") + (
+        f"Create {ARTWORK_TYPES[style][1]} of a fictional Aurora 4X character for the Galactic Exploration Archive. "
         "Show one subject. Use the recorded branch and rank to guide the presentation. "
         "Use a plausible neutral background if the posting is unavailable. Treat physical appearance, dress, "
         "uniform design and scenery as artistic interpretation. Do not infer appearance from the person's name, "
@@ -103,7 +114,7 @@ def portrait_prompt(evidence, style, *, theme=None):
     return instructions + "\n\n" + json.dumps(approved, ensure_ascii=False)
 
 
-def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None):
+def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, visual_direction=None):
     from commander_reports import facts, report_document, report_rows
 
     scope, label, current = selection
@@ -121,4 +132,4 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
                   "artworkTarget": summary_label(label, evidence)}
     if not isinstance(evidence, dict):
         raise ArchiveError("report_unavailable", "Choose a synced commander or a saved commander report to prepare a portrait.")
-    return portrait_prompt(evidence, style, theme=theme), source
+    return portrait_prompt(evidence, style, theme=theme, visual_direction=visual_direction), source

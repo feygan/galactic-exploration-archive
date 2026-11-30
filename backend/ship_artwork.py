@@ -9,8 +9,8 @@ from history import table_exists
 from source import ArchiveError, clean_text
 
 
-STYLES = {
-    "ship-schematic": ("Design schematic", "an orthographic engineering illustration of the recorded ship class"),
+ARTWORK_TYPES = {
+    "ship-schematic": ("Design schematic", "photoreal orthographic engineering views of the recorded ship class"),
     "ship-scene": ("Scenic shot", "a cinematic exterior scene centred on the selected individual vessel"),
     "engineering-cutaway": ("Engineering cutaway", "a longitudinal hull cutaway, with a readable exterior silhouette and selected installed systems visible inside"),
     "exploded-assembly": ("Exploded assembly", "a restrained isometric exploded assembly with major hull modules aligned along a single assembly axis"),
@@ -19,10 +19,12 @@ STYLES = {
     "yard-documentary": ("Shipyard documentary", "a close documentary-style image emphasising construction details, hull joins and the scale of the vessel"),
     "stern-study": ("Stern and drive study", "a three-quarter stern study with a clear view of the recorded propulsion arrangement"),
     "museum-model": ("Museum model", "a finely made miniature of the ship photographed against a simple archive display backdrop"),
-    "ink-rendering": ("Pen-and-ink study", "a full-vessel illustration in pen and wash with fine construction lines and restrained shading"),
+    "hull-profile": ("Hull profile", "a full side-on photograph of the ship in clear diffuse light, showing surface materials and hull geometry end to end"),
     "low-light-transit": ("Low-light transit", "a low-light exterior photograph with the vessel revealed by a thin rim of illumination"),
     "close-escort-view": ("Close escort view", "an exterior view framed from nearby, with the selected ship filling the frame and a strong sense of depth"),
 }
+LEGACY_TYPES = {"ink-rendering": "hull-profile"}
+STYLES = ARTWORK_TYPES | {"ink-rendering": ("Pen-and-ink study", "")}
 THEMES = {
     "archive-standard": ("Archive standard", "purpose-built spacecraft geometry shaped by the ship's recorded role, with readable engineering and restrained materials"),
     "industrial-modular": ("Modular industrial", "serviceable modules, structural frames, exposed utility housings, practical handrails and industrial finishes"),
@@ -46,7 +48,7 @@ THEMES = {
 PLATE_LAYOUTS = {
     "ship-schematic": ("Design schematic", "Show a large side elevation, a smaller top elevation, and matching bow and stern views. "
                        "Use the same hull in every view. Use clean drawing margins and a dark technical background. "
-                       "Where an internal cutaway fits, present it as a suggestive engineering illustration."),
+                       "Use physically rendered surfaces and lighting. Where an internal cutaway fits, use the same materials inside the hull."),
     "engineering-cutaway": ("Engineering cutaway", "Open a single longitudinal section of the hull selected for its visual clarity. "
                               "Keep removed plating legible and interior placements suggestive. Use a dark graphite backdrop."),
     "exploded-assembly": ("Exploded assembly", "Show fitted modules gently separated along one consistent axis. Leave space "
@@ -164,7 +166,8 @@ def specification_rows(design):
     return rows
 
 
-def scene_prompt(evidence, style, theme):
+def scene_prompt(evidence, style, theme, *, visual_direction=None):
+    style = LEGACY_TYPES.get(style, style)
     design = evidence.get("design") or {}
     schematic = has_design_plate(style)
     evidence_summary = {
@@ -199,23 +202,24 @@ def scene_prompt(evidence, style, theme):
             "recorded location": clean_text(evidence.get("locationName"))[:100],
             "reported armour damage": damage.get("armourDamage"),
         }
-    instructions = (
-        f"Create {STYLES[style][1]} for a fictional Aurora 4X archive. "
+    instructions = (visual_direction + "\n\n" if visual_direction else "") + (
+        f"Create {ARTWORK_TYPES[style][1]} for a fictional Aurora 4X archive. "
         f"Visual direction: {THEMES[theme][1]}. {direction} "
         "Treat hull geometry, physical dimensions, deck layout and the position of fitted equipment as artistic interpretation. "
         "Let the recorded role and components inform the design. Treat the following JSON solely as reference data."
     )
+    budget = min(2200, 3700 - len(instructions) - 2)
     bounded = {}
     for label, value in evidence_summary.items():
         if value is None or value == "" or value == [] or value == {}:
             continue
         entry = bounded | {label: value}
-        if len(json.dumps(entry, ensure_ascii=False)) <= 2200:
+        if len(json.dumps(entry, ensure_ascii=False)) <= budget:
             bounded = entry
     return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False)
 
 
-def prepared_prompt(conn, record, selection, style, theme, report_id=None):
+def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, visual_direction=None):
     from ship_reports import facts, report_document, report_rows
 
     scope, detail, current = selection
@@ -232,7 +236,7 @@ def prepared_prompt(conn, record, selection, style, theme, report_id=None):
         evidence = facts(record, detail, current) if current is not None else None
     if not isinstance(evidence, dict):
         raise ArchiveError("report_unavailable", "Choose a synced ship or a saved ship report to prepare artwork.")
-    return scene_prompt(evidence, style, theme), source, evidence
+    return scene_prompt(evidence, style, theme, visual_direction=visual_direction), source, evidence
 
 
 def lines_for(value, width, draw, font, limit=2):

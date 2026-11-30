@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.1 interface.
 
 ## Contents
 
@@ -399,7 +399,7 @@ Open **Colony reports** from a colony card. Choose offline writing or your confi
 
 Use the colony's artwork gallery to import an image or generate one from a prepared prompt. The prompt can use the active colony type, the host environment, and the facilities supported by the selected snapshot or report. Open a saved report through **Report history** or **Search** for PDF and JSON export, renaming, or deletion.
 
-Use **Settlement theme** to decide how a colony reads and looks. Themes range from Frontier Western and Industrial company town to Arcology metropolis and Hyper-tech utopia. **As recorded** takes its cues from the synced colony and its facilities. Try **Subsurface refuge** with **Field dispatch** for a report about a remote settlement. In its gallery, choose a visual style for the illustration.
+Use **Settlement theme** to decide how a colony reads and looks. Themes range from Frontier Western and Industrial company town to Arcology metropolis and Hyper-tech utopia. **As recorded** takes its cues from the synced colony and its facilities. Try **Subsurface refuge** with **Field dispatch** for a report about a remote settlement. In its gallery, use **Artwork type** to frame the scene and **Visual style** to choose a sci-fi influence for the architecture and lighting.
 
 Choose a **Biosphere treatment** separately. **Follow planetary survey** uses the available saved survey for the exact host world and relevant date. When survey evidence is unavailable, the default leaves native life unspecified. Other treatments include barren terrain, microbial life, sparse or lush alien ecology, introduced Earthlike greenery, and managed habitats. The choice guides the creative interpretation. Artwork prepared from a saved report starts with that report's choices.
 
@@ -617,16 +617,18 @@ The dedicated galleries provide a **Back** button to return to the record or rep
 
 ### Prepare an illustration prompt
 
-Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose the visual style or artwork type and a theme where offered, then click **Load prepared prompt** to fill the editable **Image prompt** field. Themes guide the look of the subject or setting. Styles guide composition and rendering. Colony galleries also offer a separate **Biosphere treatment**.
+Open **Prepare artwork** and choose the settings for the subject. In colony, commander, event, ship, ship class, and fleet galleries, **Artwork type** sets the composition and **Visual style** adds a sci-fi influence to a photorealistic image. Choose **Archive realism** for a look drawn from the saved record or pick one of 24 influences such as **Star Trek** for polished exploratory design, **Star Wars** for lived-in hardware, or **The Expanse** for utilitarian engineering. The prompts use these design cues for original campaign subjects.
 
-| Gallery | Visual styles and what they illustrate |
+Themes set the subject or setting independently, and colony galleries also offer a separate **Biosphere treatment**. An **Engineering cutaway** in **The Expanse** visual style, for example, shows a ship's original hull in that design language with the Archive's verified class figures alongside it. Select **Load prepared prompt** to fill the editable **Image prompt** field. In a body dossier, click **Prepare artwork** to expand its form.
+
+| Gallery | Types or compositions |
 | --- | --- |
 | Body | **Scientific survey plate** presents the body as a scientific illustration with restrained annotation. **Orbital panorama** frames the terrain from above. **Terrain cutaway** illustrates a possible cross-section with conjectural structure treated as interpretation. |
 | System | **Stellar panorama** frames the system's recorded stars in a wide view. **System field plate** gives the confirmed stellar components their own space on a field plate. **Observatory illustration** uses a subdued scientific-observation style. |
 | Star | **Stellar portrait** centres the full stellar disc. **Photosphere study** moves in close to the limb and visible structure. **Observatory illustration** depicts the selected star in a telescope-style view against deep space. |
 | Event | **Historical reconstruction** depicts the recorded event as a scene. **Editorial illustration** focuses on the verified subject. **Documentary study** uses a restrained style and avoids invented people, ship markings, and organisations. |
 | Fleet | **Fleet formation** gives different classes distinct silhouettes in one group. **Mission scene** centres the recorded assignment. **Fleet portrait** frames a foreground vessel with other ships where the roster supports it. |
-| Ship or ship class | **Design schematic** uses technical views and verified specifications. **Scenic shot** depicts the vessel in its operational setting. Select a separate visual theme for the hull and rendering. |
+| Ship or ship class | **Design schematic** uses technical views and verified specifications. **Engineering cutaway** depicts a possible arrangement of the recorded components. **Scenic shot** depicts the vessel in its operational setting. |
 | Colony | **Settlement panorama** places the colony in its recorded surroundings. **Facilities study** focuses on the recorded installation mix. **Colony survey plate** presents the site's terrain and facilities together. |
 | Commander | A formal portrait, portrait on assignment, or archive study can draw on known career details and interpret the person's look. |
 
@@ -638,7 +640,7 @@ You can edit the prompt or write your own, up to 4,000 characters. Load a fresh 
 
 Open **Fleet artwork** and inspect **Ship class references** before generating. The Archive matches saved class and ship artwork to the exact classes in the selected fleet record or report revision. It starts with the class standard when one is set. Review the chosen image for each matched class and select the design you want where alternatives exist. A class without a reference is identified in the form.
 
-When you generate, the Archive sends the selected images along with the prompt. Ask for the scene and composition you want. The model uses the references to guide each matched class. Open **Class references used** on a saved image to review which designs were provided.
+When you generate, the Archive sends the selected images along with the prompt. The prompt prioritises the hull identity and markings of each chosen reference and applies the visual style to compatible elements such as lighting and surroundings. Open **Class references used** on a saved image to review which designs were provided.
 
 ### Illustrate a specific event report
 

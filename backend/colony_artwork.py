@@ -9,22 +9,29 @@ from history import table_exists
 from source import ArchiveError
 
 
-STYLES = {
+ARTWORK_TYPES = {
     "settlement-panorama": ("Settlement panorama", "a broad view of the settlement in its recorded environment"),
     "facility-study": ("Facilities study", "a documentary scene centred on the recorded facilities that define the site"),
     "colony-survey-plate": ("Colony survey plate", "an elevated technical survey view of the settlement and landscape"),
     "orbital-photograph": ("Orbital photograph", "a high-altitude orbital photograph, using the settlement footprint and terrain as the main subjects"),
     "approach-cinematic": ("Cinematic approach", "a cinematic approach view, with the settlement revealed by a foreground ridge, gantry or other plausible framing"),
     "ground-observation": ("Ground-level observation", "an eye-level view through a representative part of the site that shows its layout and surface materials"),
-    "architectural-render": ("Architectural render", "an architectural visualisation with carefully lit materials, readable building masses and uncluttered composition"),
-    "isometric-diorama": ("Isometric diorama", "an isometric miniature-style view with crisp readable structures and terrain as one overlooked scene"),
+    "architectural-render": ("Architectural render", "a photoreal architectural view with physically lit materials, readable building masses and uncluttered composition"),
+    "aerial-oblique": ("Aerial oblique", "an oblique aerial view showing how the structures sit in their actual terrain, with believable height and distance"),
     "archival-monochrome": ("Archival monochrome", "a monochrome archival photograph with restrained tonal contrast and fine film grain"),
-    "painted-postcard": ("Painted postcard", "a painterly postcard image with flat colour accents and a simple memorable composition"),
-    "ink-and-wash": ("Ink and wash", "an observational ink drawing with transparent colour washes and decisive silhouette lines"),
-    "matte-landscape": ("Matte landscape painting", "a wide matte-painted landscape, relying on location scale, silhouettes and observed atmospheric depth"),
+    "colony-postcard": ("Colony postcard", "a crisply framed scenic photograph with one memorable view of the settlement and its setting"),
+    "distant-landscape": ("Distant landscape", "a wide landscape photograph from a remote vantage, using measured scale and natural atmospheric depth"),
     "twilight-nocturne": ("Twilight nocturne", "a low-light scene that uses the contrast of terrain and any recorded structures at local twilight or night"),
     "ecology-detail": ("Biosphere detail study", "a close environmental composition centred on the selected biosphere treatment, with the settlement visible only if the wider setting supports it"),
     "industrial-detail": ("Industrial detail study", "a tightly framed architectural detail of recorded industrial facilities or a representative installation assembly"),
+}
+LEGACY_TYPES = {
+    "isometric-diorama": "aerial-oblique", "painted-postcard": "colony-postcard",
+    "ink-and-wash": "ground-observation", "matte-landscape": "distant-landscape",
+}
+STYLES = ARTWORK_TYPES | {
+    "isometric-diorama": ("Isometric diorama", ""), "painted-postcard": ("Painted postcard", ""),
+    "ink-and-wash": ("Ink and wash", ""), "matte-landscape": ("Matte landscape painting", ""),
 }
 
 
@@ -75,7 +82,8 @@ def facility_brief(facilities):
     return [{"name": text(row["name"], 75), "amount": row.get("amount")} for row in facilities[:10]]
 
 
-def scene_prompt(evidence, style, creative, document=None):
+def scene_prompt(evidence, style, creative, document=None, *, visual_direction=None):
+    style = LEGACY_TYPES.get(style, style)
     primary = evidence.get("typeEvidence") or []
     facilities = evidence.get("facilities")
     evidence_summary = {
@@ -93,8 +101,8 @@ def scene_prompt(evidence, style, creative, document=None):
         }
     evidence_summary.update({"facilities informing the classification": facility_brief(primary),
                              "fitted site facilities": facility_brief(facilities)})
-    instructions = (
-        f"Create {STYLES[style][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
+    instructions = (visual_direction + "\n\n" if visual_direction else "") + (
+        f"Create {ARTWORK_TYPES[style][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
         "Use the current colony type to set visual emphasis. Use the recorded facilities and population to guide the scale. "
         "An assigned colony type can describe the site's intended role. Include specific infrastructure only when supported by the inventory. "
         "When the population is zero, show an uninhabited site. If there are no recorded facilities, depict the location without a built installation. "
@@ -146,9 +154,9 @@ def creative_options(conn, record, selection, report_id=None):
     return colony_creative.manifest((evidence or {}).get("surveyBiosphere"), (document or {}).get("creativeDirection"))
 
 
-def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, biosphere=None):
+def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, biosphere=None, visual_direction=None):
     evidence, source, document = illustration_context(conn, record, selection, report_id)
     if not isinstance(evidence, dict):
         raise ArchiveError("report_unavailable", "Choose a synced colony or a saved colony report to prepare artwork.")
     creative = colony_creative.selections(theme, biosphere, (document or {}).get("creativeDirection"))
-    return scene_prompt(evidence, style, creative, document), source, creative
+    return scene_prompt(evidence, style, creative, document, visual_direction=visual_direction), source, creative

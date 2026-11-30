@@ -10,19 +10,28 @@ from history import table_exists
 from source import ArchiveError
 
 
-STYLES = {
+ARTWORK_TYPES = {
     "historical-reconstruction": ("Historical reconstruction", "a quietly cinematic historical reconstruction, with depth, atmosphere and one clear action"),
-    "editorial-illustration": ("Editorial illustration", "an editorial illustration, using one clear object or action to express the event's consequence"),
+    "editorial-illustration": ("Editorial still", "an editorial photograph, using one clear object or action to express the event's consequence"),
     "documentary-study": ("Documentary study", "a documentary-style study, using restrained lighting, natural textures and documented subjects or their surroundings"),
     "photojournalism": ("Photojournalism", "a candid photojournalistic frame with unobtrusive framing, practical light and natural colour"),
     "wide-film-still": ("Wide film still", "a wide cinematic still that places a legible focal action within its setting"),
-    "observational-sketch": ("Observational sketch", "an observational pencil sketch with selective details on textured paper"),
-    "ink-and-wash": ("Ink and wash", "an ink-and-wash study with expressive edges, selective linework and restrained colour"),
-    "painted-history": ("Painted history", "an oil-painted historical scene with atmospheric depth and deliberate placement of subjects"),
-    "gouache-concept": ("Gouache concept art", "a matte gouache illustration with broad shapes, textured surfaces and a clear silhouette"),
-    "retro-periodical": ("Retro periodical illustration", "a retro magazine illustration with a limited print palette and halftone texture"),
-    "graphic-journal": ("Graphic journal", "a single graphic-novel frame with bold outlines and controlled flat shadows"),
-    "monochrome-print": ("Monochrome print", "a high-contrast black-and-white archival print with restrained grain and tonal depth"),
+    "object-closeup": ("Detail close-up", "a close-up photograph picking out one documented object or detail with shallow depth of field"),
+    "observational-record": ("Observational record", "an eye-level photograph taken at a respectful distance, with realistic light and the surroundings in focus"),
+    "historical-tableau": ("Historical tableau", "a carefully composed live-action reconstruction with realistic atmospheric depth and subjects arranged in a single documented moment"),
+    "environmental-context": ("Environmental context", "a wide location photograph that makes the recorded terrain or operational environment central to the scene"),
+    "period-film-frame": ("Period film frame", "a documentary colour-film frame with warm neutral contrast and light grain"),
+    "aftermath-study": ("Aftermath study", "a quiet photograph framed on recorded physical consequences, with incidental detail and no added damage or activity"),
+    "monochrome-print": ("Monochrome photograph", "a high-contrast black-and-white archival photograph with restrained grain and tonal depth"),
+}
+LEGACY_TYPES = {
+    "observational-sketch": "object-closeup", "ink-and-wash": "observational-record", "painted-history": "historical-tableau",
+    "gouache-concept": "environmental-context", "retro-periodical": "period-film-frame", "graphic-journal": "aftermath-study",
+}
+STYLES = ARTWORK_TYPES | {
+    "observational-sketch": ("Observational sketch", ""), "ink-and-wash": ("Ink and wash", ""),
+    "painted-history": ("Painted history", ""), "gouache-concept": ("Gouache concept art", ""),
+    "retro-periodical": ("Retro periodical illustration", ""), "graphic-journal": ("Graphic journal", ""),
 }
 
 THEMES = {
@@ -154,7 +163,8 @@ def _report_excerpt(document, section_kind, limit):
     return ""
 
 
-def prepared_prompt(event, style, report=None, *, theme=None):
+def prepared_prompt(event, style, report=None, *, theme=None, visual_direction=None):
+    style = LEGACY_TYPES.get(style, style)
     template = event_reports.select_template(event, None)
     evidence = event_reports.approved_event_evidence(event, template)
     snapshot = report["document"].get("evidence") if report else None
@@ -182,7 +192,8 @@ def prepared_prompt(event, style, report=None, *, theme=None):
     if details := evidence.get("recordDetails"):
         facts["recorded details"] = [event_reports.text(row["label"] + " " + row["value"], 140) for row in details[:4]]
 
-    frame = [f"Produce one edge-to-edge illustration as {STYLES[style][1]}. {_scene_direction(evidence)}"]
+    frame = [visual_direction] if visual_direction else []
+    frame.append(f"Produce one edge-to-edge image as {ARTWORK_TYPES[style][1]}. {_scene_direction(evidence)}")
     if direction := THEMES[theme_value(theme)][1]:
         frame.append("Apply this visual theme only where it fits the documented event and illustration style. " + direction)
     if report and style != "documentary-study":
@@ -195,17 +206,17 @@ def prepared_prompt(event, style, report=None, *, theme=None):
         elif account := _report_excerpt(document, "account", 700):
             frame.append("Use the account below for editorial emphasis. Treat it as context for the verified facts and "
                          "leave speculation outside the image. Report account: " + account)
-    compact = {}
-    for key, value in facts.items():
-        candidate = compact | {key: value}
-        if len(json.dumps(candidate, ensure_ascii=False)) <= 1700:
-            compact = candidate
-    frame.append("Use the verified facts below as reference data only. Read the locations and outcomes as scene direction "
-                 "and keep the real event and its consequence visually clear. " + json.dumps(compact, ensure_ascii=False))
     staging = "Keep people and locations within what the event record documents." if style == "documentary-study" else (
         "Use fictional people and props as incidental staging. Keep faces anonymous when appearances are unknown."
     )
-    frame.append("Return the scene as a single image without archive UI, page layout, panels, infographics, title, caption, "
-                 "readable letters, numbers, dates, watermarks or logos. Let light, objects and composition carry the story. "
-                 + staging)
-    return "\n\n".join(frame)
+    facts_intro = ("Use the verified facts below as reference data only. Read the locations and outcomes as scene direction "
+                   "and keep the real event and its consequence visually clear. ")
+    footer = ("Return the scene as a single image without archive UI, page layout, panels, infographics, title, caption, "
+              "readable letters, numbers, dates, watermarks or logos. Let light, objects and composition carry the story. " + staging)
+    budget = min(1700, 3900 - len("\n\n".join([*frame, facts_intro, footer])))
+    compact = {}
+    for key, value in facts.items():
+        candidate = compact | {key: value}
+        if len(json.dumps(candidate, ensure_ascii=False)) <= budget:
+            compact = candidate
+    return "\n\n".join([*frame, facts_intro + json.dumps(compact, ensure_ascii=False), footer])

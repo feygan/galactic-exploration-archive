@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.5.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.1)
+
+### Photorealistic sci-fi artwork
+
+- Select **Visual style** from **Archive realism** or 24 franchise influences including **Star Trek**, **Star Wars**, **The Expanse**, **Babylon 5**, **Stargate**, **Alien**, and **Blade Runner**. All new prompts in the colony, commander, event, ship, ship class, and fleet galleries use photorealistic rendering.
+- Choose the subject and framing under **Artwork type**. Themes and colony biospheres still set the context. The selected visual style informs original campaign designs and respects a fleet's saved ship-class references.
+- Existing artwork keeps its original image and metadata. When you reuse a prompt from a former medium, the gallery selects a corresponding photographic artwork type for the new image.
+
+[Artwork guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.5.1/USER-GUIDE.md#prepare-an-illustration-prompt)
+
 ## [v2.5.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.0)
 
 ### Themes and styles for reports and artwork

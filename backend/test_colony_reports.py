@@ -148,10 +148,13 @@ class ColonyReportTest(unittest.TestCase):
         self.assertIsNone(document["evidence"]["surveyBiosphere"])
         pdf = "\n".join(page.extract_text() for page in PdfReader(self.file(report, "pdf")).pages)
         self.assertLess(pdf.index("Facility inventory"), pdf.index("Colony classification"))
-        request = self.gallery | {"sourceReportId": report["id"], "style": "ink-and-wash"}
-        self.assertIn("ink-and-wash", {preset["id"] for preset in self.archive.recordArtwork(request)["styles"]})
+        request = self.gallery | {"sourceReportId": report["id"], "style": "ground-observation"}
+        styles = {preset["id"] for preset in self.archive.recordArtwork(request)["styles"]}
+        self.assertIn("ground-observation", styles)
+        self.assertNotIn("ink-and-wash", styles)
         prompt = self.archive.recordArtworkPrompt(request)["prompt"]
-        for expected in ("observational ink drawing", "Subsurface refuge", "Subsurface ecology"):
+        self.assertEqual(self.archive.recordArtworkPrompt(request | {"style": "ink-and-wash"})["prompt"], prompt)
+        for expected in ("an eye-level view", "Subsurface refuge", "Subsurface ecology"):
             self.assertIn(expected, prompt)
 
     def test_report_and_artwork_use_active_colony_type(self):

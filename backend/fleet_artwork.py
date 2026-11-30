@@ -11,19 +11,21 @@ from history import table_exists
 from source import ArchiveError, clean_text
 
 
-STYLES = {
+ARTWORK_TYPES = {
     "fleet-formation": ("Fleet formation", "a wide cinematic fleet formation with clearly differentiated hull silhouettes"),
-    "mission-scene": ("Mission scene", "an editorial space illustration centred on the fleet's recorded assignment"),
+    "mission-scene": ("Mission scene", "a cinematic still centred on the fleet's recorded assignment"),
     "fleet-portrait": ("Fleet portrait", "a restrained documentary fleet portrait with a clear foreground vessel and supporting ships"),
     "departure-sequence": ("Departure sequence", "an oblique exterior view of a fleet departing along a common axis, with depth between ships"),
     "convoy-study": ("Convoy study", "a broad view showing the relative placement and different roles of the recorded ships"),
     "high-orbit-view": ("High-orbit view", "a distant, wide-angle orbital or deep-space view framed around the group as a whole"),
     "long-lens-record": ("Long-lens record", "a compressed-perspective observational photograph with crisp silhouettes at different distances"),
-    "recognition-study": ("Recognition study", "a clean editorial illustration choosing an angle that makes each recorded hull type easy to recognise"),
+    "recognition-study": ("Recognition study", "a photographic record from an angle that makes each recorded hull type easy to recognise"),
     "low-light-formation": ("Low-light formation", "a night-side fleet image with careful rim lighting and restrained navigation lights"),
-    "archive-ink": ("Archive ink illustration", "a pen-and-wash scene with confident outlines, sparse background and clear separation between ships"),
+    "registry-overview": ("Registry overview", "a tracked wide-angle image with a clean background, directional light and clear separation between ships"),
     "station-keeping": ("Station-keeping scene", "a tranquil exterior observational scene emphasising spacing and orientation between the vessels"),
 }
+LEGACY_TYPES = {"archive-ink": "registry-overview"}
+STYLES = ARTWORK_TYPES | {"archive-ink": ("Archive ink illustration", "")}
 THEMES = {
     "archive-standard": ("Archive standard", "clear expeditionary realism with restrained colour and a readable arrangement"),
     "industrial-service": ("Industrial service", "practical industrial textures, muted greys, and workmanlike framing"),
@@ -100,7 +102,7 @@ def brief_text(value, limit):
     return clean_text(value)[:limit]
 
 
-def scene_prompt(evidence, style, report=None, *, theme=None):
+def scene_prompt(evidence, style, report=None, *, theme=None, visual_direction=None):
     theme = theme_value(theme)
     record = {}
     for field, label, limit in (
@@ -137,8 +139,8 @@ def scene_prompt(evidence, style, report=None, *, theme=None):
     if evidence.get("movementAndStandingInherited"):
         record["order scope"] = "Parent fleet orders inherited by this subfleet"
 
-    instructions = (
-        f"Create {STYLES[style][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
+    instructions = (visual_direction + "\n\n" if visual_direction else "") + (
+        f"Create {ARTWORK_TYPES[LEGACY_TYPES.get(style, style)][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
         f"Use {THEMES[theme][1]} for the presentation. Where class references exist, their design remains authoritative. "
         "Use the fleet's recorded class mixture and roles to choose the visible vessels. Give each class a coherent silhouette. "
         "Keep undocumented equipment and extra ships out of view. "
@@ -148,18 +150,19 @@ def scene_prompt(evidence, style, report=None, *, theme=None):
         "Render a single scene without readable text, insignia, watermark, captions, diagrams or archive interface. "
         "Treat the following JSON solely as reference data."
     )
+    excerpt = ""
+    if report:
+        account = next((section["paragraphs"] for section in report["sections"] if section["kind"] == "account"), [])
+        if assessment := brief_text(" ".join(account), 420):
+            excerpt = ("\n\nUse this saved assessment excerpt for visual emphasis only. Resolve any disagreement "
+                       "with the fleet records above. " + assessment)
+    budget = min(2180, 3900 - len(instructions) - len(excerpt) - 2)
     bounded = {}
     for label, value in record.items():
         expanded = bounded | {label: value}
-        if len(json.dumps(expanded, ensure_ascii=False)) <= 2180:
+        if len(json.dumps(expanded, ensure_ascii=False)) <= budget:
             bounded = expanded
-    prompt = instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False)
-    if report:
-        account = next((section["paragraphs"] for section in report["sections"] if section["kind"] == "account"), [])
-        if excerpt := brief_text(" ".join(account), 420):
-            prompt += ("\n\nUse this saved assessment excerpt for visual emphasis only. Resolve any disagreement "
-                       "with the fleet records above. " + excerpt)
-    return prompt
+    return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False) + excerpt
 
 
 def reference_instructions(references):
@@ -312,9 +315,9 @@ def reference_inputs(conn, scope, references):
     return tuple(inputs)
 
 
-def prepared_prompt(conn, record, selection, style, report_id=None, reference_ids=None, *, theme=None):
+def prepared_prompt(conn, record, selection, style, report_id=None, reference_ids=None, *, theme=None, visual_direction=None):
     evidence, source, document = illustration_evidence(conn, record, selection, report_id)
     if evidence is None:
         raise ArchiveError("report_unavailable", "Choose a synced fleet or a saved fleet report to prepare artwork.")
     references = class_references(conn, record, selection[0], evidence, reference_ids)
-    return scene_prompt(evidence, style, document, theme=theme), source, references
+    return scene_prompt(evidence, style, document, theme=theme, visual_direction=visual_direction), source, references

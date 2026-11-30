@@ -12,6 +12,8 @@ from source import ArchiveError, clean_text
 
 
 STYLES = ship_artwork.STYLES
+ARTWORK_TYPES = ship_artwork.ARTWORK_TYPES
+LEGACY_TYPES = ship_artwork.LEGACY_TYPES
 THEMES = ship_artwork.THEMES
 theme_value = ship_artwork.theme_value
 
@@ -43,7 +45,7 @@ def report_options(conn, scope):
             for row in report_rows(conn, scope)]
 
 
-def prepared_prompt(conn, record, selection, style, theme, source_id=None):
+def prepared_prompt(conn, record, selection, style, theme, source_id=None, *, visual_direction=None):
     from ship_class_reports import facts, report_document, report_rows
 
     scope, detail, current = selection
@@ -61,7 +63,8 @@ def prepared_prompt(conn, record, selection, style, theme, source_id=None):
         raise ArchiveError("report_unavailable", "Choose a synced ship class or a saved class report for artwork.")
     class_direction = ("\n\nThis is the standard design of a ship class. Depict a representative vessel with the recorded "
                        "class fittings, in ordinary serviceable condition. Leave individual markings and damage unspecified.")
-    return ship_artwork.scene_prompt(evidence, style, theme) + class_direction, source, evidence
+    prompt = ship_artwork.scene_prompt(evidence, style, theme, visual_direction=visual_direction)
+    return prompt + class_direction, source, evidence
 
 
 def standard_rows(conn, game_id, race_id):
