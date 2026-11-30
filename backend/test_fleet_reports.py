@@ -99,12 +99,16 @@ class FleetReportTest(unittest.TestCase):
                   "model": "gpt-5-mini", "request_id": "request", "response_id": "response"}
         with patch("fleet_reports.dossier.provider_model", return_value="gpt-5-mini"), \
                 patch("fleet_story._text_response", return_value=hosted) as service:
-            initial = self.archive.generateFleetReport(self.request | {"provider": "openai"})["reports"][0]
+            initial = self.archive.generateFleetReport(self.request | {
+                "provider": "openai", "reportTheme": "formation", "reportStyle": "command-brief",
+            })["reports"][0]
         facts, instructions = service.call_args.args
         self.assertEqual(facts["name"], "Fixture Survey Fleet")
         self.assertNotIn("roster", facts)
         self.assertNotIn("fleet:41", json.dumps(facts))
         self.assertIn("conditional orders are not active missions", instructions)
+        self.assertIn("recorded formation orders", instructions)
+        self.assertIn("Write for a commander", instructions)
         source_report = json.loads(self.exported(initial, "json").read_text(encoding="utf-8"))
         self.assertEqual(initial["model"], "gpt-5-mini")
 
@@ -125,6 +129,8 @@ class FleetReportTest(unittest.TestCase):
         self.assertEqual(revision["artworkId"], art)
         self.assertEqual(revision["sections"], source_report["sections"])
         self.assertEqual(revision["evidence"], source_report["evidence"])
+        self.assertEqual(revision["reportTheme"], "formation")
+        self.assertEqual(revision["reportStyle"], "command-brief")
         self.assertNotEqual(revision["reportIdentifier"], source_report["reportIdentifier"])
         self.assertGreater(len(PdfReader(self.exported(illustrated, "pdf")).pages),
                            len(PdfReader(self.exported(initial, "pdf")).pages))

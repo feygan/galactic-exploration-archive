@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from ai_provider import AIProviderError, generate_event_narrative
-from event_reports import compose_event_report, event_report_templates, prepare_event_report
+from event_reports import compose_event_report, event_report_templates, prepare_event_report, report_preset
 from source import ArchiveError
 from test_ai_provider import FakeTransport, text_transport
 
@@ -78,16 +78,22 @@ class EventReportTests(unittest.TestCase):
             "provider": "openai", "model": "test-model", "request_id": "req_test", "response_id": "resp_test",
         }
         untouched = deepcopy(EVENT)
+        preset = report_preset({"reportTheme": "discovery-and-research", "reportStyle": "public-bulletin"})
         with patch("event_reports.generate_event_narrative", return_value=note) as provider, \
              patch("event_reports.render_event_pdf", return_value=b"pdf"):
-            result = compose_event_report(event=EVENT, campaign=CAMPAIGN, provider="openai", model="test-model")
+            result = compose_event_report(event=EVENT, campaign=CAMPAIGN, provider="openai", model="test-model", preset=preset)
         self.assertEqual(EVENT, untouched)
         sent = provider.call_args.args[0]
+        self.assertIn("Focus on the named project", provider.call_args.kwargs["preset_direction"])
+        self.assertIn("Use plain language", provider.call_args.kwargs["preset_direction"])
         self.assertNotIn("eventTypeId", sent)
         self.assertNotIn("systemId", sent)
         self.assertEqual(sent["civilisationName"], CAMPAIGN["identity"]["raceTitle"])
         self.assertEqual(result["model"], note["model"])
         document = result["document"]
+        self.assertEqual(document["sections"][0]["title"], "What changed")
+        self.assertEqual(document["reportTheme"], "discovery-and-research")
+        self.assertNotIn("reportTheme", document["evidence"])
         self.assertEqual(document["sections"][0]["kind"], "account")
         self.assertEqual(document["sections"][-1]["kind"], "fiction")
         self.assertIn("second paragraph", str(document["sections"][0]))

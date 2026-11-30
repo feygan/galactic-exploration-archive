@@ -70,6 +70,8 @@ class CommanderReportTest(unittest.TestCase):
     def test_career_profile_uses_selected_personnel_and_owns_its_exports(self):
         manifest = self.archive.commanderReport(self.request)
         self.assertEqual(manifest["defaultTemplate"], "career-profile")
+        self.assertGreaterEqual(len(manifest["reportThemes"]), 10)
+        self.assertGreaterEqual(len(manifest["reportStyles"]), 10)
         self.assertEqual(manifest["target"]["commanderName"], "Ada Vale")
         report = self.archive.generateCommanderReport(self.request)["reports"][0]
         document = self.document(report)
@@ -97,17 +99,20 @@ class CommanderReportTest(unittest.TestCase):
 
     def test_portrait_and_illustrated_revision_preserve_archived_evidence(self):
         hosted = {"text": "The record lists Captain Vale's Survey Division appointment.", "model": "gpt-5-mini"}
+        preset = {"reportTheme": "career-progression", "reportStyle": "service-timeline"}
         with patch("commander_reports.dossier.provider_model", return_value="gpt-5-mini"), \
                 patch("commander_story._text_response", return_value=hosted) as provider:
-            original = self.archive.generateCommanderReport(self.request | {"provider": "openai"})["reports"][0]
+            original = self.archive.generateCommanderReport(self.request | preset | {"provider": "openai"})["reports"][0]
         original_doc = self.document(original)
         self.assertEqual(provider.call_args.args[0]["name"], "Ada Vale")
-        prompt_request = self.gallery | {"style": "posting-portrait", "sourceReportId": original["id"]}
+        self.assertIn("recorded dates and sequence of postings", provider.call_args.args[1])
+        self.assertIn("Career progression", {part["title"] for part in original_doc["sections"]})
+        prompt_request = self.gallery | {"style": "cinematic-still", "theme": "noir-atmosphere", "sourceReportId": original["id"]}
         gallery = self.archive.recordArtwork(self.gallery)
         self.assertEqual(gallery["defaultStyle"], "formal-portrait")
         self.assertEqual(gallery["reportSources"][0]["id"], original["id"])
         prompt = self.archive.recordArtworkPrompt(prompt_request)["prompt"]
-        for phrase in ("Ada Vale", "Captain", "Naval command", "artistic interpretation"):
+        for phrase in ("Ada Vale", "Captain", "Naval command", "artistic interpretation", "reflected highlights", "cinematic character still"):
             self.assertIn(phrase, prompt)
         for phrase in ("Reserved", "Service Ribbon", "Good", "Foreign Officer"):
             self.assertNotIn(phrase, prompt)
@@ -128,7 +133,8 @@ class CommanderReportTest(unittest.TestCase):
         self.assertEqual(provider.call_args.args[0], prompt)
         self.assertEqual(art["commanderArtworkTarget"]["commanderName"], "Ada Vale")
         self.assertEqual(art["commanderArtworkTarget"]["rank"], "Captain")
-        self.assertEqual(art["settings"]["style"], "posting-portrait")
+        self.assertEqual(art["settings"]["style"], "cinematic-still")
+        self.assertEqual(art["settings"]["theme"], "noir-atmosphere")
 
         with closing(sqlite3.connect(self.source)) as conn, conn:
             conn.execute("DELETE FROM FCT_Commander WHERE CommanderID = 11")
@@ -139,6 +145,7 @@ class CommanderReportTest(unittest.TestCase):
             "sourceReportId": original["id"], "artworkId": art["id"], "confirmRegeneration": True,
         })["reports"][0]
         revision = self.document(illustrated)
+        self.assertEqual({key: revision[key] for key in preset}, preset)
         self.assertEqual(revision["evidence"], original_doc["evidence"])
         self.assertEqual(revision["sections"], original_doc["sections"])
         self.assertEqual(revision["artworkId"], art["id"])

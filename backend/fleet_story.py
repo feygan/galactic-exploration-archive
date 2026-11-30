@@ -4,7 +4,9 @@ from collections import Counter
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from creative_choices import report_selection
 from event_reports import render_event_pdf, text
+import naval_report_choices as presets
 from source import ArchiveError, finite_number
 from survey_report import calendar, display_date, section
 
@@ -168,14 +170,15 @@ def offline_assessment(evidence):
     return [f"{assignment} {placement}", operations, roster]
 
 
-def hosted_assessment(evidence, model):
+def hosted_assessment(evidence, model, choices):
     # Use the provider's existing API transport, timeouts, and credit ledger.
     prompt = {key: value for key, value in evidence.items() if key != "roster"}
     for key, limit in (("movementOrders", 12), ("standingOrders", 8), ("formationOrders", 8),
                        ("composition", 15), ("subfleets", 10), ("commandPath", 10)):
         prompt[key] = prompt[key][:limit]
     try:
-        reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
+        reply = _text_response(prompt, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices),
+                               model=_model_id(model), timeout=60, transport=None)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
     paragraphs = [cleaned for line in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(line, 1600))][:4]
@@ -244,17 +247,19 @@ def briefing(evidence):
     return [{"label": label, "value": value} for label, value in panels if value]
 
 
-def compose(evidence, imprint, provider, model, generated_at):
+def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
+    if choices is None:
+        choices = report_selection({}, presets.FLEET_THEMES, presets.REPORT_STYLES)
     brand = imprint["branding"]
     identity = imprint["civilisationIdentity"]
     provenance = {"observations": "Synced Aurora naval records", "composition": "Offline template"}
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model)
+        assessment, ai = hosted_assessment(evidence, model, choices)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted operational assessment", "ai": ai})
     else:
         assessment = offline_assessment(evidence)
-    return imprint | {
+    return imprint | choices | {
         "schemaVersion": 1, "kind": "fleet", "targetKind": "fleet", "gameDate": evidence["snapshotDate"],
         "fleetName": evidence["name"], "template": TEMPLATE, "reportType": REPORT_TYPE,
         "title": f"{evidence['name']} · {REPORT_TYPE}", "headline": evidence["name"],
@@ -264,7 +269,8 @@ def compose(evidence, imprint, provider, model, generated_at):
         "generatedAtUtc": generated_at, "evidence": evidence, "briefing": briefing(evidence),
         "provenance": provenance, "provider": provider, "model": model,
         "artworkTitle": "Fleet artwork", "artworkCaption": "Illustration from the fleet’s artwork collection.",
-        "sections": [section("Operational assessment", "account", *assessment), *evidence_sections(evidence)],
+        "sections": presets.arranged_sections("Operational assessment", assessment, evidence_sections(evidence),
+                                              evidence, choices, fleet=True, offline=provider == "local"),
     }
 
 

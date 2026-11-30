@@ -11,6 +11,7 @@ import commander_story
 import dossier
 import report_titles
 from archive_labels import filename
+from creative_choices import report_options
 from history import table_exists
 from source import ArchiveError
 
@@ -105,6 +106,8 @@ def report_manifest(conn, record, scope, label, current):
             "template": document["template"], "createdAt": row["created_at"], "gameDate": document["gameDate"],
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
             "provider": document["provider"], "model": document.get("model"), "canIllustrateRevision": True,
+            "reportTheme": document.get("reportTheme"), "reportStyle": document.get("reportStyle"),
+            "reportThemeLabel": document.get("reportThemeLabel"), "reportStyleLabel": document.get("reportStyleLabel"),
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
             "files": [dossier.asset_manifest(file) for file in files],
         })
@@ -116,7 +119,7 @@ def report_manifest(conn, record, scope, label, current):
         "providers": dossier.provider_manifest(dossier.preferences(record["settings"])),
         "defaultTemplate": commander_story.TEMPLATE,
         "templates": [{"id": commander_story.TEMPLATE, "label": commander_story.REPORT_TYPE}],
-    }
+    } | report_options(commander_story.REPORT_THEMES, commander_story.REPORT_STYLES)
 
 
 def manifest(conn, record, request):
@@ -143,9 +146,10 @@ def prepare(conn, record, request):
         provider = request.get("provider", "local")
         if template != commander_story.TEMPLATE or provider not in ("local", "openai"):
             raise ArchiveError("input_invalid", "Choose a supported career report template and writing method.")
+        preset = commander_story.report_preset(request)
         model = dossier.provider_model(record, "textModel") if provider == "openai" else None
         imprint = branding.allocate_report(record, classification(label), request.get("classification"))
-        document = commander_story.compose(facts(record, label, current), imprint, provider, model, dossier.timestamp())
+        document = commander_story.compose(facts(record, label, current), imprint, provider, model, dossier.timestamp(), preset=preset)
     document["archiveIdentity"] = {"gameId": scope[0], "raceId": scope[1], "commanderId": scope[2]}
     document["targetId"] = document["commanderId"] = scope[2]
     if picture:

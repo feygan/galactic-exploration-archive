@@ -35,6 +35,8 @@ def manifest(conn, record, event_id):
                 "id": row["id"], "eventId": event_id, "title": names.get(row["id"], data["title"]), "kind": data["kind"],
                 "template": data["template"], "createdAt": row["created_at"], "gameDate": data["gameDate"],
                 "reportIdentifier": data.get("reportIdentifier"), "classification": data.get("classification"),
+                "reportTheme": data.get("reportTheme"), "reportStyle": data.get("reportStyle"),
+                "reportThemeLabel": data.get("reportThemeLabel"), "reportStyleLabel": data.get("reportStyleLabel"),
                 "canIllustrateRevision": event_artwork.can_illustrate_revision(data),
                 "provider": data["provider"], "model": data["model"], "files": [dossier.asset_manifest(asset) for asset in files],
             })
@@ -107,10 +109,11 @@ def prepare(conn, record, request):
     approved = {key: campaign[key] for key in ("gameId", "gameName", "gameDate", "identity")}
     approved["raceId"] = record["settings"]["raceId"]
     template = event_reports.select_template(event, request.get("template"))
+    preset = event_reports.report_preset(request)
     imprint = branding.allocate_report(record, template, request.get("classification"))
     result = event_reports.compose_event_report(
         event=event, campaign=approved, report_metadata=imprint, template=template,
-        provider=provider, model=model, artwork=picture, emblem=branding.emblem_bytes(record),
+        provider=provider, model=model, artwork=picture, emblem=branding.emblem_bytes(record), preset=preset,
     )
     document = result["document"]
     if picture:

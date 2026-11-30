@@ -467,11 +467,15 @@ def _text_response(facts, instructions, *, model, timeout, transport, output_tok
     }
 
 
-def generate_narrative(evidence, *, model, timeout=60, transport=None):
+def generate_narrative(evidence, *, model, timeout=60, transport=None, presentation=None):
     """Return the four narrative sections of the planetary survey."""
     model = _model_id(model)
+    presentation = presentation or {}
+    directions = " ".join(filter(None, (presentation.get("reportThemeDirection"), presentation.get("reportStyleDirection"))))
+    instructions = (SURVEY_NARRATIVE_INSTRUCTIONS + " The following preferences govern narrative emphasis and voice only. "
+                    + directions) if directions else SURVEY_NARRATIVE_INSTRUCTIONS
     response = _text_response(
-        _survey_facts(evidence), SURVEY_NARRATIVE_INSTRUCTIONS, model=model, timeout=timeout, transport=transport,
+        _survey_facts(evidence), instructions, model=model, timeout=timeout, transport=transport,
         output_tokens=2400, output_characters=14000,
     )
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", response["text"], flags=re.IGNORECASE)
@@ -556,12 +560,12 @@ def _event_facts(evidence):
     return facts
 
 
-def generate_event_narrative(evidence, *, model, timeout=60, transport=None):
+def generate_event_narrative(evidence, *, model, timeout=60, transport=None, preset_direction=""):
     """Transmit only approved event details. Keep the fictional scene separate."""
     model = _model_id(model)
     facts = _event_facts(evidence)
     instructions = " ".join(filter(None, (EVENT_NARRATIVE_INSTRUCTIONS, EVENT_VOICES[facts["template"]],
-                                          EVENT_DIRECTIONS.get(facts["kind"]))))
+                                          EVENT_DIRECTIONS.get(facts["kind"]), preset_direction)))
     response = _text_response(facts, instructions, model=model, timeout=timeout, transport=transport)
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", response["text"].strip(), flags=re.IGNORECASE)
     try:

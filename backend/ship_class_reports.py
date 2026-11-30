@@ -8,12 +8,14 @@ from uuid import uuid4
 import artwork
 import branding
 import dossier
+import naval_report_choices as presets
 import report_titles
 import ship_story
 import ship_class_artwork
 import ship_class_story
 import ship_classes
 from archive_labels import filename
+from creative_choices import report_options, report_selection
 from history import table_exists
 from source import ArchiveError
 
@@ -96,13 +98,15 @@ def report_manifest(conn, record, scope, label, current):
             "id": row["id"], "kind": "ship-class", "title": report_names.get(row["id"], document["title"]),
             "template": document["template"], "createdAt": row["created_at"], "gameDate": document["gameDate"],
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
+            "reportTheme": document.get("reportTheme"), "reportStyle": document.get("reportStyle"),
+            "reportThemeLabel": document.get("reportThemeLabel"), "reportStyleLabel": document.get("reportStyleLabel"),
             "provider": document["provider"], "model": document.get("model"), "canIllustrateRevision": True,
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
             "files": [dossier.asset_manifest(file) for file in files],
         })
     pictures = (artwork.manifest(conn, record, label)["artwork"]
                 if current or reports or ship_class_artwork.saved_target(conn, scope) is not None else [])
-    return label | {
+    return label | report_options(presets.SHIP_THEMES, presets.REPORT_STYLES) | {
         "target": label, "reportKind": "ship-class", "canGenerate": current is not None,
         "latestReportId": reports[0]["id"] if reports else None, "reports": reports, "artwork": pictures,
         "reportClassification": branding.settings_profile(record)["classifications"]["military"],
@@ -136,9 +140,10 @@ def prepare(conn, record, request):
         provider = request.get("provider", "local")
         if template != ship_class_story.TEMPLATE or provider not in ("local", "openai"):
             raise ArchiveError("input_invalid", "Choose a supported class report template and writing method.")
+        choices = report_selection(request, presets.SHIP_THEMES, presets.REPORT_STYLES)
         model = dossier.provider_model(record, "textModel") if provider == "openai" else None
         imprint = branding.allocate_report(record, "military", request.get("classification"))
-        document = ship_class_story.compose(facts(record, label, current), imprint, provider, model, dossier.timestamp())
+        document = ship_class_story.compose(facts(record, label, current), imprint, provider, model, dossier.timestamp(), choices=choices)
     document["archiveIdentity"] = {"gameId": scope[0], "raceId": scope[1], "classId": scope[2]}
     document["targetId"] = document["classId"] = scope[2]
     if picture:

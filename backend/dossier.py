@@ -11,7 +11,9 @@ from uuid import uuid4
 
 import branding
 import report_titles
+import survey_choices
 from archive_labels import filename, label
+from creative_choices import report_options, report_selection
 from exploration import ensure_visible
 from source import ArchiveError, DOSSIER_EVIDENCE_VERSION, finite_number
 
@@ -286,6 +288,8 @@ def read_dossier(conn, record, body_id):
             "createdAt": row["created_at"], "gameDate": row["game_date"], "provider": row["provider"], "model": row["model"],
             "reportIdentifier": (document or {}).get("reportIdentifier"),
             "classification": (document or {}).get("classification"),
+            **{key: document[key] for key in ("reportTheme", "reportThemeLabel", "reportStyle", "reportStyleLabel")
+               if document and key in document},
             "baselineAvailable": bool(document and document.get("baseline")), "stale": bool(reasons), "staleReasons": reasons,
             "files": [asset_manifest(asset) for asset in assets if asset["report_id"] == row["id"]],
         })
@@ -302,7 +306,7 @@ def read_dossier(conn, record, body_id):
         "baselineAvailable": any(report["baselineAvailable"] for report in reports),
         "reportClassification": branding.settings_profile(record)["classifications"]["dossier"],
         "reports": reports, "artwork": artwork, "providers": provider_manifest(preferences(record["settings"])),
-    }
+    } | report_options(survey_choices.THEMES, survey_choices.STYLES)
 
 
 def provider_model(record, family):
@@ -553,6 +557,7 @@ def generated_report(conn, record, request):
     mode, provider = request.get("mode", "initial"), request.get("provider", "local")
     if mode not in ("initial", "resurvey") or provider not in ("local", "openai"):
         raise ArchiveError("input_invalid", "Choose a supported report mode and generation provider.")
+    choices = report_selection(request, survey_choices.THEMES, survey_choices.STYLES)
     rows = report_rows(conn, selection["bodyId"], selection)
     if rows and request.get("confirmRegeneration") is not True:
         raise ArchiveError("regeneration_confirmation_required", "Approve a new dossier revision before generating another report.")
@@ -583,7 +588,7 @@ def generated_report(conn, record, request):
     document = prepare_survey(
         campaign=approved_campaign, body=survey_body,
         star=star, system=system, mode=mode, previous=previous,
-        report_metadata=imprint, companions=campaign["stars"].values(),
+        report_metadata=imprint, companions=campaign["stars"].values(), report_choices=choices,
     )
     model = None
     if provider == "openai":
@@ -597,7 +602,7 @@ def generated_report(conn, record, request):
                 "comparison": next((part["paragraphs"] for part in parts if part.get("key") == "comparison"), []),
                 "fieldBriefs": [part for part in parts if part["kind"] == "field"],
                 "companions": measured["companionStars"],
-            }, model=model)
+            }, model=model, presentation=choices)
         except AIProviderError as exc:
             raise ArchiveError(exc.code, str(exc)) from exc
         for part in parts:

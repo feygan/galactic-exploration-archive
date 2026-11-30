@@ -6,6 +6,7 @@ import re
 
 import colony_artwork
 import commander_artwork
+from creative_choices import options, selected
 import dossier
 import event_artwork
 import fleet_artwork
@@ -27,11 +28,7 @@ STYLES = {
         "photosphere-study": ("Photosphere study", "a close view of the star's limb and visible physical structure"),
         "stellar-observatory": ("Observatory illustration", "a richly lit telescope-style observation of the selected star against deep space"),
     },
-    "event": {
-        "historical-reconstruction": ("Historical reconstruction", "an atmospheric but restrained archival reconstruction of the recorded event"),
-        "editorial-illustration": ("Editorial illustration", "a focused editorial plate expressing the verified subject with restrained detail"),
-        "documentary-study": ("Documentary study", "a documentary-style study without invented people, ship markings or organisations"),
-    },
+    "event": event_artwork.STYLES,
     "fleet": fleet_artwork.STYLES,
     "ship": ship_artwork.STYLES,
     "ship-class": ship_artwork.STYLES,
@@ -40,6 +37,8 @@ STYLES = {
 }
 REPORT_GALLERIES = {"fleet": fleet_artwork, "ship": ship_artwork, "ship-class": ship_class_artwork,
                     "colony": colony_artwork, "commander": commander_artwork}
+THEME_GALLERIES = {"event": event_artwork, "fleet": fleet_artwork, "commander": commander_artwork,
+                   "ship": ship_artwork, "ship-class": ship_artwork}
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
 
@@ -73,11 +72,12 @@ def context(conn, record, target_kind, target_id):
 
 
 def style_value(target_kind, value=None):
-    styles = STYLES[target_kind]
-    value = next(iter(styles)) if value is None else value
-    if not isinstance(value, str) or value not in styles:
-        raise ArchiveError("input_invalid", "Choose a supported artwork style.")
-    return value
+    return selected(STYLES[target_kind], value, "artwork style")
+
+
+def theme_value(target_kind, value=None):
+    gallery = THEME_GALLERIES.get(target_kind)
+    return gallery.theme_value(value) if gallery else None
 
 
 def manifest(conn, record, request, *, resolved=None):
@@ -110,9 +110,11 @@ def manifest(conn, record, request, *, resolved=None):
             detail["sourceReport"] = source_report
         if target_kind in REPORT_GALLERIES:
             detail["canPrepareArtwork"] = detail["currentSnapshot"] or bool(sources)
+    if target_kind in THEME_GALLERIES:
+        detail["themes"] = options(THEME_GALLERIES[target_kind].THEMES)
+        detail["defaultTheme"] = theme_value(target_kind)
     if target_kind in ("ship", "ship-class"):
-        detail["themes"] = [{"id": key, "label": label} for key, (label, _) in ship_artwork.THEMES.items()]
-        detail["defaultTheme"] = ship_artwork.theme_value(None)
+        detail["designPlateStyles"] = [key for key in styles if ship_artwork.has_design_plate(key)]
         detail.update(ship_class_artwork.standard_metadata(conn, identity, detail))
     if target_kind == "colony" and detail["canPrepareArtwork"]:
         selection = colony_artwork.target(conn, record, target_id)
@@ -130,7 +132,7 @@ def manifest(conn, record, request, *, resolved=None):
             detail["classReferencesSourceReportId"] = source["id"] if source else None
     return detail | {
         "targetKind": target_kind, "targetId": target_id,
-        "styles": [{"id": key, "label": style_label} for key, (style_label, _) in styles.items()],
+        "styles": options(styles),
         "defaultStyle": next(iter(styles)), "artwork": items,
         "providers": dossier.provider_manifest(settings),
     }
@@ -160,13 +162,16 @@ def prompt(conn, record, request):
     if target_kind == "commander":
         selection = commander_artwork.target(conn, record, target_id)
         style = style_value(target_kind, request.get("style"))
-        prepared, _source = commander_artwork.prepared_prompt(conn, record, selection, style, request.get("sourceReportId"))
-        return {"style": style, "prompt": prepared}
+        theme = theme_value(target_kind, request.get("theme"))
+        prepared, _source = commander_artwork.prepared_prompt(
+            conn, record, selection, style, request.get("sourceReportId"), theme=theme,
+        )
+        return {"style": style, "prompt": prepared, "theme": theme}
     if target_kind in ("ship", "ship-class"):
         gallery = REPORT_GALLERIES[target_kind]
         selection = gallery.target(conn, record, target_id)
         style = style_value(target_kind, request.get("style"))
-        theme = ship_artwork.theme_value(request.get("theme"))
+        theme = theme_value(target_kind, request.get("theme"))
         prepared, _source, _evidence = gallery.prepared_prompt(
             conn, record, selection, style, theme, request.get("sourceReportId"),
         )
@@ -174,10 +179,11 @@ def prompt(conn, record, request):
     if target_kind == "fleet":
         selection = fleet_artwork.target(conn, record, target_id)
         style = style_value(target_kind, request.get("style"))
+        theme = theme_value(target_kind, request.get("theme"))
         prepared, source, references = fleet_artwork.prepared_prompt(
-            conn, record, selection, style, request.get("sourceReportId"), request.get("referenceArtworkIds"),
+            conn, record, selection, style, request.get("sourceReportId"), request.get("referenceArtworkIds"), theme=theme,
         )
-        return {"style": style, "prompt": prepared, "classReferences": references,
+        return {"style": style, "prompt": prepared, "theme": theme, "classReferences": references,
                 "classReferencesSourceReportId": source["id"] if source else None,
                 "classReferencesLimit": fleet_artwork.IMAGE_REFERENCE_LIMIT}
     if target_kind == "colony":
@@ -195,7 +201,8 @@ def prompt(conn, record, request):
     if target_kind == "event":
         event = event_context(conn, record, target_id)
         source_report = event_artwork.saved_report(conn, target_id, request.get("sourceReportId"))
-        return {"style": style, "prompt": event_artwork.prepared_prompt(event, style, source_report)}
+        theme = theme_value(target_kind, request.get("theme"))
+        return {"style": style, "theme": theme, "prompt": event_artwork.prepared_prompt(event, style, source_report, theme=theme)}
     caption = STYLES[target_kind][style][1]
     campaign = record["campaign"]
     stars = sorted(
@@ -266,6 +273,7 @@ def prepare_generation(conn, record, request):
     model = dossier.provider_model(record, "imageModel")
     artwork_prompt = dossier.prompt_text(request.get("prompt"), required=True)
     style = style_value(target_kind, request.get("style"))
+    theme = theme_value(target_kind, request.get("theme"))
     size = request.get("size", "1536x1024")
     quality = request.get("quality", "medium")
     if not isinstance(size, str) or size not in dossier.SIZES or not isinstance(quality, str) or quality not in dossier.QUALITIES:
@@ -278,7 +286,7 @@ def prepare_generation(conn, record, request):
     provider_options = {"model": model, "size": size, "quality": quality}
     if target_kind == "commander":
         prepared, source_report = commander_artwork.prepared_prompt(
-            conn, record, report_selection, style, request.get("sourceReportId"),
+            conn, record, report_selection, style, request.get("sourceReportId"), theme=theme,
         )
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the portrait brief above.\n{artwork_prompt}"
@@ -289,12 +297,13 @@ def prepare_generation(conn, record, request):
     elif target_kind == "event":
         event = event_context(conn, record, target_id)
         source_report = event_artwork.saved_report(conn, target_id, request.get("sourceReportId"))
-        prepared = event_artwork.prepared_prompt(event, style, source_report)
+        prepared = event_artwork.prepared_prompt(event, style, source_report, theme=theme)
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the scene and verified facts above.\n{artwork_prompt}"
     elif target_kind == "fleet":
         prepared, source_report, class_references = fleet_artwork.prepared_prompt(
             conn, record, report_selection, style, request.get("sourceReportId"), request.get("referenceArtworkIds"),
+            theme=theme,
         )
         provider_prompt = prepared
         if artwork_prompt != prepared:
@@ -304,7 +313,6 @@ def prepare_generation(conn, record, request):
             provider_options["references"] = references
             provider_prompt += fleet_artwork.reference_instructions(class_references)
     elif target_kind in ("ship", "ship-class"):
-        theme = ship_artwork.theme_value(request.get("theme"))
         prepared, source_report, ship_evidence = REPORT_GALLERIES[target_kind].prepared_prompt(
             conn, record, report_selection, style, theme, request.get("sourceReportId"),
         )
@@ -324,27 +332,28 @@ def prepare_generation(conn, record, request):
         raise ArchiveError(exc.code, str(exc)) from exc
     content = generated["image_bytes"]
     suffix, mime, width, height = dossier.verify_art(content)
-    if target_kind in ("ship", "ship-class") and style == "ship-schematic":
-        content = ship_artwork.design_plate(content, ship_evidence)
+    if target_kind in ("ship", "ship-class") and ship_artwork.has_design_plate(style):
+        content = ship_artwork.design_plate(content, ship_evidence, style=style)
         suffix, mime, width, height = dossier.verify_art(content)
+    style_label = STYLES[target_kind][style][0]
     settings = {
         "method": "generated", "provider": generated["provider"], "requestId": generated.get("request_id"),
-        "style": style, "size": size, "quality": generated.get("quality") or quality,
+        "style": style, "styleLabel": style_label, "size": size, "quality": generated.get("quality") or quality,
         "requestedQuality": quality, "width": width, "height": height,
     }
     if previous_id:
         settings["previousArtworkId"] = previous_id
-    if target_kind in ("ship", "ship-class"):
-        settings["theme"] = theme
+    if theme is not None:
+        settings.update(theme=theme, themeLabel=THEME_GALLERIES[target_kind].THEMES[theme][0])
     if creative is not None:
-        settings.update({key: creative[key] for key in ("theme", "biosphere")})
+        settings.update({key: creative[key] for key in ("theme", "themeLabel", "biosphere", "biosphereLabel")})
     if class_references:
         settings["classReferences"] = [{key: value for key, value in item.items() if key != "candidates"}
                                        for item in class_references]
     if source_report:
         settings["sourceReportId"] = source_report["id"]
         settings["sourceReportTitle"] = source_report["title"]
-    name = detail["title"][:120] + " - " + STYLES[target_kind][style][0] + suffix
+    name = detail["title"][:120] + " - " + style_label + suffix
     asset = dossier.new_asset(
         "artwork", name, content, mime, suffix, model=generated["model"], prompt=artwork_prompt, settings=settings,
     )

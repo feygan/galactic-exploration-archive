@@ -3,6 +3,7 @@
 from io import BytesIO
 from pathlib import Path
 import re
+from typing import NamedTuple
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
@@ -37,13 +38,46 @@ ARCHAEOLOGY_HEADINGS = {
 }
 
 
-def branding_accent(document):
+class Palette(NamedTuple):
+    background: colors.Color
+    text: colors.Color
+    muted: colors.Color
+    rule: colors.Color
+    accent: colors.Color
+
+
+PALETTES = {
+    "scientific-journal": ("#F6F7F8", "#172331", "#43536A", "#95A6B8", "#27486D"),
+    "expedition-field-notes": ("#F4EAD5", "#2C2114", "#5F4D37", "#A9926C", "#704620"),
+    "command-briefing": ("#142229", "#F2F6F6", "#BBCED0", "#66838B", "#DAE89A"),
+    "reference-atlas": ("#EAF6F5", "#193135", "#3B5C5B", "#83ACA7", "#16616F"),
+    "archival-folio": ("#F5EEE3", "#2A2220", "#654F4F", "#B8988E", "#713747"),
+    "technical-bulletin": ("#08243F", "#F0F7FF", "#B1CCE0", "#467CA7", "#67E3ED"),
+    "public-exhibit": ("#252039", "#FFF3E6", "#D6C4E1", "#956B9C", "#FFB687"),
+    "frontier-field-circular": ("#20281E", "#EEF0DD", "#C0CCB0", "#839466", "#EBCC8C"),
+    "minimal-print": ("#FFFFFF", "#141414", "#444444", "#777777", "#252525"),
+}
+DEFAULT_PALETTE = Palette(BACKGROUND, TEXT, MUTED, RULE, MINT)
+TITLE_SIZES = {"command-briefing": 30, "public-exhibit": 40, "minimal-print": 27, "technical-bulletin": 31}
+
+
+def survey_palette(document):
+    if document.get("mode") in ("initial", "resurvey") and (preset := PALETTES.get(document.get("reportStyle"))):
+        return Palette(*(colors.HexColor(value) for value in preset))
+    return DEFAULT_PALETTE
+
+
+def branding_accent(document, palette):
     value = (document.get("branding") or {}).get("accentColor")
     if not isinstance(value, str) or re.fullmatch(r"#[0-9a-fA-F]{6}", value) is None:
-        return MINT
+        return palette.accent
     accent = colors.HexColor(value)
-    while contrast(accent, BACKGROUND) < 4.5:
-        accent = colors.linearlyInterpolatedColor(accent, TEXT, 0, 1, 0.25)
+    if palette is not DEFAULT_PALETTE:
+        if document["reportStyle"] == "minimal-print":
+            return palette.accent
+        accent = colors.linearlyInterpolatedColor(palette.accent, accent, 0, 1, 0.25)
+    while contrast(accent, palette.background) < 4.5:
+        accent = colors.linearlyInterpolatedColor(accent, palette.text, 0, 1, 0.25)
     return accent
 
 
@@ -60,33 +94,37 @@ def type_styles(document=None):
     for font, filename in (("Survey-Regular", "Barlow-Regular.ttf"), ("Survey-Heading", "Barlow-SemiBold.ttf")):
         if font not in pdfmetrics.getRegisteredFontNames():
             pdfmetrics.registerFont(TTFont(font, str(FONTS / filename)))
-    accent = branding_accent(document or {})
+    document = document or {}
+    palette = survey_palette(document)
+    accent = branding_accent(document, palette)
+    title_size = 35 if palette is DEFAULT_PALETTE else TITLE_SIZES.get(document["reportStyle"], 35)
     return {
         "eyebrow": ParagraphStyle(
             "eyebrow", fontName="Courier", fontSize=9, leading=14, textColor=accent, spaceAfter=7,
         ),
         "title": ParagraphStyle(
-            "title", fontName="Survey-Heading", fontSize=35, leading=39, textColor=TEXT, spaceAfter=11,
+            "title", fontName="Survey-Heading", fontSize=title_size, leading=title_size + 4,
+            textColor=palette.text, spaceAfter=11,
         ),
         "subtitle": ParagraphStyle(
-            "subtitle", fontName="Survey-Regular", fontSize=13, leading=17, textColor=MUTED,
+            "subtitle", fontName="Survey-Regular", fontSize=13, leading=17, textColor=palette.muted,
         ),
         "section": ParagraphStyle(
             "section", fontName="Survey-Heading", fontSize=17, leading=21, spaceBefore=15, spaceAfter=7,
             textColor=accent, keepWithNext=True,
         ),
         "body": ParagraphStyle(
-            "body", fontName="Survey-Regular", fontSize=11.5, leading=16.2, spaceAfter=8, textColor=TEXT,
+            "body", fontName="Survey-Regular", fontSize=11.5, leading=16.2, spaceAfter=8, textColor=palette.text,
         ),
         "reading": ParagraphStyle(
-            "reading", fontName="Survey-Regular", fontSize=10.6, leading=14.4, spaceAfter=4, textColor=TEXT,
+            "reading", fontName="Survey-Regular", fontSize=10.6, leading=14.4, spaceAfter=4, textColor=palette.text,
         ),
         "subheading": ParagraphStyle(
             "subheading", fontName="Survey-Heading", fontSize=11.8, leading=15.2, spaceBefore=7, spaceAfter=4,
             textColor=accent, keepWithNext=True,
         ),
         "caption": ParagraphStyle(
-            "caption", fontName="Survey-Regular", fontSize=10.4, leading=14, spaceBefore=9, textColor=MUTED,
+            "caption", fontName="Survey-Regular", fontSize=10.4, leading=14, spaceBefore=9, textColor=palette.muted,
         ),
     }
 
@@ -117,23 +155,24 @@ def fit_text(value, width, font, size):
 
 def page_template(name, pagesize, document, emblem=None):
     width, height = pagesize
-    accent = branding_accent(document)
+    palette = survey_palette(document)
+    accent = branding_accent(document, palette)
     picture = ImageReader(BytesIO(emblem)) if emblem else None
     heading_width = width - 2 * MARGIN - (41 if picture else 0)
 
     def draw_header(canvas, layout):
         canvas.saveState()
-        canvas.setFillColor(BACKGROUND)
+        canvas.setFillColor(palette.background)
         canvas.rect(0, 0, width, height, stroke=0, fill=1)
         canvas.setLineWidth(0.55)
-        canvas.setStrokeColor(RULE)
+        canvas.setStrokeColor(palette.rule)
         canvas.line(MARGIN, height - 58, width - MARGIN, height - 58)
         canvas.line(MARGIN, 40, width - MARGIN, 40)
         canvas.setFillColor(accent)
         canvas.setFont("Survey-Heading", 10)
         issuer = fit_text(document["issuer"], heading_width, "Survey-Heading", 10)
         canvas.drawString(MARGIN, height - 31, issuer)
-        canvas.setFillColor(MUTED)
+        canvas.setFillColor(palette.muted)
         canvas.setFont("Courier", 8.2)
         department = fit_text(document["directorate"].upper(), heading_width, "Courier", 8.2)
         canvas.drawString(MARGIN, height - 45, department)
@@ -219,6 +258,8 @@ def render(document, artwork=None, *, emblem=None):
         para(body_name, style["title"]), para(document["subtitle"], style["subtitle"]),
         *title_branding(document, style), Spacer(1, 7),
     ]
+    if survey_palette(document) is not DEFAULT_PALETTE and (style_label := document.get("reportStyleLabel")):
+        elements.append(para(style_label, style["eyebrow"]))
     if document.get("ai"):
         elements.append(para("AI-assisted field narrative", style["caption"]))
     sections = document["sections"]

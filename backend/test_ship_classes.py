@@ -101,7 +101,11 @@ class ShipClassTest(unittest.TestCase):
 
     def test_report_revisions_preserve_design_and_fittings_after_class_leaves_save(self):
         target = {"classId": 63}
-        [revision] = self.archive.generateShipClassReport(target)["reports"]
+        [revision] = self.archive.generateShipClassReport(target | {
+            "reportTheme": "campaign-technology", "reportStyle": "catalogue-entry",
+        })["reports"]
+        self.assertEqual(revision["reportTheme"], "campaign-technology")
+        self.assertEqual(revision["reportStyle"], "catalogue-entry")
         request = target | {"reportId": revision["id"]}
         exported = {asset["kind"]: asset for asset in revision["files"]}
         evidence = self.archive.shipClassReportFile(target | {"fileId": exported["json"]["id"]})

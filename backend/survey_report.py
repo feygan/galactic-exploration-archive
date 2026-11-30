@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import sys
 
+import survey_choices
+from creative_choices import report_selection
 from source import ArchiveError
 from survey_ecology import assess_native, habitat_for, solvent_strength
 from survey_field_story import field_story
@@ -504,10 +506,11 @@ def construct_sections(observations, previous_observations):
 
 
 def prepare_survey(*, campaign, body, star, system, mode="initial", previous=None, branding=None,
-                   report_metadata=None, now=None, companions=()):
+                   report_metadata=None, now=None, companions=(), report_choices=None):
     """Freeze observations, make or preserve the native assessment and compose a report."""
     if mode not in ("initial", "resurvey"):
         raise ArchiveError("input_invalid", "Choose an initial survey or a resurvey.")
+    choices = report_choices or report_selection({}, survey_choices.THEMES, survey_choices.STYLES)
     if body["systemId"] != system["systemId"] or body.get("starId") != star.get("starId") or (
         star.get("systemId") is not None and star["systemId"] != system["systemId"]
     ):
@@ -583,6 +586,12 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
     if archaeology:
         sections.append(archaeology)
     sections.extend(construct_sections(observations, previous_observations))
+    if focus := survey_choices.focus_section(choices, observations):
+        lead = 1 if mode == "initial" else 2
+        emphasis = survey_choices.FOCUSED_SECTIONS.get(choices["reportTheme"], ())
+        section_order = {key: index for index, key in enumerate(emphasis)}
+        tail = sorted(sections[lead:], key=lambda part: section_order.get(part.get("key", part["title"]), len(emphasis)))
+        sections = [*sections[:lead], focus, *tail]
 
     return {
         "schemaVersion": SCHEMA, "mode": mode, "title": f"{body['name']} · {report_type}",
@@ -592,7 +601,9 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
         "baseline": baseline, "evidence": evidence, "sections": sections,
         "generatedAtUtc": now if isinstance(now, str) else (now or datetime.now(timezone.utc)).isoformat(),
         "provenance": {"observations": "player-visible Aurora archive", "composition": "offline survey rules"},
-    } | report_metadata
+    } | report_metadata | {key: choices[key] for key in (
+        "reportTheme", "reportThemeLabel", "reportStyle", "reportStyleLabel",
+    )}
 
 
 def render_survey_pdf(document, *, artwork=None, emblem=None):

@@ -3,8 +3,10 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from creative_choices import report_selection
 from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
+import naval_report_choices as presets
 from source import ArchiveError, finite_number
 from survey_report import calendar, display_date, section
 
@@ -183,7 +185,7 @@ def offline_assessment(evidence):
     return paragraphs
 
 
-def hosted_assessment(evidence, model):
+def hosted_assessment(evidence, model, choices):
     prompt = {key: value for key, value in evidence.items() if key not in ("classId", "components", "coverage")}
     prompt["majorComponents"] = prompt["majorComponents"][:12]
     damage = prompt["condition"]["damage"]
@@ -191,7 +193,8 @@ def hosted_assessment(evidence, model):
         "damage": damage | {key: damage[key][:10] for key in ("components", "repairQueue", "armourDamageByColumn")},
     }
     try:
-        reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
+        reply = _text_response(prompt, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices),
+                               model=_model_id(model), timeout=60, transport=None)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
     paragraphs = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
@@ -236,17 +239,19 @@ def evidence_sections(evidence):
     return sections
 
 
-def compose(evidence, imprint, provider, model, generated_at):
+def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
+    if choices is None:
+        choices = report_selection({}, presets.SHIP_THEMES, presets.REPORT_STYLES)
     brand = imprint["branding"]
     identity = imprint["civilisationIdentity"]
     provenance = {"observations": "Synced Aurora ship design and hull records", "composition": "Offline template"}
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model)
+        assessment, ai = hosted_assessment(evidence, model, choices)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted assessment", "ai": ai})
     else:
         assessment = offline_assessment(evidence)
-    return imprint | {
+    return imprint | choices | {
         "schemaVersion": 1, "kind": "ship", "targetKind": "ship", "gameDate": evidence["snapshotDate"],
         "shipName": evidence["name"], "template": TEMPLATE, "reportType": REPORT_TYPE,
         "title": f"{evidence['name']} · {REPORT_TYPE}", "headline": evidence["name"],
@@ -256,7 +261,8 @@ def compose(evidence, imprint, provider, model, generated_at):
         "generatedAtUtc": generated_at, "evidence": evidence, "briefing": briefing(evidence),
         "provenance": provenance, "provider": provider, "model": model,
         "artworkTitle": "Ship artwork", "artworkCaption": "Illustration from the ship's artwork collection.",
-        "sections": [section("Technical and service assessment", "account", *assessment), *evidence_sections(evidence)],
+        "sections": presets.arranged_sections("Technical and service assessment", assessment, evidence_sections(evidence),
+                                              evidence, choices, offline=provider == "local"),
     }
 
 

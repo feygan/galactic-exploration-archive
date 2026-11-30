@@ -65,11 +65,13 @@ class FleetArtworkTest(unittest.TestCase):
         fleet_id = {"fleetId": self.fleet["targetId"]}
         old_report = self.archive.generateFleetReport(fleet_id)["reports"][0]
         subfleet_report = self.archive.generateFleetReport({"fleetId": self.subfleet["targetId"]})["reports"][0]
-        request = self.fleet | {"sourceReportId": old_report["id"], "style": "mission-scene"}
+        request = self.fleet | {"sourceReportId": old_report["id"], "style": "long-lens-record", "theme": "frontier-patrol"}
         initial = self.archive.recordArtworkPrompt(request)["prompt"]
         self.assertIn("Fixture Pathfinder class", initial)
         self.assertIn("Standard Transit", initial)
         self.assertIn("Geological Survey", initial)
+        self.assertIn("compressed-perspective", initial)
+        self.assertIn("rugged visual texture", initial)
         self.assertNotIn("NPC Ship", initial)
         with self.assertRaises(ArchiveError) as failure:
             self.archive.recordArtworkPrompt(request | {"sourceReportId": subfleet_report["id"]})
@@ -89,6 +91,7 @@ class FleetArtworkTest(unittest.TestCase):
             self.assertIn(initial, provider.call_args.args[0])
             self.assertIn(direction, provider.call_args.args[0])
         self.assertEqual(result["artwork"][0]["settings"]["sourceReportId"], old_report["id"])
+        self.assertEqual(result["artwork"][0]["settings"]["theme"], "frontier-patrol")
 
     def test_artwork_remains_manageable_after_absent_fleets_last_report_is_removed(self):
         fleet_id = {"fleetId": self.fleet["targetId"]}

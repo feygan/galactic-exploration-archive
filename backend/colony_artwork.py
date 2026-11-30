@@ -13,6 +13,18 @@ STYLES = {
     "settlement-panorama": ("Settlement panorama", "a broad view of the settlement in its recorded environment"),
     "facility-study": ("Facilities study", "a documentary scene centred on the recorded facilities that define the site"),
     "colony-survey-plate": ("Colony survey plate", "an elevated technical survey view of the settlement and landscape"),
+    "orbital-photograph": ("Orbital photograph", "a high-altitude orbital photograph, using the settlement footprint and terrain as the main subjects"),
+    "approach-cinematic": ("Cinematic approach", "a cinematic approach view, with the settlement revealed by a foreground ridge, gantry or other plausible framing"),
+    "ground-observation": ("Ground-level observation", "an eye-level view through a representative part of the site that shows its layout and surface materials"),
+    "architectural-render": ("Architectural render", "an architectural visualisation with carefully lit materials, readable building masses and uncluttered composition"),
+    "isometric-diorama": ("Isometric diorama", "an isometric miniature-style view with crisp readable structures and terrain as one overlooked scene"),
+    "archival-monochrome": ("Archival monochrome", "a monochrome archival photograph with restrained tonal contrast and fine film grain"),
+    "painted-postcard": ("Painted postcard", "a painterly postcard image with flat colour accents and a simple memorable composition"),
+    "ink-and-wash": ("Ink and wash", "an observational ink drawing with transparent colour washes and decisive silhouette lines"),
+    "matte-landscape": ("Matte landscape painting", "a wide matte-painted landscape, relying on location scale, silhouettes and observed atmospheric depth"),
+    "twilight-nocturne": ("Twilight nocturne", "a low-light scene that uses the contrast of terrain and any recorded structures at local twilight or night"),
+    "ecology-detail": ("Biosphere detail study", "a close environmental composition centred on the selected biosphere treatment, with the settlement visible only if the wider setting supports it"),
+    "industrial-detail": ("Industrial detail study", "a tightly framed architectural detail of recorded industrial facilities or a representative installation assembly"),
 }
 
 

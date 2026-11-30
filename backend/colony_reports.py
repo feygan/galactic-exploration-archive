@@ -117,7 +117,7 @@ def report_manifest(conn, record, scope, label, current):
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
             "provider": document["provider"], "model": document.get("model"), "canIllustrateRevision": True,
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
-            **{key: document.get("creativeDirection", {}).get(key) for key in ("theme", "biosphere")},
+            **{key: document.get("creativeDirection", {}).get(key) for key in ("theme", "biosphere", "reportStyle")},
             "files": [dossier.asset_manifest(file) for file in files],
         })
     pictures = artwork.manifest(conn, record, label)["artwork"] if current or reports else []
@@ -129,6 +129,7 @@ def report_manifest(conn, record, scope, label, current):
         "defaultTemplate": colony_story.TEMPLATE,
         "templates": [{"id": colony_story.TEMPLATE, "label": colony_story.REPORT_TYPE}],
         **colony_creative.manifest(approved_survey(conn, record, label | {"snapshotDate": label.get("gameDate")})),
+        **colony_creative.report_styles(),
     }
 
 
@@ -148,6 +149,7 @@ def prepare(conn, record, request):
         raise ArchiveError("input_invalid", "Choose artwork to create an illustrated report revision.")
     if original is None:
         creative = colony_creative.selections(request.get("theme"), request.get("biosphere"))
+        report_style = colony_creative.report_style(request.get("reportStyle"))
         evidence = facts(record, label, current)
         evidence["surveyBiosphere"] = approved_survey(conn, record, evidence)
     conn.rollback()
@@ -162,7 +164,8 @@ def prepare(conn, record, request):
             raise ArchiveError("input_invalid", "Choose a supported colony report template and writing method.")
         model = dossier.provider_model(record, "textModel") if provider == "openai" else None
         imprint = branding.allocate_report(record, "colonial", request.get("classification"))
-        document = colony_story.compose(evidence, imprint, provider, model, dossier.timestamp(), creative=creative)
+        document = colony_story.compose(evidence, imprint, provider, model, dossier.timestamp(),
+                                        creative=creative, report_style=report_style)
     document["archiveIdentity"] = {"gameId": scope[0], "raceId": scope[1], "colonyId": scope[2]}
     document["targetId"] = document["colonyId"] = scope[2]
     if picture:

@@ -143,7 +143,8 @@ function reportList(record, activeId) {
 function documentMarkup(report, activeFile) {
   const fileOptions = (report.files || []).map(file => option(file.id, fileType(file) + ' · ' + file.name, activeFile?.id)).join('');
   const actionFile = activeFile ? 'Export ' + fileType(activeFile) : 'Export file';
-  const metadata = [report.reportIdentifier, report.classification, isoDate(report.createdAt) || labelReport(report)]
+  const metadata = [report.reportIdentifier, report.classification, isoDate(report.createdAt) || labelReport(report),
+    report.reportThemeLabel, report.reportStyleLabel]
     .filter(Boolean).join(' · ');
   return '<section class="dossier-document" aria-label="Report viewer">' +
     '<header class="dossier-document-header"><div class="dossier-document-heading">' + icon('file', 19) +
@@ -240,10 +241,18 @@ function generationMarkup(record, previous = {}) {
   const artworkId = previous.artworkId || '';
   const artworkOptions = option('', 'No artwork', artworkId) +
     record.artwork.map(item => option(item.id, item.title ?? item.name, artworkId)).join('');
+  const presetField = (name, label, choices, fallback) => {
+    if (!choices?.length) return '';
+    const selected = choices.some(item => item.id === previous[name]) ? previous[name] : fallback;
+    return '<label><span>' + label + '</span><select name="' + name + '">' +
+      choices.map(item => option(item.id, item.label, selected)).join('') + '</select></label>';
+  };
   return '<form data-dossier-generate-form class="dossier-dialog-form">' +
     '<p>' + (existing ? 'The generated report will become current. Earlier reports will remain available in Report history.' :
       'Generate a report from the visible survey evidence stored for ' + escape(record.bodyName) + '.') + '</p>' +
     '<label><span>Report type</span><select name="mode">' + modeOptions + '</select></label>' +
+    presetField('reportTheme', 'Report theme', record.reportThemes, record.defaultReportTheme) +
+    presetField('reportStyle', 'Report style', record.reportStyles, record.defaultReportStyle) +
     '<label><span>Writing method</span><select name="provider">' + option('local', 'Offline template', provider) +
       (available ? option('openai', 'OpenAI · ' + openai.textModel, provider) : '') +
     '</select></label>' +
@@ -794,7 +803,9 @@ export function createDossierView({
         break;
       case 'generate-report':
         if (record.canGenerate && !record.needsSync) {
-          showDialog(record.reports.length ? 'Generate report revision' : 'Generate survey report', generationMarkup(record, reportDraft));
+          const { reportTheme, reportStyle } = activeReport() ?? {};
+          showDialog(record.reports.length ? 'Generate report revision' : 'Generate survey report',
+            generationMarkup(record, reportDraft ?? { reportTheme, reportStyle }));
         }
         break;
       case 'rename-report':
@@ -929,6 +940,8 @@ export function createDossierView({
     const fields = Object.fromEntries(new FormData(form));
     if (form.hasAttribute('data-dossier-generate-form')) {
       const payload = { mode: fields.mode, provider: fields.provider, confirmRegeneration: record.reports.length > 0 };
+      if (fields.reportTheme) payload.reportTheme = fields.reportTheme;
+      if (fields.reportStyle) payload.reportStyle = fields.reportStyle;
       if (fields.artworkId) payload.artworkId = fields.artworkId;
       if (fields.classification !== (record.reportClassification || '')) payload.classification = fields.classification;
       reportDraft = payload;

@@ -3,6 +3,7 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from creative_choices import report_selection
 from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
 from ship_story import quantity
@@ -12,6 +13,56 @@ from survey_report import calendar, display_date, section
 
 TEMPLATE = "career-profile"
 REPORT_TYPE = "Commander career profile"
+REPORT_THEMES = {
+    "as-recorded": ("As recorded", ""),
+    "career-progression": ("Career progression", "Focus on the recorded career start, progression and dated appointments."),
+    "command-responsibility": ("Command responsibility", "Prioritise the officer's recorded rank, duties and command assignment."),
+    "specialist-practice": ("Specialist practice", "Prioritise the person's recorded field, education and technical skills where named."),
+    "civic-stewardship": ("Civic stewardship", "Emphasise administration and civic assignments supported by the record."),
+    "service-and-honours": ("Service and honours", "Give documented awards, their dates and the recorded reasons for them priority."),
+    "education-and-origins": ("Education and origins", "Emphasise known homeworld, education and entry into service without inventing formative events."),
+    "skills-and-readiness": ("Skills and readiness", "Prioritise recorded training, skills and bonus ratings and identify them as ratings."),
+    "posting-and-location": ("Posting and location", "Keep the focus on the named assignment and any dated changes of posting retained in the chronology."),
+    "service-transition": ("Service transition", "Focus on documented changes in status or assignment, preserving the relevant dates."),
+    "career-in-retrospect": ("Career in retrospect", "Look across the available career dates and honours without inventing a reputation, legacy or private life."),
+}
+REPORT_STYLES = {
+    "career-profile": ("Career profile", ""),
+    "personnel-brief": ("Personnel brief", "Write a short roster brief with rank, service and assignment first."),
+    "archival-biography": ("Archival biography", "Use measured biographical prose and keep it within what the service documents establish."),
+    "service-timeline": ("Service timeline", "Give the recorded dates and sequence of postings priority."),
+    "appointment-memo": ("Appointment memo", "Use a practical appointments-office voice and centre the recorded posting and relevant skills."),
+    "honours-citation": ("Honours citation", "Use dignified citation prose with only the awards and award reasons on record."),
+    "specialist-profile": ("Specialist profile", "Explain the named specialisation and qualification fields in plain language."),
+    "museum-catalogue": ("Museum catalogue", "Use an economical interpretive description for a general audience reading the service record."),
+    "editorial-profile": ("Editorial profile", "Write an approachable profile that leads with the most specific recorded feature of this person's work."),
+    "registrar-summary": ("Registrar's summary", "Use a documentary checklist voice and retain the distinction between status, assignment and honours."),
+    "retrospective-account": ("Retrospective account", "Use a reflective but fully sourced account of the career entries; avoid imagined recollections."),
+}
+REPORT_FOCUS = {
+    "career-progression": (("Career start", "start"), ("Rank", "rank"), ("Posting", "assignment")),
+    "command-responsibility": (("Rank or service", "rank"), ("Posting", "assignment"), ("Recorded skills", "skillNames")),
+    "specialist-practice": (("Speciality", "specialty"), ("Education", "education"), ("Recorded skills", "skillNames")),
+    "civic-stewardship": (("Administration rating", "rating"), ("Posting", "assignment"), ("Education", "education")),
+    "service-and-honours": (("Recorded honours", "honourNames"), ("Career start", "start")),
+    "education-and-origins": (("Homeworld", "homeworld"), ("Education", "education"), ("Career start", "start")),
+    "skills-and-readiness": (("Recorded skills", "skillNames"), ("Speciality", "specialty"), ("Administration rating", "rating")),
+    "posting-and-location": (("Posting", "assignment"), ("Homeworld", "homeworld"), ("Rank or service", "rank")),
+    "service-transition": (("Status", "statusLabel"), ("Retirement", "retirement"), ("Death", "death"), ("Posting", "assignment")),
+    "career-in-retrospect": (("Career start", "start"), ("Recorded honours", "honourNames"), ("Status", "statusLabel")),
+}
+REPORT_FORMATS = {
+    "personnel-brief": ("Personnel summary", "compact", ()),
+    "archival-biography": ("Biographical account", "feature", ()),
+    "service-timeline": ("Career overview", "record", ("Career chronology",)),
+    "appointment-memo": ("Posting and responsibility", "compact", ("Personnel record", "Recorded skills and bonuses")),
+    "honours-citation": ("Citation account", "record", ("Honours",)),
+    "specialist-profile": ("Professional focus", "record", ("Recorded skills and bonuses",)),
+    "museum-catalogue": ("Catalogue account", "compact", ("Honours",)),
+    "editorial-profile": ("Career in focus", "feature", ()),
+    "registrar-summary": ("Registrar's assessment", "record", ("Personnel record",)),
+    "retrospective-account": ("Retrospective account", "feature", ("Career chronology", "Honours")),
+}
 BRANCH_LABELS = {"naval": "Naval officer", "ground": "Ground force officer", "scientist": "Scientist",
                  "administrator": "Administrator", "other": "Other personnel"}
 BRANCH_CLASSIFICATIONS = {"naval": "military", "ground": "military", "scientist": "scientific"}
@@ -98,12 +149,13 @@ def offline_assessment(evidence):
     return paragraphs
 
 
-def hosted_assessment(evidence, model):
+def hosted_assessment(evidence, model, preset):
     prompt = evidence | {key: evidence[key][:limit] for key, limit in (
         ("skills", 16), ("traits", 12), ("medals", 12), ("timeline", 16),
     )}
     try:
-        reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
+        instructions = " ".join(filter(None, (NARRATIVE_INSTRUCTIONS, preset["reportThemeDirection"], preset["reportStyleDirection"])))
+        reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
     paragraphs = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
@@ -112,7 +164,7 @@ def hosted_assessment(evidence, model):
     return paragraphs, {"model": reply["model"], "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
 
 
-def evidence_sections(evidence):
+def evidence_sections(evidence, *, chronological=False):
     service = [("Service branch", BRANCH_LABELS.get(evidence["branch"])), ("Rank", evidence["rank"]),
                ("Service status", STATUS_LABELS.get(evidence["status"])), ("Posting", evidence["assignment"]),
                ("Speciality", evidence["specialty"]), ("Homeworld", evidence["homeworld"]),
@@ -137,17 +189,41 @@ def evidence_sections(evidence):
         medals.append(" · ".join(filter(None, (display_date(row["date"]), medal, row.get("reason"), row["description"]))))
     if medals:
         sections.append(section("Honours", "record", *limited(medals, 24)))
-    history = [" · ".join(filter(None, (display_date(row["date"]), row["description"]))) for row in evidence["timeline"]]
+    entries = evidence["timeline"]
+    if chronological:
+        entries = sorted(entries, key=lambda row: (row["date"] is None, row["date"] or ""))
+    history = [" · ".join(filter(None, (display_date(row["date"]), row["description"]))) for row in entries]
     sections.append(section("Career chronology", "record", *limited(history, 40)) if history else
                     section("Career chronology", "record", "No career entries were available in this snapshot."))
     return sections
 
 
-def compose(evidence, imprint, provider, model, generated_at):
+def report_preset(request):
+    return report_selection(request, REPORT_THEMES, REPORT_STYLES)
+
+
+def thematic_section(evidence, preset):
+    fields = REPORT_FOCUS.get(preset["reportTheme"])
+    if not fields:
+        return None
+    values = evidence | {
+        "start": display_date(evidence["careerStartDate"]), "rank": profile_label(evidence),
+        "retirement": display_date(evidence["retirementDate"]), "death": display_date(evidence["deathDate"]),
+        "statusLabel": STATUS_LABELS.get(evidence["status"]),
+        "rating": quantity(rating) if (rating := evidence["administrationRating"]) is not None else None,
+        "skillNames": ", ".join(dict.fromkeys(item["name"] for item in evidence["skills"][:4])),
+        "honourNames": ", ".join(dict.fromkeys(item["name"] for item in evidence["medals"][:4])),
+    }
+    lines = [f"{label} · {value}" for label, key in fields if (value := values.get(key))]
+    return section(preset["reportThemeLabel"], "record", *lines) if lines else None
+
+
+def compose(evidence, imprint, provider, model, generated_at, *, preset=None):
+    preset = preset if preset is not None else report_preset({})
     brand, identity = imprint["branding"], imprint["civilisationIdentity"]
     provenance = {"observations": "Synced Aurora commander and career records", "composition": "Offline template"}
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model)
+        assessment, ai = hosted_assessment(evidence, model, preset)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted personnel assessment", "ai": ai})
     else:
@@ -157,6 +233,16 @@ def compose(evidence, imprint, provider, model, generated_at):
         ("Status", STATUS_LABELS.get(evidence["status"])), ("Posting", evidence["assignment"]),
     ) if value]
     name = evidence["name"]
+    title, layout, emphasis = REPORT_FORMATS.get(preset["reportStyle"], ("Career assessment", "archive", ()))
+    supporting = evidence_sections(evidence, chronological=preset["reportStyle"] == "service-timeline")
+    if emphasis:
+        rank = {heading: index for index, heading in enumerate(emphasis)}
+        supporting.sort(key=lambda part: rank.get(part["title"], len(rank)))
+    if focus := thematic_section(evidence, preset):
+        supporting.insert(0, focus)
+    account = section(title, "account", *assessment)
+    sections = [*supporting, account] if layout == "record" else [account, *supporting]
+    presentation = {"presentationLayout": layout} if layout != "archive" or preset["reportThemeDirection"] else {}
     return imprint | {
         "schemaVersion": 1, "kind": "commander", "targetKind": "commander", "gameDate": evidence["snapshotDate"],
         "commanderName": name, "template": TEMPLATE, "reportType": REPORT_TYPE, "title": f"{name} · {REPORT_TYPE}",
@@ -166,8 +252,8 @@ def compose(evidence, imprint, provider, model, generated_at):
         "generatedAtUtc": generated_at, "evidence": evidence, "briefing": briefing, "provenance": provenance,
         "provider": provider, "model": model, "artworkTitle": "Commander portrait",
         "artworkCaption": "An illustration from the commander’s gallery. Physical appearance is interpretive.",
-        "sections": [section("Career assessment", "account", *assessment), *evidence_sections(evidence)],
-    }
+        "sections": sections,
+    } | preset | presentation
 
 
 def render(document, picture, emblem):

@@ -90,6 +90,15 @@ function styleLabel(record, report) {
     label(report.template || report.kind) || 'Event report';
 }
 
+function presetLabels(record, report) {
+  return [
+    report.reportThemeLabel || record.reportThemes?.find(choice => choice.id === report.reportTheme)?.label,
+    report.themeLabel || record.themes?.find(choice => choice.id === report.theme)?.label,
+    report.reportStyleLabel || record.reportStyles?.find(choice => choice.id === report.reportStyle)?.label,
+    report.biosphereLabel || record.biospheres?.find(choice => choice.id === report.biosphere)?.label,
+  ].filter(Boolean);
+}
+
 function overview(target, subject) {
   const when = date(target.gameDate, true);
   const title = label(subject) + ' report';
@@ -123,7 +132,8 @@ function reportDocument(record, report, file, subject) {
   const formats = (report.files || []).filter(item => ['application/pdf', 'application/json'].includes(item.mimeType));
   const method = report.provider === 'openai' ? (report.model || 'OpenAI') : subject === 'event' ? 'Offline template' : 'Offline writing';
   const title = label(subject) + ' report';
-  const details = [report.reportIdentifier, styleLabel(record, report), method, date(report.gameDate, true), report.classification];
+  const details = [report.reportIdentifier, styleLabel(record, report), ...presetLabels(record, report),
+    method, date(report.gameDate, true), report.classification];
   return '<section class="dossier-document" aria-label="' + title + ' viewer" data-event-report-document>' +
     '<header class="dossier-document-header"><div class="dossier-document-heading">' + icon('record') +
     '<div><h3>' + escape(report.title || styleLabel(record, report)) + '</h3>' +
@@ -153,15 +163,23 @@ function defaultClassification(record, template) {
   return record.reportClassifications?.[template] ?? record.reportClassification ?? '';
 }
 
+function presetField(draft, choices, fallback, name, title) {
+  if (!choices?.length) return '';
+  const active = choices.some(item => item.id === draft[name]) ? draft[name] : fallback;
+  return '<label>' + title + '<select name="' + name + '">' +
+    choices.map(item => option(item.id, item.label, active)).join('') + '</select></label>';
+}
+
 function creativeFields(record, draft) {
-  if (!record.themes?.length || !record.biospheres?.length) return '';
-  const theme = record.themes.some(item => item.id === draft.theme) ? draft.theme : record.defaultTheme;
-  const biosphere = record.biospheres.some(item => item.id === draft.biosphere) ? draft.biosphere : record.defaultBiosphere;
-  return '<label>Settlement theme<select name="theme">' +
-    record.themes.map(item => option(item.id, item.label, theme)).join('') + '</select></label>' +
-    '<label>Biosphere treatment<select name="biosphere">' +
-    record.biospheres.map(item => option(item.id, item.label, biosphere)).join('') + '</select></label>' +
-    '<p class="dossier-muted">' + escape(record.surveyBiosphereSummary) + '</p>';
+  const fields = [
+    presetField(draft, record.themes, record.defaultTheme, 'theme', 'Settlement theme'),
+    presetField(draft, record.reportThemes, record.defaultReportTheme, 'reportTheme', 'Report theme'),
+    presetField(draft, record.reportStyles, record.defaultReportStyle, 'reportStyle', 'Report style'),
+    presetField(draft, record.biospheres, record.defaultBiosphere, 'biosphere', 'Biosphere treatment'),
+  ].join('');
+  if (!fields) return '';
+  return '<div class="event-report-presets">' + fields + '</div>' +
+    (record.surveyBiosphereSummary ? '<p class="dossier-muted">' + escape(record.surveyBiosphereSummary) + '</p>' : '');
 }
 
 function generationForm(record, subject, draft = {}) {
@@ -180,7 +198,7 @@ function generationForm(record, subject, draft = {}) {
     'OpenAI receives the approved ' + subject + ' records to draft the account.';
   return '<form class="dossier-dialog-form" data-event-report-generation>' +
     '<p>' + (previous ? 'The new report will become current. Earlier reports will stay in Report history.' : introduction) + '</p>' +
-    '<label>Report style<select name="template" autofocus>' +
+    '<label>' + (record.reportStyles?.length ? 'Report type' : 'Report style') + '<select name="template" autofocus>' +
     styles.map(style => option(style.id, style.label, template)).join('') + '</select></label>' +
     '<label>Writing method<select name="provider">' + option('local', offline, provider) +
     (openai?.available && openai.textModel ? option('openai', 'OpenAI · ' + openai.textModel, provider) : '') + '</select></label>' +
@@ -652,15 +670,18 @@ function createReportView({
     if (!event.target.matches('[data-event-report-generation]')) return;
     event.preventDefault();
     event.stopPropagation();
-    const { template, provider, artworkId, classification, overrideClassification, sourceReportId, theme, biosphere } =
-      Object.fromEntries(new FormData(event.target));
+    const form = Object.fromEntries(new FormData(event.target));
+    const { template, provider, artworkId, classification, overrideClassification, sourceReportId,
+      theme, biosphere, reportTheme, reportStyle } = form;
     if (busy || (!mayGenerate() && !(sourceReportId && configuration.illustrateArchived))) return;
-    if (!sourceReportId) generationDraft = { template, provider, artworkId, classification, overrideClassification, theme, biosphere };
+    if (!sourceReportId) generationDraft = form;
     const identity = scope.identity;
     const writing = sourceReportId ? { sourceReportId } : { template, provider };
     const options = { ...identity, ...writing, confirmRegeneration: record.reports.length > 0 };
     if (theme) options.theme = theme;
     if (biosphere) options.biosphere = biosphere;
+    if (reportTheme) options.reportTheme = reportTheme;
+    if (reportStyle) options.reportStyle = reportStyle;
     if (artworkId) options.artworkId = artworkId;
     if (overrideClassification) options.classification = classification.trim();
     const attempt = scopeVersion;

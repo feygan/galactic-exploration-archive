@@ -3,7 +3,7 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
-from colony_creative import DEFAULT_BIOSPHERE, DEFAULT_THEME, selections, survey_summary
+from colony_creative import DEFAULT_BIOSPHERE, DEFAULT_REPORT_STYLE, DEFAULT_THEME, REPORT_STYLES, selections, survey_summary
 from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
 from ship_story import quantity
@@ -26,7 +26,8 @@ NARRATIVE_INSTRUCTIONS = (
     "Their presence alone does not show output, productivity, readiness or historical activity. "
     "Use a recorded zero only where the evidence explicitly provides it. Missing fields are unknown. "
     "Avoid inventing personnel, population, infrastructure, events, surface details, forecasts or causes. "
-    "You may use the creative direction to influence tone only. Keep alternate biospheres and settlement aesthetics "
+    "Use the requested report presentation for tone and emphasis. Use the creative direction to influence tone only. "
+    "Keep alternate biospheres and settlement aesthetics "
     "out of the factual assessment. Treat any saved biosphere assessment according to its stated provenance. "
     "Write two or three paragraphs separated by blank lines, without headings, Markdown or fictional scenes."
 )
@@ -92,10 +93,14 @@ def population_label(population):
     return quantity(population, "million residents")
 
 
-def offline_assessment(evidence):
+def offline_assessment(evidence, style):
     name = evidence["name"]
     location = place(evidence)
     first = f"The colonial register lists {name} at {location}." if location else f"The colonial register lists {name}."
+    if style.opening:
+        first = style.opening.format(name=name)
+        if location:
+            first += f" The recorded site is {location}."
     if role := evidence["type"]:
         first += f" Its current classification is {role}."
     pop = evidence["populationMillions"]
@@ -113,12 +118,13 @@ def offline_assessment(evidence):
     return [first, second]
 
 
-def hosted_assessment(evidence, model, creative):
+def hosted_assessment(evidence, model, creative, style):
     prompt = {key: value for key, value in evidence.items() if key not in ("systemId", "bodyId", "stockpiles", "shipyards")}
     if prompt["facilities"] is not None:
         prompt["facilities"] = prompt["facilities"][:32]
     prompt["typeEvidence"] = prompt["typeEvidence"][:16]
     prompt["creativeTone"] = {key: creative[key] for key in ("themeLabel", "themeDirection")}
+    prompt["reportPresentation"] = {"style": style.label, "direction": style.direction}
     try:
         reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
     except AIProviderError as exc:
@@ -211,20 +217,24 @@ def presentation_sections(evidence, creative):
     return sections
 
 
-def compose(evidence, imprint, provider, model, generated_at, *, creative=None):
+def compose(evidence, imprint, provider, model, generated_at, *, creative=None, report_style=DEFAULT_REPORT_STYLE):
     brand, identity = imprint["branding"], imprint["civilisationIdentity"]
     creative = creative or selections()
+    style = REPORT_STYLES[report_style]
     provenance = {"observations": "Synced Aurora colony and facility records", "composition": "Offline template",
                   "classificationSource": TYPE_SOURCE_LABELS[evidence["typeSource"]]}
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model, creative)
+        assessment, ai = hosted_assessment(evidence, model, creative, style)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted colony assessment", "ai": ai})
     else:
-        assessment = offline_assessment(evidence)
+        assessment = offline_assessment(evidence, style)
     briefing = [{"label": label, "value": value} for label, value in (
         ("Snapshot", display_date(evidence["snapshotDate"])), ("Location", place(evidence)), ("Colony type", evidence["type"]),
     ) if value]
+    sections = evidence_sections(evidence) + presentation_sections(evidence, creative)
+    priority = {title: index for index, title in enumerate(style.priorities)}
+    sections.sort(key=lambda part: priority.get(part["title"], len(priority)))
     return imprint | {
         "schemaVersion": 1, "kind": "colony", "targetKind": "colony", "gameDate": evidence["snapshotDate"],
         "colonyName": evidence["name"], "template": TEMPLATE, "reportType": REPORT_TYPE,
@@ -233,11 +243,10 @@ def compose(evidence, imprint, provider, model, generated_at, *, creative=None):
         "issuer": brand.get("name") or identity.get("raceTitle") or "Galactic Exploration Archive",
         "directorate": brand.get("department") or brand.get("organisation") or "Colonial Administration",
         "generatedAtUtc": generated_at, "evidence": evidence, "briefing": briefing, "provenance": provenance,
-        "creativeDirection": creative,
+        "creativeDirection": creative | {"reportStyle": report_style, "reportStyleLabel": style.label},
         "provider": provider, "model": model, "artworkTitle": "Colony artwork",
         "artworkCaption": "Illustration from the colony's artwork collection.",
-        "sections": [section("Colony assessment", "account", *assessment),
-                     *evidence_sections(evidence), *presentation_sections(evidence, creative)],
+        "sections": [section(style.heading, "account", *assessment), *sections],
     }
 
 

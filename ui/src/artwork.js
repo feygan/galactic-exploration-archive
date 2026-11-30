@@ -48,6 +48,23 @@ function options(values, current) {
     (value === current ? ' selected' : '') + '>' + escape(label) + '</option>').join('');
 }
 
+function selectField(name, label, choices, current) {
+  return '<label>' + label + '<select name="' + name + '">' +
+    options(choices, current) + '</select></label>';
+}
+
+function styleLabel(record) {
+  return shipGalleries.has(record.targetKind) ? 'Artwork type' : 'Visual style';
+}
+
+function themeLabel(record) {
+  return record.targetKind === 'colony' ? 'Settlement theme' : 'Visual theme';
+}
+
+function usesDesignPlate(record, style) {
+  return (record.designPlateStyles ?? ['ship-schematic']).includes(style);
+}
+
 function errorText(error) {
   return String(error?.message || 'The artwork action could not be completed.')
     .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
@@ -85,15 +102,14 @@ function artworkDisplay(record, entry, canUseInReport) {
     '<h3>' + (record.classStandard && record.targetKind === 'ship' ? 'No individual ship artwork' : 'No artwork linked') +
     '</h3><p>Import an image or prepare an illustration prompt for this record.</p></div></section>';
   const settings = entry.settings || {};
-  const style = record.styles?.find(item => item.id === settings.style)?.label;
-  const theme = record.themes?.find(item => item.id === settings.theme)?.label;
-  const biosphere = record.biospheres?.find(item => item.id === settings.biosphere)?.label;
+  const style = settings.styleLabel ?? record.styles?.find(item => item.id === settings.style)?.label;
+  const theme = settings.themeLabel ?? record.themes?.find(item => item.id === settings.theme)?.label;
+  const biosphere = settings.biosphereLabel ?? record.biospheres?.find(item => item.id === settings.biosphere)?.label;
   const dimensions = Number.isFinite(settings.width) && Number.isFinite(settings.height) ?
     settings.width + ' × ' + settings.height : '';
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
-    [shipGalleries.has(record.targetKind) ? 'Artwork type' : 'Style', style],
-    [record.targetKind === 'colony' ? 'Settlement theme' : 'Visual theme', theme], ['Biosphere treatment', biosphere],
+    [styleLabel(record), style], [themeLabel(record), theme], ['Biosphere treatment', biosphere],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
   ].filter(([, value]) => value).map(([key, value]) =>
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
@@ -188,23 +204,22 @@ function studio(record, draft) {
   const source = reports.length ? '<label>Illustration source<select name="sourceReportId">' +
     options([...liveSources, ...reports.map(report => [report.id, report.title])], draft.sourceReportId ?? '') + '</select></label>' : '';
   const context = generationContext(record.targetKind, draft.sourceReportId);
-  const theme = record.themes?.length ? '<label>' + (record.targetKind === 'colony' ? 'Settlement theme' : 'Visual theme') + '<select name="theme">'
-    + options(record.themes.map(item => [item.id, item.label]), draft.theme) + '</select></label>' : '';
-  const biosphere = record.biospheres?.length ? '<label>Biosphere treatment<select name="biosphere">'
-    + options(record.biospheres.map(item => [item.id, item.label]), draft.biosphere) + '</select></label>' : '';
-  const styleLabel = shipGalleries.has(record.targetKind) ? 'Artwork type' : 'Visual style';
+  const style = selectField('style', styleLabel(record), record.styles.map(item => [item.id, item.label]), draft.style);
+  const theme = record.themes?.length ? selectField('theme', themeLabel(record),
+    record.themes.map(item => [item.id, item.label]), draft.theme) : '';
+  const biosphere = record.biospheres?.length ? selectField('biosphere', 'Biosphere treatment',
+    record.biospheres.map(item => [item.id, item.label]), draft.biosphere) : '';
+  const imageSettings = selectField('size', 'Image size', sizes, draft.size) + selectField('quality', 'Quality', qualities, draft.quality);
+  const fields = theme ? '<div class="dossier-artwork-fields record-artwork-presets">' + style + theme + biosphere + '</div>' : '';
   return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
     '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
     '<form class="dossier-artwork-form" data-record-artwork-form>' +
-    '<div class="dossier-artwork-fields' + (theme ? ' record-artwork-themed' : '') + '">' +
-    '<label>' + styleLabel + '<select name="style">' + options(record.styles.map(item => [item.id, item.label]), draft.style) + '</select></label>' + theme + biosphere +
-    '<label>Image size<select name="size">' + options(sizes, draft.size) + '</select></label>' +
-    '<label>Quality<select name="quality">' + options(qualities, draft.quality) + '</select></label></div>' + source +
+    fields + '<div class="dossier-artwork-fields">' + (theme ? '' : style) + imageSettings + '</div>' + source +
     (record.targetKind === 'fleet' ? '<section data-fleet-class-references>' + classReferencesMarkup(record, draft) + '</section>' : '') +
     (record.targetKind === 'colony' ? '<p class="dossier-muted" data-survey-biosphere-summary' +
       (record.surveyBiosphereSummary ? '' : ' hidden') + '>' + escape(record.surveyBiosphereSummary) + '</p>' : '') +
     (shipGalleries.has(record.targetKind) ? '<p class="dossier-muted" data-ship-schematic-note' +
-      (draft.style === 'ship-schematic' ? '' : ' hidden') + '>The Archive adds recorded class figures and component names to the generated drawing.</p>' : '') +
+      (usesDesignPlate(record, draft.style) ? '' : ' hidden') + '>The Archive adds recorded class figures and component names to the generated drawing.</p>' : '') +
     '<label>Image prompt<textarea name="prompt" rows="7" maxlength="4000" required>' + escape(draft.prompt) + '</textarea></label>' +
     '<div class="dossier-artwork-actions">' + action('prepare', 'Load prepared prompt', 'generate') +
     (ready ? '<button type="submit" class="dossier-button dossier-primary"' +
@@ -647,9 +662,13 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       if (field.name === 'biosphere') draft.explicitBiosphere = true;
     }
     if (field.name === 'style' && shipGalleries.has(album.targetKind)) {
-      find('[data-ship-schematic-note]').hidden = draft.style !== 'ship-schematic';
+      find('[data-ship-schematic-note]').hidden = !usesDesignPlate(album, draft.style);
     }
     if (field.name === 'sourceReportId' && event.type === 'change') {
+      if (working) {
+        field.value = draft.sourceReportId ?? '';
+        return;
+      }
       draft.sourceReportId = field.value || null;
       draft.referenceArtworkIds = {};
       if (album.targetKind === 'fleet') refreshClassReferences();

@@ -5,15 +5,44 @@ import json
 
 import event_reports
 import report_titles
+from creative_choices import selected
 from history import table_exists
 from source import ArchiveError
 
 
-STYLE_DIRECTIONS = {
-    "historical-reconstruction": "a quietly cinematic historical reconstruction, with depth, atmosphere and one clear action",
-    "editorial-illustration": "an editorial illustration, using one clear object or action to express the event's consequence",
-    "documentary-study": "a documentary-style study, using restrained lighting, natural textures and documented subjects or their surroundings",
+STYLES = {
+    "historical-reconstruction": ("Historical reconstruction", "a quietly cinematic historical reconstruction, with depth, atmosphere and one clear action"),
+    "editorial-illustration": ("Editorial illustration", "an editorial illustration, using one clear object or action to express the event's consequence"),
+    "documentary-study": ("Documentary study", "a documentary-style study, using restrained lighting, natural textures and documented subjects or their surroundings"),
+    "photojournalism": ("Photojournalism", "a candid photojournalistic frame with unobtrusive framing, practical light and natural colour"),
+    "wide-film-still": ("Wide film still", "a wide cinematic still that places a legible focal action within its setting"),
+    "observational-sketch": ("Observational sketch", "an observational pencil sketch with selective details on textured paper"),
+    "ink-and-wash": ("Ink and wash", "an ink-and-wash study with expressive edges, selective linework and restrained colour"),
+    "painted-history": ("Painted history", "an oil-painted historical scene with atmospheric depth and deliberate placement of subjects"),
+    "gouache-concept": ("Gouache concept art", "a matte gouache illustration with broad shapes, textured surfaces and a clear silhouette"),
+    "retro-periodical": ("Retro periodical illustration", "a retro magazine illustration with a limited print palette and halftone texture"),
+    "graphic-journal": ("Graphic journal", "a single graphic-novel frame with bold outlines and controlled flat shadows"),
+    "monochrome-print": ("Monochrome print", "a high-contrast black-and-white archival print with restrained grain and tonal depth"),
 }
+
+THEMES = {
+    "as-recorded": ("As recorded", ""),
+    "human-scale": ("Human-scale moment", "Frame the recorded consequence at an intimate scale through a gesture or ordinary object."),
+    "frontier-conditions": ("Frontier conditions", "Give the setting a practical frontier atmosphere. Preserve the recorded environment and infrastructure."),
+    "working-industry": ("Working industry", "Stress scale, working surfaces and material wear where machinery or labour fits the event."),
+    "discovery-and-curiosity": ("Discovery and curiosity", "Use light and a moment of attention to draw the eye to the documented subject. Keep discoveries limited to the event evidence."),
+    "civic-life": ("Civic life", "Show the recorded consequence through ordinary surroundings or public space where the evidence supports it."),
+    "quiet-aftermath": ("Quiet aftermath", "Use stillness and the arrangement of objects to suggest the immediate recorded consequence."),
+    "official-occasion": ("Official occasion", "Use the composure of an official record without inventing a ceremony, delegation or formal announcement."),
+    "optimistic-future": ("Optimistic future", "Use clarity, openness and a hopeful palette. The recorded outcome determines the emotional limits of the scene."),
+    "tense-interval": ("Tense interval", "Use subdued contrast and visual tension without adding a threat, emergency or unrecorded action."),
+    "reflective-memory": ("Reflective memory", "Use subdued light, careful negative space and personal scale. Omit invented witnesses or memorial symbols."),
+    "retro-space-age": ("Retro space age", "Use tactile, analogue-inspired visual textures where technical details are unspecified. Preserve the documented capabilities."),
+}
+
+
+def theme_value(value=None):
+    return selected(THEMES, value, "event artwork theme")
 
 ILLUSTRATED_FIELDS = (
     ("location", 220), ("bodyName", 120), ("researchSite", 120), ("researchProject", 180),
@@ -125,7 +154,7 @@ def _report_excerpt(document, section_kind, limit):
     return ""
 
 
-def prepared_prompt(event, style, report=None):
+def prepared_prompt(event, style, report=None, *, theme=None):
     template = event_reports.select_template(event, None)
     evidence = event_reports.approved_event_evidence(event, template)
     snapshot = report["document"].get("evidence") if report else None
@@ -153,7 +182,9 @@ def prepared_prompt(event, style, report=None):
     if details := evidence.get("recordDetails"):
         facts["recorded details"] = [event_reports.text(row["label"] + " " + row["value"], 140) for row in details[:4]]
 
-    frame = [f"Produce one edge-to-edge illustration as {STYLE_DIRECTIONS[style]}. {_scene_direction(evidence)}"]
+    frame = [f"Produce one edge-to-edge illustration as {STYLES[style][1]}. {_scene_direction(evidence)}"]
+    if direction := THEMES[theme_value(theme)][1]:
+        frame.append("Apply this visual theme only where it fits the documented event and illustration style. " + direction)
     if report and style != "documentary-study":
         document = report["document"]
         fiction = _report_excerpt(document, "fiction", 850) if style == "historical-reconstruction" else ""

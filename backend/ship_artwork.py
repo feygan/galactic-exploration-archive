@@ -12,6 +12,16 @@ from source import ArchiveError, clean_text
 STYLES = {
     "ship-schematic": ("Design schematic", "an orthographic engineering illustration of the recorded ship class"),
     "ship-scene": ("Scenic shot", "a cinematic exterior scene centred on the selected individual vessel"),
+    "engineering-cutaway": ("Engineering cutaway", "a longitudinal hull cutaway, with a readable exterior silhouette and selected installed systems visible inside"),
+    "exploded-assembly": ("Exploded assembly", "a restrained isometric exploded assembly with major hull modules aligned along a single assembly axis"),
+    "recognition-plate": ("Recognition plate", "a high-contrast naval recognition study with a full side silhouette and a smaller matching oblique view"),
+    "orbital-approach": ("Orbital approach", "a wide exterior approach view with realistic perspective and the ship's forward silhouette clearly visible"),
+    "yard-documentary": ("Shipyard documentary", "a close documentary-style image emphasising construction details, hull joins and the scale of the vessel"),
+    "stern-study": ("Stern and drive study", "a three-quarter stern study with a clear view of the recorded propulsion arrangement"),
+    "museum-model": ("Museum model", "a finely made miniature of the ship photographed against a simple archive display backdrop"),
+    "ink-rendering": ("Pen-and-ink study", "a full-vessel illustration in pen and wash with fine construction lines and restrained shading"),
+    "low-light-transit": ("Low-light transit", "a low-light exterior photograph with the vessel revealed by a thin rim of illumination"),
+    "close-escort-view": ("Close escort view", "an exterior view framed from nearby, with the selected ship filling the frame and a strong sense of depth"),
 }
 THEMES = {
     "archive-standard": ("Archive standard", "purpose-built spacecraft geometry shaped by the ship's recorded role, with readable engineering and restrained materials"),
@@ -20,6 +30,35 @@ THEMES = {
     "streamlined-exploration": ("Streamlined exploration", "smooth hull transitions, clearly integrated instrument housings and coherent lightweight forms"),
     "retro-futurist": ("Retro-futurist", "layered plating, rounded pressure modules, bold geometric shapes and practical retro-futuristic engineering"),
     "frontier-refit": ("Frontier refit", "a practical base design with mismatched replaceable panels, exposed service access and visible refit workmanship"),
+    "hard-science": ("Hard-science utility", "credible pressure vessels, compact radiators, practical service ways and visibly engineered load paths"),
+    "heavy-freight": ("Heavy freight", "blocky, load-bearing forms and utilitarian service surfaces, with hold or cargo fittings only where the design supports them"),
+    "orbital-workboat": ("Orbital workboat", "short practical modules, bold hazard-colour accents and durable external service surfaces"),
+    "ceremonial-fleet": ("Ceremonial fleet", "composed silhouettes, disciplined symmetry and an elegant service finish with restrained metallic accents"),
+    "sculptural-composite": ("Sculptural composite", "light-catching continuous composite shells and precise inset panels with minimal exposed hardware"),
+    "monolithic-armor": ("Monolithic plating", "broad terraced plates and deep profile changes, proportioned to the recorded protection and role"),
+    "pioneer-age": ("Early space age", "honest riveted and welded construction details, segmented tanks and simple pressure-tested hull geometry"),
+    "deepspace-survey": ("Deep-space survey", "functional instrument booms and quiet scientific finishes, with sensors and arrays shown only where supported"),
+    "civil-service": ("Civil service", "subdued public-service livery, readily legible access points and a purposeful civilian design language"),
+    "stealth-industrial": ("Low-visibility industrial", "soft graphite surfaces, muted illumination and visually quiet profile breaks without implying unrecorded stealth systems"),
+    "express-line": ("Express liner", "clean continuous forms, a distinctive bow and restrained high-contrast colour bands suited to the recorded role"),
+    "polar-utility": ("Polar utility", "pale ceramic finishes, insulated-looking external coverings and practical colour-coded access panels"),
+}
+PLATE_LAYOUTS = {
+    "ship-schematic": ("Design schematic", "Show a large side elevation, a smaller top elevation, and matching bow and stern views. "
+                       "Use the same hull in every view. Use clean drawing margins and a dark technical background. "
+                       "Where an internal cutaway fits, present it as a suggestive engineering illustration."),
+    "engineering-cutaway": ("Engineering cutaway", "Open a single longitudinal section of the hull selected for its visual clarity. "
+                              "Keep removed plating legible and interior placements suggestive. Use a dark graphite backdrop."),
+    "exploded-assembly": ("Exploded assembly", "Show fitted modules gently separated along one consistent axis. Leave space "
+                          "between groups and maintain their relative orientation. Use muted slate behind the drawing."),
+    "recognition-plate": ("Recognition plate", "Use strongly readable silhouettes and leave broad negative space between views. "
+                          "Show the same serviceable hull from side and three-quarter perspectives against a neutral field."),
+}
+PLATE_COLOURS = {
+    "ship-schematic": ("#0b1725", "#132436", "#34546b", "#9adcf1", "#e9f2f6", "#bfd0dd"),
+    "engineering-cutaway": ("#191b1e", "#272b2f", "#675549", "#ffc28b", "#f7eee7", "#dfc7b5"),
+    "exploded-assembly": ("#252239", "#302d46", "#645d87", "#d2c2ff", "#f1eeff", "#d7cceb"),
+    "recognition-plate": ("#e5ebe6", "#f4f6ef", "#839b8f", "#144a3e", "#172c28", "#344d45"),
 }
 SPECIFICATIONS = (
     ("tonnage", "Displacement", " t"),
@@ -44,6 +83,10 @@ def theme_value(value):
     if not isinstance(value, str) or value not in THEMES:
         raise ArchiveError("input_invalid", "Choose a supported visual theme for this ship.")
     return value
+
+
+def has_design_plate(style):
+    return style in PLATE_LAYOUTS
 
 
 def target(conn, record, ship_id):
@@ -123,7 +166,7 @@ def specification_rows(design):
 
 def scene_prompt(evidence, style, theme):
     design = evidence.get("design") or {}
-    schematic = style == "ship-schematic"
+    schematic = has_design_plate(style)
     evidence_summary = {
         "ship class": clean_text(design.get("name"))[:120],
         "recorded hull type": clean_text(design.get("hullType"))[:100],
@@ -138,14 +181,14 @@ def scene_prompt(evidence, style, theme):
         for component in components[:8] if component.get("name")
     ]
     if schematic:
-        direction = ("Show a large side elevation of the class, a smaller top elevation and matching bow and stern views. "
-                     "Use the same hull in every view. Use clean drawing margins and a dark technical background. "
-                     "Where an internal cutaway fits, present it as a suggestive engineering illustration. "
-                     "The Archive adds a separate data panel from the save. Render only the ship studies, with no letters, "
+        direction = (f"{PLATE_LAYOUTS[style][1]} The Archive adds a separate data panel from the save. "
+                     "Render only the ship studies, with no letters, "
                      "numbers, annotation, labels, callouts, logos, dimensions or measurement scales. Show the class in design condition.")
     else:
-        direction = ("Make a single, full-scene exterior view with purposeful lighting and the individual ship as the clear focus. "
-                     "Use the documented location or a neutral deep-space setting when unavailable. "
+        setting = ("The model is an archival presentation independent of its recorded operational location."
+                   if style == "museum-model" else "Use the documented location or a neutral deep-space setting when unavailable.")
+        direction = ("Make a single composition with purposeful lighting and the individual ship as the clear focus. "
+                     f"{setting} "
                      "Show wear or an exterior damage effect only when the recorded condition supports it. "
                      "Avoid readable text, diagrams, panels and watermarks.")
         condition = evidence.get("condition") or {}
@@ -211,12 +254,11 @@ def lines_for(value, width, draw, font, limit=2):
     return result
 
 
-def design_plate(content, evidence):
+def design_plate(content, evidence, *, style="ship-schematic"):
     """Place an interpretive ship illustration alongside exact, locally rendered save data."""
     from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-    rgb = {"page": "#0b1725", "panel": "#132436", "rule": "#34546b", "heading": "#9adcf1",
-           "text": "#e9f2f6", "muted": "#bfd0dd"}
+    rgb = dict(zip(("page", "panel", "rule", "heading", "text", "muted"), PLATE_COLOURS[style]))
     with Image.open(BytesIO(content)) as loaded:
         loaded = ImageOps.exif_transpose(loaded).convert("RGBA")
         loaded.thumbnail((1520, 1200), Image.Resampling.LANCZOS)
@@ -253,7 +295,8 @@ def design_plate(content, evidence):
     panel_height = 85 + max(len(specifications), len(component_lines)) * 32
     sheet = Image.new("RGB", (layout_width, lower_panel_y + panel_height + 58), rgb["page"])
     draw = ImageDraw.Draw(sheet)
-    draw.text((margin, 28), "GALACTIC EXPLORATION ARCHIVE   /   DESIGN SCHEMATIC", font=label_font, fill=rgb["heading"])
+    label = PLATE_LAYOUTS[style][0].upper()
+    draw.text((margin, 28), f"GALACTIC EXPLORATION ARCHIVE   /   {label}", font=label_font, fill=rgb["heading"])
     for index, title_line in enumerate(title_lines):
         draw.text((margin, 57 + index * 55), title_line, font=title_font, fill=rgb["text"])
     subtitle = [clean_text(design.get("hullType")), clean_text(evidence.get("snapshotDate"))]

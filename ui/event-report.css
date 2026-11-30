@@ -10,6 +10,8 @@
 .event-report-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .dossier-dialog-form .event-report-classification-toggle { display: flex; align-items: center; gap: 8px; }
 .dossier-dialog-form [data-event-report-classification][hidden] { display: none; }
+.event-report-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.event-report-presets select { min-width: 0; }
 .event-report-page .dossier-document-heading { min-width: 0; }
 .event-report-page .dossier-document-heading p { overflow-wrap: anywhere; }
 .event-report-page .dossier-document-heading h3 { overflow-wrap: anywhere; }
@@ -26,4 +28,8 @@
 
 @media (max-width: 620px) {
   .event-report-banner { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}
+
+@media (max-width: 480px) {
+  .event-report-presets { grid-template-columns: 1fr; }
 }

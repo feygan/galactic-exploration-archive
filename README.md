@@ -6,22 +6,20 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.4.0**
+**Current release · v2.5.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.4.0/GalacticExplorationArchive-v2.4.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.4.0/GalacticExplorationArchive-v2.4.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.0/GalacticExplorationArchive-v2.5.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.0/GalacticExplorationArchive-v2.5.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.4.0
+## New in v2.5.0
 
-- **Ship Classes** under **Naval Organisation** lists synced designs, including classes without active ships. Review their specifications, generate reports, and choose a shared look for ships of the class and future fleet artwork. [Ship Classes user guide](USER-GUIDE.md#browse-ship-classes)
-- **Colonies** adds settlement themes from Frontier Western to Hyper-tech utopia. Choose a biosphere treatment independently for reports and artwork, or follow the host world's planetary survey. [Colonies user guide](USER-GUIDE.md#create-colony-reports-and-artwork)
-- **Commanders** brings together naval and ground officers, scientists, and administrators. Follow commander and governor links from naval and colony records, read their careers, and create personnel reports and portraits. [Commanders user guide](USER-GUIDE.md#commanders)
-
-Save in Aurora and select **Sync** after updating to import ship classes and commanders.
+- **Colonies** offers a wider selection of settlement themes, biosphere treatments, report styles, and illustration styles. The default biosphere still follows the host world's saved planetary survey. [Colony reports and artwork](USER-GUIDE.md#create-colony-reports-and-artwork)
+- **Commanders**, **Naval Organisation**, and **Events** have separate theme and style choices for writing and artwork. This covers personnel reports and portraits, ships and ship classes, fleets, and event reports and scenes. [Reports and dossiers](USER-GUIDE.md#reports-and-dossiers) · [Artwork](USER-GUIDE.md#artwork)
+- **Planetary surveys** offer report themes and styles for both initial surveys and resurveys. The selected treatment shapes the account alongside the evidence in the Survey Record. [Planetary surveys](USER-GUIDE.md#initial-planetary-surveys-and-resurveys)
 
 ## Explore your campaign
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [v2.5.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.0)
+
+### Themes and styles for reports and artwork
+
+- **Colonies** offers 21 settlement themes, 20 biosphere treatments, 15 illustration styles, and 11 report styles. **Follow planetary survey** still uses the exact host world's available survey evidence.
+- **Commanders**, **Events**, and naval records for **ships**, **ship classes**, and **fleets** offer subject-specific themes and styles in reports and artwork. Report themes guide what the writing emphasises. Report styles change its presentation. Artwork uses its own visual choices.
+- **Planetary dossiers** include theme and style options on initial survey and resurvey reports. Survey measurements and the archived ecological baseline remain available for comparison.
+- Creative choices are saved with new revisions and generated artwork where supported. Earlier reports and images remain available in the archive.
+
+[User guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.5.0/USER-GUIDE.md)
+
 ## [v2.4.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.4.0)
 
 ### Ship Classes and shared artwork

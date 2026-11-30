@@ -3,8 +3,10 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from creative_choices import report_selection
 from event_reports import text
 from fleet_story import limited
+import naval_report_choices as presets
 import ship_story
 from source import ArchiveError
 from survey_report import display_date, section
@@ -85,13 +87,16 @@ def evidence_sections(evidence):
     return sections
 
 
-def compose(evidence, imprint, provider, model, generated_at):
+def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
+    if choices is None:
+        choices = report_selection({}, presets.SHIP_THEMES, presets.REPORT_STYLES)
     provenance = {"observations": "Synced Aurora class design and naval roster", "composition": "Offline template"}
     if provider == "openai":
         prompt = {key: evidence[key] for key in ("name", "snapshotDate", "design")}
         prompt["majorComponents"] = evidence["majorComponents"][:12]
         try:
-            reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
+            reply = _text_response(prompt, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices),
+                                   model=_model_id(model), timeout=60, transport=None)
         except AIProviderError as exc:
             raise ArchiveError(exc.code, str(exc)) from exc
         summary = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
@@ -108,7 +113,7 @@ def compose(evidence, imprint, provider, model, generated_at):
     briefing = [("Snapshot", display_date(day)), ("Hull type", evidence["design"].get("hullType"))]
     if evidence["coverage"].get("hulls"):
         briefing.append(("Rostered hulls", str(len(evidence["hulls"]))))
-    return imprint | {
+    return imprint | choices | {
         "schemaVersion": 1, "kind": "ship-class", "targetKind": "ship-class", "gameDate": day,
         "className": name, "template": TEMPLATE, "reportType": REPORT_TYPE,
         "title": f"{name} — {REPORT_TYPE}", "headline": name,
@@ -119,5 +124,6 @@ def compose(evidence, imprint, provider, model, generated_at):
         "briefing": [{"label": label, "value": value} for label, value in briefing if value],
         "provider": provider, "model": model, "artworkTitle": "Class artwork",
         "artworkCaption": "Illustration from the ship class artwork collection.",
-        "sections": [section("Technical assessment", "account", *summary), *evidence_sections(evidence)],
+        "sections": presets.arranged_sections("Technical assessment", summary, evidence_sections(evidence),
+                                              evidence, choices, offline=provider == "local"),
     }

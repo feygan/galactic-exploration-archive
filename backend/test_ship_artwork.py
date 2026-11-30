@@ -38,17 +38,19 @@ class ShipArtworkTest(TestCase):
         gallery = self.archive.recordArtwork(self.ship)
         self.assertEqual(gallery["defaultStyle"], "ship-schematic")
         self.assertEqual(gallery["defaultTheme"], "archive-standard")
-        self.assertEqual({option["id"] for option in gallery["styles"]}, {"ship-schematic", "ship-scene"})
-        self.assertGreaterEqual(len(gallery["themes"]), 4)
+        self.assertTrue({"ship-schematic", "ship-scene"}.issubset({option["id"] for option in gallery["styles"]}))
+        self.assertGreaterEqual(len(gallery["styles"]), 10)
+        self.assertGreaterEqual(len(gallery["themes"]), 10)
 
         schematic = self.ship | {"style": "ship-schematic", "theme": "industrial-modular"}
         scenic = self.ship | {"style": "ship-scene", "theme": "retro-futurist", "confirmRegeneration": True}
+        cutaway = self.ship | {"style": "engineering-cutaway", "theme": "pioneer-age", "confirmRegeneration": True}
         audit = []
         response = {"image_bytes": self.image.read_bytes(), "provider": "openai", "model": "fixture-image"}
         with patch("dossier.provider_model", return_value="fixture-image"), patch(
             "ai_provider.generate_artwork", return_value=response,
         ) as provider:
-            for request in (schematic, scenic):
+            for request in (schematic, scenic, cutaway):
                 prompt = self.archive.recordArtworkPrompt(request)
                 self.assertEqual(prompt["theme"], request["theme"])
                 self.assertIn("Fixture Pathfinder class", prompt["prompt"])
@@ -62,6 +64,9 @@ class ShipArtworkTest(TestCase):
         self.assertGreater(audit[0][0]["height"], 80)
         self.assertNotEqual(Path(audit[0][1]["path"]).read_bytes(), self.image.read_bytes())
         self.assertEqual(Path(audit[1][1]["path"]).read_bytes(), self.image.read_bytes())
+        self.assertIn("engineering-cutaway", gallery["designPlateStyles"])
+        self.assertGreater(audit[2][0]["width"], 125)
+        self.assertNotEqual(Path(audit[2][1]["path"]).read_bytes(), self.image.read_bytes())
         self.assertIn(("Design speed", "1,861 km/s"), specification_rows({"speedKmS": 1861}))
         with self.assertRaises(ArchiveError) as failure:
             self.archive.recordArtworkPrompt(self.ship | {"theme": "not-a-theme"})

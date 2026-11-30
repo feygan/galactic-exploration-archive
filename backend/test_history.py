@@ -189,9 +189,17 @@ class HistoryTest(unittest.TestCase):
             with self.assertRaises(ArchiveError) as unconfirmed:
                 self.archive.generateEventReport({"eventId": event_id})
             self.assertEqual(unconfirmed.exception.code, "regeneration_confirmation_required")
-            second = self.archive.generateEventReport({"eventId": event_id, "confirmRegeneration": True})
+            preset = {"reportTheme": "archival-provenance", "reportStyle": "annotated-record"}
+            second = self.archive.generateEventReport({"eventId": event_id, "confirmRegeneration": True} | preset)
             self.assertEqual(len(second["reports"]), 2)
             self.assertEqual(second["reports"][1]["id"], report["reports"][0]["id"])
+            latest = second["reports"][0]
+            self.assertEqual({key: latest[key] for key in preset}, preset)
+            json_id = next(asset["id"] for asset in latest["files"] if asset["kind"] == "json")
+            path = self.archive.eventReportFile({"eventId": event_id, "fileId": json_id})["path"]
+            document = json.loads(Path(path).read_text(encoding="utf-8"))
+            self.assertEqual({key: document[key] for key in preset}, preset)
+            self.assertIn("Registrar's commentary", {part["title"] for part in document["sections"]})
 
     def test_new_catalogue_entries_stay_player_scoped_and_deduplicate(self):
         with closing(sqlite3.connect(self.source)) as game:

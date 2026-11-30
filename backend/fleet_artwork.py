@@ -15,9 +15,40 @@ STYLES = {
     "fleet-formation": ("Fleet formation", "a wide cinematic fleet formation with clearly differentiated hull silhouettes"),
     "mission-scene": ("Mission scene", "an editorial space illustration centred on the fleet's recorded assignment"),
     "fleet-portrait": ("Fleet portrait", "a restrained documentary fleet portrait with a clear foreground vessel and supporting ships"),
+    "departure-sequence": ("Departure sequence", "an oblique exterior view of a fleet departing along a common axis, with depth between ships"),
+    "convoy-study": ("Convoy study", "a broad view showing the relative placement and different roles of the recorded ships"),
+    "high-orbit-view": ("High-orbit view", "a distant, wide-angle orbital or deep-space view framed around the group as a whole"),
+    "long-lens-record": ("Long-lens record", "a compressed-perspective observational photograph with crisp silhouettes at different distances"),
+    "recognition-study": ("Recognition study", "a clean editorial illustration choosing an angle that makes each recorded hull type easy to recognise"),
+    "low-light-formation": ("Low-light formation", "a night-side fleet image with careful rim lighting and restrained navigation lights"),
+    "archive-ink": ("Archive ink illustration", "a pen-and-wash scene with confident outlines, sparse background and clear separation between ships"),
+    "station-keeping": ("Station-keeping scene", "a tranquil exterior observational scene emphasising spacing and orientation between the vessels"),
+}
+THEMES = {
+    "archive-standard": ("Archive standard", "clear expeditionary realism with restrained colour and a readable arrangement"),
+    "industrial-service": ("Industrial service", "practical industrial textures, muted greys, and workmanlike framing"),
+    "ceremonial": ("Ceremonial fleet", "a sense of scale and dignity through deliberate symmetry and formal composition"),
+    "frontier-patrol": ("Frontier patrol", "rugged visual texture, a quiet deep-space palette, and an off-centre composition"),
+    "public-information": ("Public information", "accessible, bright presentation with simple shapes and generous separation between ships"),
+    "survey-expedition": ("Survey expedition", "the calm observation-led character of an exploration documentary"),
+    "hard-science": ("Hard-science realism", "strong physical light falloff, realistic relative scales, and minimal decorative effects"),
+    "retro-futurist": ("Retro-futurist", "bold but restrained colour, graphic framing, and the feel of a vintage space illustration"),
+    "emergency-operations": ("Emergency operations", "high contrast and urgent editorial framing"),
+    "civic-logistics": ("Civic logistics", "a matter-of-fact transport and infrastructure aesthetic with clear space around each role"),
+    "quiet-watches": ("Quiet watch", "subdued contrast and considerable negative space, evoking the routine scale of deep-space operations"),
+    "bright-registry": ("Bright registry", "balanced studio-like exposure, cool backgrounds, and a precise registration aesthetic"),
 }
 REFERENCE_CHOICES_PER_CLASS = 24
-SHIP_REFERENCE_STYLES = {"ship-schematic": 0, "ship-scene": 2}
+SHIP_REFERENCE_STYLES = {"ship-schematic": 0, "recognition-plate": 0, "ship-scene": 2,
+                         "engineering-cutaway": 3, "exploded-assembly": 3}
+
+
+def theme_value(value):
+    if value is None:
+        return next(iter(THEMES))
+    if not isinstance(value, str) or value not in THEMES:
+        raise ArchiveError("input_invalid", "Choose a supported visual theme for this fleet.")
+    return value
 
 
 def target(conn, record, fleet_id):
@@ -69,7 +100,8 @@ def brief_text(value, limit):
     return clean_text(value)[:limit]
 
 
-def scene_prompt(evidence, style, report=None):
+def scene_prompt(evidence, style, report=None, *, theme=None):
+    theme = theme_value(theme)
     record = {}
     for field, label, limit in (
         ("name", "fleet", 110), ("systemName", "recorded system", 100),
@@ -107,6 +139,7 @@ def scene_prompt(evidence, style, report=None):
 
     instructions = (
         f"Create {STYLES[style][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
+        f"Use {THEMES[theme][1]} for the presentation. Where class references exist, their design remains authoritative. "
         "Use the fleet's recorded class mixture and roles to choose the visible vessels. Give each class a coherent silhouette. "
         "Keep undocumented equipment and extra ships out of view. "
         "Use recorded location as the setting. Treat queued orders as planned activity and leave the outcome unknown. "
@@ -118,7 +151,7 @@ def scene_prompt(evidence, style, report=None):
     bounded = {}
     for label, value in record.items():
         expanded = bounded | {label: value}
-        if len(json.dumps(expanded, ensure_ascii=False)) <= 2400:
+        if len(json.dumps(expanded, ensure_ascii=False)) <= 2180:
             bounded = expanded
     prompt = instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False)
     if report:
@@ -279,9 +312,9 @@ def reference_inputs(conn, scope, references):
     return tuple(inputs)
 
 
-def prepared_prompt(conn, record, selection, style, report_id=None, reference_ids=None):
+def prepared_prompt(conn, record, selection, style, report_id=None, reference_ids=None, *, theme=None):
     evidence, source, document = illustration_evidence(conn, record, selection, report_id)
     if evidence is None:
         raise ArchiveError("report_unavailable", "Choose a synced fleet or a saved fleet report to prepare artwork.")
     references = class_references(conn, record, selection[0], evidence, reference_ids)
-    return scene_prompt(evidence, style, document), source, references
+    return scene_prompt(evidence, style, document, theme=theme), source, references

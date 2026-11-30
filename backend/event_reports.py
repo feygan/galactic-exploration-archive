@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 
 from ai_provider import AIProviderError, EVENT_EVIDENCE_SOURCES, generate_event_narrative
+from creative_choices import report_options, report_selection
 from event_story import documented_lead, offline_reconstruction, offline_story
 from source import ArchiveError
 from survey_report import calendar, display_date, section
@@ -17,6 +18,51 @@ TEMPLATES = {
     "diplomatic": "Diplomatic Intelligence Record",
     "colonial": "Colonial Report",
     "exploration": "Exploration Log",
+}
+REPORT_THEMES = {
+    "as-recorded": ("As recorded", ""),
+    "people-and-duty": ("People and duty", "Bring documented people, their assignments, and any change to those responsibilities to the foreground."),
+    "frontier-exploration": ("Frontier exploration", "Centre the named place, the reach of the activity and what the known record contributes to exploration."),
+    "discovery-and-research": ("Discovery and research", "Focus on the named project, observation or finding, and what exactly was established."),
+    "settlement-life": ("Settlement life", "Focus on the place people inhabit and the documented change in everyday activity."),
+    "industry-and-logistics": ("Industry and logistics", "Emphasise documented production, extraction, infrastructure, transport or allocation."),
+    "ships-and-operations": ("Ships and operations", "Emphasise any vessels, assignments and concrete movement or activity in the event record."),
+    "environmental-change": ("Environmental change", "Prioritise documented surveys, terrain, or changes to the conditions at the named place."),
+    "civic-and-diplomatic": ("Civic and diplomatic affairs", "Give documented organisations, parties and changes in status priority and attribute decisions carefully."),
+    "consequence-and-recovery": ("Consequence and recovery", "Give the recorded outcome priority and distinguish only the documented follow-up or later context."),
+    "archival-provenance": ("Archival provenance", "Trace the supporting log, discovery entry or observation date and any corroborating records."),
+}
+REPORT_STYLES = {
+    "archive-account": ("Archive account", ""),
+    "news-brief": ("News brief", "Use concise newsroom paragraphs and put the verified outcome first."),
+    "public-bulletin": ("Public bulletin", "Use plain language and state what changed and who or what is affected when known."),
+    "operations-dispatch": ("Operations dispatch", "Use a concise duty-office voice. Prioritise the action, location and recorded state."),
+    "incident-review": ("Incident review", "Use an evidence-first review that attributes the outcome and only reports a follow-up when supported."),
+    "research-note": ("Research note", "Distinguish observations from catalogue background and use precise technical terms from the evidence."),
+    "timeline-brief": ("Timeline brief", "Arrange the account around verified dates and preserve the date distinction for later related entries."),
+    "annotated-record": ("Annotated record", "Take the retained entry as the starting point and explain the verified context around it."),
+    "historian-retrospective": ("Historian's retrospective", "Write with historical distance, tracing dated connections in the record without forcing a causal link."),
+    "museum-caption": ("Museum catalogue", "Write a short, concrete interpretation of this recorded milestone for a general audience."),
+    "documentary-feature": ("Documentary feature", "Use a measured narrative voice, a specific opening image in the fictional section, and brief verified commentary."),
+}
+REPORT_FOCUS = {
+    "people-and-duty": (("Personnel", "commanderName"), ("Assignment at the event", "assignmentAtEvent"), ("Science team lead", "researchLead")),
+    "frontier-exploration": (("Place", "location"), ("World", "bodyName"), ("Recorded activity", "observationType")),
+    "discovery-and-research": (("Project", "researchProject"), ("Research field", "researchField"), ("Catalogue purpose", "researchPurpose")),
+    "settlement-life": (("Colony", "colonyName"), ("World", "bodyName"), ("Recorded activity", "observationType")),
+    "industry-and-logistics": (("Output", "productionItem"), ("Operator", "companyName"), ("Mining outcome", "miningOutcome")),
+    "ships-and-operations": (("Vessel", "shipName"), ("Class", "shipClass"), ("Duty", "assignmentAtEvent")),
+    "environmental-change": (("World", "bodyName"), ("Previous terrain", "previousTerrain"), ("Updated terrain", "newTerrain")),
+    "civic-and-diplomatic": (("Civilisation", "civilisationName"), ("Settlement", "colonyName"), ("Civilian organisation", "companyName")),
+    "consequence-and-recovery": (("Recorded outcome", "summary"), ("Health outcome", "healthObservation"), ("Mining outcome", "miningOutcome")),
+    "archival-provenance": (("Retained entry", "logEntry"), ("Contemporary account", "eventLead")),
+}
+REPORT_FORMATS = {
+    "news-brief": ("The verified story", "compact"), "public-bulletin": ("What changed", "compact"),
+    "operations-dispatch": ("Operational summary", "compact"), "incident-review": ("Findings", "record"),
+    "research-note": ("Observation and interpretation", "record"), "timeline-brief": ("Sequence of events", "record"),
+    "annotated-record": ("Registrar's commentary", "record"), "historian-retrospective": ("Historical account", "feature"),
+    "museum-caption": ("Catalogue account", "compact"), "documentary-feature": ("The documented account", "feature"),
 }
 DEFAULT_STYLES = {
     "research": "scientific", "terrain": "scientific", "archaeology": "scientific",
@@ -64,8 +110,12 @@ def text(value, limit):
 def event_report_templates(event):
     return {
         "templates": [{"id": key, "label": label} for key, label in TEMPLATES.items()],
-        "defaultTemplate": DEFAULT_STYLES.get(text(event.get("kind"), 80), "exploration"),
-    }
+        "defaultTemplate": select_template(event, None),
+    } | report_options(REPORT_THEMES, REPORT_STYLES)
+
+
+def report_preset(request):
+    return report_selection(request, REPORT_THEMES, REPORT_STYLES)
 
 
 def projected_rows(value, fields, limit):
@@ -277,7 +327,7 @@ def colony_profile_lines(profile):
 
 def select_template(event, template):
     if template is None:
-        return event_report_templates(event)["defaultTemplate"]
+        return DEFAULT_STYLES.get(text(event.get("kind"), 80), "exploration")
     if not isinstance(template, str) or template not in TEMPLATES:
         raise ArchiveError("input_invalid", "Choose a supported event report template.")
     return template
@@ -353,7 +403,7 @@ def record_sections(evidence, account):
 
 
 def prepare_event_report(*, event, campaign, branding=None, report_metadata=None, template=None,
-                         narrative=None, now=None):
+                         narrative=None, now=None, preset=None):
     """Keep the evidence ledger distinct from the account and the imagined scene."""
     template = select_template(event, template)
     report_metadata = report_metadata or {}
@@ -378,11 +428,24 @@ def prepare_event_report(*, event, campaign, branding=None, report_metadata=None
             "provider": provider, "model": model,
             "requestId": narrative.get("request_id"), "responseId": narrative.get("response_id"),
         }
-    sections = [section(ACCOUNT_TITLES[template], "account", *account), *record_sections(evidence, account)]
+    preset = preset if preset is not None else report_preset({})
+    account_title, layout = REPORT_FORMATS.get(preset["reportStyle"], (ACCOUNT_TITLES[template], "archive"))
+    supporting = record_sections(evidence, account)
+    focus = [f"{label} · {value}" for label, key in REPORT_FOCUS.get(preset["reportTheme"], ())
+             if (value := text(evidence.get(key), 350))]
+    if focus:
+        supporting.insert(0, section(preset["reportThemeLabel"], "record", *focus))
+    if preset["reportStyle"] == "annotated-record":
+        supporting.sort(key=lambda part: part["kind"] != "source")
+    if preset["reportStyle"] == "timeline-brief":
+        supporting.sort(key=lambda part: part["title"] not in ("Related records", "Date of record"))
+    assessed = section(account_title, "account", *account)
+    sections = [*supporting, assessed] if layout == "record" else [assessed, *supporting]
     if scene:
         sections.append(section("Dramatised reconstruction", "fiction", scene))
         provenance["fiction"] = {"label": "Dramatised reconstruction", "method": provider}
     label = TEMPLATES[template]
+    presentation = {"presentationLayout": layout} if layout != "archive" or preset["reportThemeDirection"] else {}
     return {
         "schemaVersion": SCHEMA, "eventId": evidence["eventId"],
         "gameId": campaign.get("gameId"), "raceId": campaign.get("raceId"),
@@ -394,7 +457,7 @@ def prepare_event_report(*, event, campaign, branding=None, report_metadata=None
         "generatedAtUtc": now if isinstance(now, str) else (now or datetime.now(timezone.utc)).isoformat(),
         "provenance": provenance, "evidence": evidence, "briefing": briefing_facts(evidence), "sections": sections,
         "provider": provider, "model": model,
-    } | report_metadata
+    } | report_metadata | preset | presentation
 
 
 def fact_panel(document, styles, width):
@@ -446,13 +509,18 @@ def render_event_pdf(document, *, artwork=None, emblem=None, narrative_first=Fal
         from reportlab.platypus.doctemplate import LayoutError
         from survey_pdf import FOOTER, HEADER, MARGIN, RULE, append_plate, page_template, para, title_branding, type_styles
 
+        layout = document.get("presentationLayout")
+        compact = layout == "compact"
+        narrative_first = narrative_first or layout == "feature"
         styles = type_styles(document)
-        styles["title"] = ParagraphStyle("event-title", parent=styles["title"], fontSize=30, leading=33, spaceAfter=7)
+        styles["title"] = ParagraphStyle("event-title", parent=styles["title"], fontSize=27 if compact else 30,
+                                         leading=30 if compact else 33, spaceAfter=7)
         styles["section"] = ParagraphStyle(
             "event-section", parent=styles["section"], fontSize=15.5, leading=19, spaceBefore=11, spaceAfter=4,
         )
         styles["body"] = ParagraphStyle(
-            "event-body", parent=styles["body"], leading=15.4, spaceAfter=6, allowWidows=0, allowOrphans=0,
+            "event-body", parent=styles["body"], leading=13.6 if compact else 15.4,
+            spaceAfter=4 if compact else 6, allowWidows=0, allowOrphans=0,
         )
         styles["reading"] = ParagraphStyle(
             "event-reading", parent=styles["reading"], leading=13.6, spaceAfter=3, allowWidows=0, allowOrphans=0,
@@ -463,6 +531,8 @@ def render_event_pdf(document, *, artwork=None, emblem=None, narrative_first=Fal
         styles["fact_label"] = ParagraphStyle(
             "event-fact-label", parent=styles["subheading"], spaceBefore=0, spaceAfter=1, fontSize=9.5, leading=11,
         )
+        if layout == "record":
+            styles["fact_label"].fontName = "Courier"
         styles["fact_value"] = ParagraphStyle(
             "event-fact-value", parent=styles["body"], spaceBefore=0, spaceAfter=0, fontSize=10.5, leading=13,
         )
@@ -481,6 +551,10 @@ def render_event_pdf(document, *, artwork=None, emblem=None, narrative_first=Fal
             Spacer(1, 7), para(document["reportType"].upper(), title_kicker),
             para(document["headline"], styles["title"]), *title_branding(document, styles),
         ]
+        if layout:
+            labels = " · ".join(filter(None, (document.get("reportThemeLabel"), document.get("reportStyleLabel"))))
+            if labels:
+                elements.append(para(labels, styles["subtitle"]))
         facts = fact_panel(document, styles, width)
         if not narrative_first:
             elements.extend([Spacer(1, 6), facts])
@@ -542,21 +616,23 @@ def render_event_pdf(document, *, artwork=None, emblem=None, narrative_first=Fal
 
 
 def compose_event_report(*, event, campaign, branding=None, report_metadata=None, template=None,
-                         provider="local", model=None, artwork=None, emblem=None, now=None):
+                         provider="local", model=None, artwork=None, emblem=None, now=None, preset=None):
     """Prepare PDF and document bytes before the transaction that saves them."""
     if provider not in ("local", "openai"):
         raise ArchiveError("input_invalid", "Choose local or OpenAI event report generation.")
     chosen = select_template(event, template)
+    preset = preset if preset is not None else report_preset({})
     narrative = None
     if provider == "openai":
         identity = (report_metadata or {}).get("civilisationIdentity", campaign.get("identity") or {})
         evidence = approved_event_evidence(event, chosen, identity.get("raceTitle") or identity.get("raceName"))
         try:
-            narrative = generate_event_narrative(evidence, model=model)
+            direction = " ".join(filter(None, (preset["reportThemeDirection"], preset["reportStyleDirection"])))
+            narrative = generate_event_narrative(evidence, model=model, preset_direction=direction)
         except AIProviderError as exc:
             raise ArchiveError(exc.code, str(exc)) from exc
     document = prepare_event_report(
         event=event, campaign=campaign, branding=branding, report_metadata=report_metadata,
-        template=chosen, narrative=narrative, now=now,
+        template=chosen, narrative=narrative, now=now, preset=preset,
     )
     return {"document": document, "pdf": render_event_pdf(document, artwork=artwork, emblem=emblem), "model": document["model"]}

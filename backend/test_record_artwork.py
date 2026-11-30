@@ -80,6 +80,30 @@ class RecordArtworkTest(unittest.TestCase):
         self.assertEqual(self.archive.eventReport({"eventId": self.event["targetId"]})["artwork"], [image])
         self.assertEqual(self.source.read_bytes(), self.original)
 
+    def test_event_artwork_presets_reach_generation_and_are_saved(self):
+        gallery = self.archive.recordArtwork(self.event)
+        self.assertEqual(gallery["defaultTheme"], "as-recorded")
+        self.assertEqual(gallery["defaultStyle"], "historical-reconstruction")
+        self.assertIn("working-industry", {option["id"] for option in gallery["themes"]})
+        self.assertIn("ink-and-wash", {option["id"] for option in gallery["styles"]})
+        request = self.event | {"style": "ink-and-wash", "theme": "working-industry"}
+        prepared = self.archive.recordArtworkPrompt(request)
+        self.assertIn("ink-and-wash study", prepared["prompt"])
+        self.assertIn("working surfaces", prepared["prompt"])
+        self.assertIn('"category": "research"', prepared["prompt"])
+        provider_response = {"image_bytes": self.art.read_bytes(), "provider": "openai", "model": "test-image"}
+        with patch("dossier.provider_model", return_value="test-image"), \
+                patch("ai_provider.generate_artwork", return_value=provider_response) as provider:
+            with self.assertRaises(ArchiveError) as other_subject_theme:
+                self.archive.generateRecordArtwork(request | {"theme": "frontier-western", "prompt": prepared["prompt"]})
+            self.assertEqual(other_subject_theme.exception.code, "input_invalid")
+            provider.assert_not_called()
+            [item] = self.archive.generateRecordArtwork(request | {"prompt": prepared["prompt"]})["artwork"]
+        self.assertEqual(provider.call_args.args[0], prepared["prompt"])
+        self.assertEqual(item["settings"]["themeLabel"], "Working industry")
+        self.assertEqual(item["settings"]["styleLabel"], "Ink and wash")
+        self.assertEqual(self.archive.recordArtwork(self.event)["artwork"], [item])
+
     def test_event_report_binds_the_selected_event_image(self):
         album = self.archive.importRecordArtwork(self.event | {"filePath": str(self.art)})
         image_id = album["artwork"][0]["id"]

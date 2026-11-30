@@ -108,6 +108,33 @@ class DossierStorageTest(unittest.TestCase):
         self.assertTrue(prompt.startswith(f"Known location: {moon}, Home, hosted by Star A."))
         self.assertIn(f"Recorded parent body: {planet}.", prompt)
 
+    def test_survey_presets_are_optional_scoped_to_reports_and_saved_per_revision(self):
+        scope = {"bodyId": 100}
+        dossier = self.archive.dossier(scope)
+        self.assertEqual(dossier["defaultReportTheme"], "balanced-survey")
+        self.assertEqual(dossier["defaultReportStyle"], "directorate-standard")
+        self.assertGreaterEqual(len(dossier["reportThemes"]), 8)
+        self.assertGreaterEqual(len(dossier["reportStyles"]), 8)
+        art_prompt = self.archive.dossierPrompt(scope)["prompt"]
+        with self.assertRaisesRegex(ArchiveError, "supported report style"):
+            self.generate(reportStyle="terrain-cutaway")
+        self.assertFalse(self.archive.dossier(scope)["reports"])
+        first = self.generate(reportTheme="biosphere-and-habitats", reportStyle="reference-atlas")["reports"][0]
+        first_document = self.document(first["files"])
+        self.assertEqual(first["reportStyleLabel"], "Reference atlas")
+        self.assertEqual(first_document["reportTheme"], "biosphere-and-habitats")
+        self.assertIn("Biosphere and habitats", [section["title"] for section in first_document["sections"]])
+
+        recent, earlier = self.generate("resurvey", confirmRegeneration=True,
+                                        reportTheme="comparative-planetology", reportStyle="minimal-print")["reports"]
+        recent_document = self.document(recent["files"])
+        self.assertEqual(recent_document["baseline"], first_document["baseline"])
+        self.assertEqual(recent_document["evidence"], first_document["evidence"])
+        self.assertEqual(recent["reportStyle"], "minimal-print")
+        self.assertEqual(earlier["reportThemeLabel"], "Biosphere and habitats")
+        self.assertEqual(self.document(earlier["files"]), first_document)
+        self.assertEqual(self.archive.dossierPrompt(scope)["prompt"], art_prompt)
+
     def test_hosted_field_narrative_is_inline_and_keeps_the_linked_pdf_artwork(self):
         try:
             from PIL import Image
@@ -140,6 +167,7 @@ class DossierStorageTest(unittest.TestCase):
             original_pdf_bytes = original_pdf.read_bytes()
             hosted, retained = self.archive.generateDossier(request | {
                 "mode": "resurvey", "provider": "openai", "confirmRegeneration": True,
+                "reportTheme": "atmosphere-and-climate", "reportStyle": "scientific-journal",
             })["reports"]
             opener.assert_called_once()
 
@@ -147,6 +175,8 @@ class DossierStorageTest(unittest.TestCase):
         evidence = json.loads(transport.payload["input"])
         self.assertEqual(evidence["mode"], "resurvey")
         self.assertEqual(evidence["system"]["name"], "Home")
+        self.assertIn("Relate measured gases", transport.payload["instructions"])
+        self.assertIn("formal, neutral voice", transport.payload["instructions"])
         document = self.document(hosted["files"])
         self.assertEqual(document["ai"], {"provider": "openai", "model": "configured-text-snapshot",
                                          "request_id": "req_fixture", "response_id": "survey_fixture"})
@@ -162,6 +192,8 @@ class DossierStorageTest(unittest.TestCase):
         pages = PdfReader(hosted_pdf).pages
         content = " ".join(" ".join(page.extract_text().split()) for page in pages)
         self.assertIn("AI-assisted field narrative", content)
+        self.assertIn("Atmosphere and climate", content)
+        self.assertIn("Scientific journal", content)
         for prose in paragraphs.values():
             self.assertIn(prose[0], content)
         self.assertNotIn("AI-assisted interpretation", content)

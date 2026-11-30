@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.4.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.0 interface.
 
 ## Contents
 
@@ -399,7 +399,7 @@ Open **Colony reports** from a colony card. Choose offline writing or your confi
 
 Use the colony's artwork gallery to import an image or generate one from a prepared prompt. The prompt can use the active colony type, the host environment, and the facilities supported by the selected snapshot or report. Open a saved report through **Report history** or **Search** for PDF and JSON export, renaming, or deletion.
 
-Use **Settlement theme** to decide how a colony reads and looks. Themes range from Frontier Western and Industrial company town to Arcology metropolis and Hyper-tech utopia. **As recorded** takes its cues from the synced colony and its facilities.
+Use **Settlement theme** to decide how a colony reads and looks. Themes range from Frontier Western and Industrial company town to Arcology metropolis and Hyper-tech utopia. **As recorded** takes its cues from the synced colony and its facilities. Try **Subsurface refuge** with **Field dispatch** for a report about a remote settlement. In its gallery, choose a visual style for the illustration.
 
 Choose a **Biosphere treatment** separately. **Follow planetary survey** uses the available saved survey for the exact host world and relevant date. When survey evidence is unavailable, the default leaves native life unspecified. Other treatments include barren terrain, microbial life, sparse or lush alien ecology, introduced Earthlike greenery, and managed habitats. The choice guides the creative interpretation. Artwork prepared from a saved report starts with that report's choices.
 
@@ -447,7 +447,7 @@ Select a named commander on a naval command, fleet, or ship, or a governor on a 
 
 ### Create personnel reports and portraits
 
-Open **Commander reports** on a commander card to generate an offline or hosted profile, view saved revisions, and export PDF or JSON. Use **Commander artwork** to import an image, prepare a prompt, or generate a portrait. **Formal portrait**, **Posting portrait**, and **Archive study** can all draw on the posting and career details. Appearance and presentation are open to artistic interpretation where the save gives no details. A saved portrait can illustrate a personnel report.
+Open **Commander reports** on a commander card to generate an offline or hosted profile, view saved revisions, and export PDF or JSON. Choose **Report theme** for the aspect of the person's record you want to explore and **Report style** for how to present it. In **Commander artwork**, choose the **Visual theme** and **Visual style** for a portrait. Appearance and presentation are open to artistic interpretation where the save gives no details. A saved portrait can illustrate a personnel report.
 
 ## Notes and map markers
 
@@ -485,7 +485,7 @@ A report turns information from the last successful **Sync** into a document you
 
 1. Open the report view for the subject you want. Check the name, location, and in-game date before generating.
 2. Choose the **Generate** action. The event, system and star viewers show **Generate another report** once a report exists. The planetary dossier offers the survey type supported by the body's records.
-3. Review the writing method, report style or type, classification, and artwork if those controls are present.
+3. Review the writing method, report type, classification, and artwork if those controls are present. **Report theme** changes the emphasis of an account. **Report style** changes how the report presents it. The available choices depend on the subject.
 4. Choose **Generate report** or **Generate and set current**. The newest revision becomes **Current** in **Report history**. Earlier revisions remain selectable.
 
 **Offline template** appears in planetary dossiers and event reports. System and star reports call their local option **Offline writing**. Both use the data already stored in the Archive and can run without an API key. If the configured OpenAI text model is available, **Writing method** also offers that model. Choosing it sends the evidence prepared for that report to OpenAI for the narrative. The PDF and JSON are saved in the Archive after generation.
@@ -501,6 +501,8 @@ The planetary dossier has two tabs. **Survey reports** contains the reports and 
 - **Survey data has changed** lists the reasons an earlier dossier may need review. The Archive checks recorded names, host-star type or luminosity, terrain, temperature, atmosphere, hydrosphere, survey and mineral records, archaeology, and the player civilisation's colony or terraforming records. Check the listed changes, then choose **Generate resurvey** to make a new revision. The earlier report remains in **Report history**.
 
 The **Survey Record** groups the underlying readings by topic, such as physical properties, the atmosphere, and the stellar and orbital environment. **Survey Archive** identifies the location and the in-game date when available. Use these fields to compare revisions. The account interprets the recorded evidence and identifies proposed fieldwork. The native-biosphere assessment is part of the campaign's roleplay.
+
+In the report dialog, **Report theme** sets the focus of an initial survey or resurvey. **Report style** changes the structure and voice of the account. For example, pair **Atmosphere and climate** with **Scientific journal**. The measured data and baseline still follow the survey records. Choose **Artwork** to use the planetary gallery's visual controls.
 
 Choose **Offline template** to build the account without an API key. If you choose your configured OpenAI model, it writes within the main scientific sections using the prepared survey evidence. The Archive supplies the recorded measurements and the ecological baseline for either writing method. To apply the new survey format to an existing dossier, generate a new revision from **Survey reports**.
 
@@ -532,15 +534,15 @@ These reports open with the account, include a fictional section titled **An ima
 
 Select a fleet or subfleet in **Naval Organisation** and choose **Fleet reports**. Generate a dated account of its command, location, ship classes, and recorded assignments, using the latest synced fleet data. The report identifies the available orders and distinguishes them from any interpretation of the fleet's role.
 
-Choose offline writing or your configured OpenAI model. Use **Report history** to reopen older revisions, rename a report, or delete it. Each revision has PDF and JSON files. Find saved reports in **Search** even if their fleet is no longer in the current naval snapshot.
+Choose offline writing or your configured OpenAI model. Use the report theme and style to emphasise an aspect of the fleet's work and choose how it reads. Use **Report history** to reopen older revisions, rename a report, or delete it. Each revision has PDF and JSON files. Find saved reports in **Search** even if their fleet is no longer in the current naval snapshot.
 
 Open **Fleet artwork** to import an image or prepare a prompt for your configured image model. Rename or delete saved images in the gallery. Select an image as **Report artwork** when generating a report to embed a copy in its PDF. To illustrate a saved report, choose **Use in fleet report** from the gallery, then **Create illustrated revision** to keep its wording and add the picture to a new PDF.
 
 ### Ship reports and artwork
 
-From the ship record, open its reports and choose offline writing or the configured OpenAI model. The report uses the class design and the vessel's condition from the date of the last sync. **Report history** holds the saved revisions. Use the usual rename, delete, preview, print, and export controls for each revision.
+From the ship record, open its reports and choose offline writing or the configured OpenAI model. Ships and ship classes have independent **Report theme** and **Report style** selectors. Ship reports use the class design and the vessel's condition from the date of the last sync. **Report history** holds the saved revisions. Use the usual rename, delete, preview, print, and export controls for each revision.
 
-In **Ship artwork**, set **Artwork type** to **Design schematic** for a technical presentation or **Scenic shot** for a full-scene illustration. Set **Visual theme** independently. Generated schematics show verified specifications alongside an interpretation of the hull and any internal arrangement. You can also import your own artwork, manage it in the ship's gallery, and select it for a report.
+In **Ship artwork**, choose an **Artwork type** such as **Design schematic** for a technical presentation or **Scenic shot** for a full-scene illustration. Set **Visual theme** independently. Generated schematics show verified specifications alongside an interpretation of the hull and any internal arrangement. You can also import your own artwork, manage it in the ship's gallery, and select it for a report.
 
 ### Event reports and their evidence
 
@@ -548,7 +550,9 @@ In **Ship artwork**, set **Artwork type** to **Design schematic** for a technica
 
 An event report presents a briefing with the date, location, source, and available participants. Research accounts can use the project's recorded purpose and the site and people in the log. A personnel account can use the posting recorded at the time and distinguish death, retirement and long-term illness. A mining account distinguishes the exhaustion of one named mineral from the exhaustion of every deposit on that body. Terrain reports can use the recorded change and cause. For discoveries, the Archive credits a ship or commander when it finds an unambiguous historical match. Supporting records and later observations carry their own dates. Some reports include a separately labelled **Dramatised reconstruction**. Treat that scene as campaign fiction.
 
-| Report style | Typical use |
+**Report type** sets the purpose of the event report. **Report theme** and **Report style** set its emphasis and presentation. To illustrate the event, select a visual theme and style in **Event artwork**.
+
+| Report type | Typical use |
 | --- | --- |
 | **Scientific Report** | Research, surveys, terrain changes, and archaeological findings. |
 | **Military Briefing** | Naval operations, ship construction or losses, and commander records. |
@@ -613,7 +617,7 @@ The dedicated galleries provide a **Back** button to return to the record or rep
 
 ### Prepare an illustration prompt
 
-Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose a **Visual style**, then click **Load prepared prompt** to fill the editable **Image prompt** field. The options depend on the subject.
+Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose the visual style or artwork type and a theme where offered, then click **Load prepared prompt** to fill the editable **Image prompt** field. Themes guide the look of the subject or setting. Styles guide composition and rendering. Colony galleries also offer a separate **Biosphere treatment**.
 
 | Gallery | Visual styles and what they illustrate |
 | --- | --- |

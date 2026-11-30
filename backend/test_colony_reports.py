@@ -73,6 +73,7 @@ class ColonyReportTest(unittest.TestCase):
         manifest = self.archive.colonyReport(self.request)
         self.assertEqual(manifest["defaultTheme"], "record-led")
         self.assertEqual(manifest["defaultBiosphere"], "survey")
+        self.assertEqual(manifest["defaultReportStyle"], "archive-profile")
         self.assertIn("Native life remains unspecified", manifest["surveyBiosphereSummary"])
         self.assertIn("Keep native life visually unspecified", self.archive.recordArtworkPrompt(self.gallery)["prompt"])
 
@@ -99,7 +100,7 @@ class ColonyReportTest(unittest.TestCase):
         self.assertNotIn("A sterile landscape.", archived_prompt)
 
     def test_colony_creative_choices_are_saved_separately_from_facts(self):
-        choices = {"theme": "hypertech-utopia", "biosphere": "lush-alien"}
+        choices = {"theme": "hypertech-utopia", "biosphere": "lush-alien", "reportStyle": "survey-companion"}
         self.add_survey("original", "2050-01-01", "No life indicated.", native_status="sterile")
         hosted = {"text": "The records describe a mining settlement.", "model": "gpt-5-mini"}
         with patch("colony_reports.dossier.provider_model", return_value="gpt-5-mini"), \
@@ -109,7 +110,10 @@ class ColonyReportTest(unittest.TestCase):
         self.assertEqual({key: report[key] for key in choices}, choices)
         self.assertEqual(document["evidence"]["surveyBiosphere"]["nativeStatus"], "sterile")
         self.assertEqual(document["creativeDirection"]["themeLabel"], "Hyper-tech utopia")
-        self.assertNotIn("lush-alien", json.dumps(provider.call_args.args[0]))
+        provider_input = provider.call_args.args[0]
+        self.assertNotIn("lush-alien", json.dumps(provider_input))
+        self.assertEqual(provider_input["reportPresentation"]["style"], "Survey companion")
+        self.assertEqual(document["sections"][1]["title"], "Planetary survey context")
         interpretation = next(section for section in document["sections"] if section["title"] == "Creative interpretation")
         self.assertIn("Lush alien ecology", " ".join(interpretation["paragraphs"]))
 
@@ -126,6 +130,29 @@ class ColonyReportTest(unittest.TestCase):
         self.assertIn("No life indicated.", survey_prompt)
         with self.assertRaises(ArchiveError):
             self.archive.recordArtworkPrompt(self.gallery | {"theme": "unsupported"})
+
+    def test_new_colony_presets_affect_offline_report_and_artwork(self):
+        choices = {"theme": "underground-refuge", "biosphere": "subsurface-life", "reportStyle": "planning-dossier"}
+        manifest = self.archive.colonyReport(self.request)
+        for key, field in (("theme", "themes"), ("biosphere", "biospheres"), ("reportStyle", "reportStyles")):
+            self.assertIn(choices[key], {preset["id"] for preset in manifest[field]})
+        with self.assertRaises(ArchiveError) as invalid:
+            self.archive.generateColonyReport(self.request | {"reportStyle": "not-an-option"})
+        self.assertEqual(invalid.exception.code, "input_invalid")
+        report = self.archive.generateColonyReport(self.request | choices)["reports"][0]
+        document = json.loads(self.file(report, "json").read_text(encoding="utf-8"))
+        self.assertEqual(document["creativeDirection"]["reportStyle"], "planning-dossier")
+        self.assertEqual([part["title"] for part in document["sections"][:2]],
+                         ["Infrastructure baseline", "Facility inventory"])
+        self.assertIn("provide a baseline for infrastructure planning", document["sections"][0]["paragraphs"][0])
+        self.assertIsNone(document["evidence"]["surveyBiosphere"])
+        pdf = "\n".join(page.extract_text() for page in PdfReader(self.file(report, "pdf")).pages)
+        self.assertLess(pdf.index("Facility inventory"), pdf.index("Colony classification"))
+        request = self.gallery | {"sourceReportId": report["id"], "style": "ink-and-wash"}
+        self.assertIn("ink-and-wash", {preset["id"] for preset in self.archive.recordArtwork(request)["styles"]})
+        prompt = self.archive.recordArtworkPrompt(request)["prompt"]
+        for expected in ("observational ink drawing", "Subsurface refuge", "Subsurface ecology"):
+            self.assertIn(expected, prompt)
 
     def test_report_and_artwork_use_active_colony_type(self):
         detail = self.archive.colony(self.request)["colony"]
@@ -149,7 +176,7 @@ class ColonyReportTest(unittest.TestCase):
         hosted = {"text": "The installation records support resource extraction.", "model": "gpt-5-mini", "request_id": "test"}
         with patch("colony_reports.dossier.provider_model", return_value="gpt-5-mini"), \
                 patch("colony_story._text_response", return_value=hosted) as provider:
-            initial = self.archive.generateColonyReport(self.request | {"provider": "openai"})["reports"][0]
+            initial = self.archive.generateColonyReport(self.request | {"provider": "openai", "reportStyle": "governors-brief"})["reports"][0]
         evidence = provider.call_args.args[0]
         self.assertEqual(evidence["facilities"][0]["amount"], 12)
         self.assertIn("typeSource", evidence)
@@ -172,6 +199,7 @@ class ColonyReportTest(unittest.TestCase):
         revision = json.loads(self.file(illustrated, "json").read_text(encoding="utf-8"))
         self.assertEqual(revision["evidence"], original["evidence"])
         self.assertEqual(revision["sections"], original["sections"])
+        self.assertEqual(revision["creativeDirection"]["reportStyle"], "governors-brief")
         self.assertEqual(revision["artworkId"], art["id"])
         self.assertGreater(len(PdfReader(self.file(illustrated, "pdf")).pages), len(PdfReader(self.file(initial, "pdf")).pages))
         with self.assertRaises(ArchiveError):

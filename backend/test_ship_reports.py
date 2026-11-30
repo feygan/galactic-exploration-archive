@@ -57,6 +57,27 @@ class ShipReportTest(unittest.TestCase):
             self.assertIn(expected, readable_pdf)
         self.assertEqual(self.source.read_bytes(), self.original)
 
+    def test_offline_ship_choices_change_focus_and_format_without_changing_evidence(self):
+        target = {"shipId": 31}
+        manifest = self.archive.shipReport(target)
+        self.assertGreaterEqual(len(manifest["reportThemes"]), 10)
+        self.assertGreaterEqual(len(manifest["reportStyles"]), 10)
+        with self.assertRaises(ArchiveError) as invalid:
+            self.archive.generateShipReport(target | {"reportStyle": {"id": "watch-log"}})
+        self.assertEqual(invalid.exception.code, "input_invalid")
+        initial = self.archive.generateShipReport(target)["reports"][0]
+        alternate = self.archive.generateShipReport(target | {
+            "reportTheme": "maintenance-readiness", "reportStyle": "watch-log", "confirmRegeneration": True,
+        })["reports"][0]
+        self.assertEqual(alternate["reportTheme"], "maintenance-readiness")
+        self.assertEqual(alternate["reportStyle"], "watch-log")
+        first = json.loads(self.exported(initial, "json").read_text(encoding="utf-8"))
+        second = json.loads(self.exported(alternate, "json").read_text(encoding="utf-8"))
+        self.assertEqual(first["evidence"], second["evidence"])
+        self.assertIn("Recorded watch entry", second["sections"][0]["title"])
+        self.assertEqual(second["sections"][1]["title"], "Damage and repair queue")
+        self.assertNotEqual(first["sections"][0]["paragraphs"], second["sections"][0]["paragraphs"])
+
     def test_archived_ship_accepts_illustration_and_preserves_historical_evidence(self):
         request = {"shipId": 31}
         reply = {"text": "The vessel has three named engine units.\n\nThe report records damage to one unit.",
