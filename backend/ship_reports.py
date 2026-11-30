@@ -58,13 +58,13 @@ def target(conn, record, request, *, require_current=False):
             raise ArchiveError("selection_invalid", "The selected ship is unavailable in the current naval snapshot.")
         previous = json.loads(reports[0]["document"])
         evidence = previous["evidence"]
-        source = {key: evidence.get(key) for key in ("className", "systemName", "locationName", "fleetName")}
+        source = {key: evidence.get(key) for key in ("classId", "className", "systemName", "locationName", "fleetName")}
         source["name"] = previous["shipName"]
         date = previous.get("gameDate")
     else:
         source, date = current["ship"], current.get("gameDate")
     name = ship_story.optional_text(source, "name") or "Ship"
-    label = {key: source.get(key) for key in ("systemId", "systemName", "locationName", "fleetId", "fleetName", "className")}
+    label = {key: source.get(key) for key in ("systemId", "systemName", "locationName", "fleetId", "fleetName", "classId", "className")}
     return scope, label | {
         "targetKind": "ship", "targetId": ship_id, "shipId": ship_id,
         "shipName": name, "title": name, "gameDate": date,

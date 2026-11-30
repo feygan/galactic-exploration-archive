@@ -10,6 +10,8 @@ import sqlite3
 import artwork
 import backup
 import branding
+import colony_data
+import colony_reports
 import dossier
 import fleet_reports
 import history
@@ -303,6 +305,7 @@ class Archive:
                 "backups": backup.preferences(record["settings"].get("backups")),
                 "events": {"hideUnassignedPersonnel": False} | record["settings"].get("events", {}),
                 "naval": {"showCivilianShipping": False} | record["settings"].get("naval", {}),
+                "colonies": {"showEmptyColonies": False} | record["settings"].get("colonies", {}),
             },
             "identity": branding.effective_identity(record),
             "identityReview": branding.identity_review(record),
@@ -342,7 +345,11 @@ class Archive:
     def system(self, request):
         _revision, record = self.read_previous()
         self.require_record(record)
-        return system_detail(record, request.get("systemId"))
+        system_id = request.get("systemId")
+        detail = system_detail(record, system_id)
+        detail["colonyDirectory"] = (colony_data.visible_colonies(record, system_id=system_id)
+                                     if colony_data.directory_status(record) == "ready" else None)
+        return detail
 
     def naval(self, request):
         _revision, record = self.read_previous()
@@ -353,6 +360,29 @@ class Archive:
         _revision, record = self.read_previous()
         self.require_record(record)
         return ship_data.ship_detail(record, request)
+
+    def colonies(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return colony_data.colonies(record, request)
+
+    def colony(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return colony_data.colony(record, request)
+
+    def setColonyType(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = colony_data.set_colony_type(record, request)
+            self.save_record(conn, revision, record)
+            return result
+
+    def suggestColonyType(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return colony_data.suggest_colony_type(record, request)
 
     def route(self, request):
         from routing import calculate_route
@@ -567,6 +597,38 @@ class Archive:
 
     def renameShipReport(self, request):
         return self.rename_report_version(request, ship_reports.rename)
+
+    def colonyReport(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return colony_reports.manifest(conn, record, request)
+
+    def generateColonyReport(self, request):
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            scope, document, files = colony_reports.prepare(conn, record, request)
+        with self.connect(write=True) as conn:
+            self.assert_revision(conn, revision)
+            report_id = colony_reports.save(conn, scope, document, files)
+            self.save_record(conn, revision, record)
+            notifications.add(conn, "report-complete", "Colony report ready", document["title"], key=report_id,
+                              action={"kind": "colony-report", "colonyId": request["colonyId"],
+                                      "reportId": report_id, "label": "Open report"})
+            return colony_reports.manifest(conn, record, request)
+
+    def colonyReportFile(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return colony_reports.file(conn, record, self.file.parent, request)
+
+    def deleteColonyReport(self, request):
+        return self.delete_report_version(request, colony_reports.delete)
+
+    def renameColonyReport(self, request):
+        return self.rename_report_version(request, colony_reports.rename)
 
     def deleteStellarReport(self, request):
         return self.delete_report_version(request, stellar_reports.delete)
@@ -878,6 +940,7 @@ class Archive:
         prefer_bool_setting(settings, request, "notifications", "syncResults")
         prefer_bool_setting(settings, request, "events", "hideUnassignedPersonnel")
         prefer_bool_setting(settings, request, "naval", "showCivilianShipping")
+        prefer_bool_setting(settings, request, "colonies", "showEmptyColonies")
         with self.connect(write=True) as conn:
             self.assert_revision(conn, revision)
             self.save_record(conn, revision, record)

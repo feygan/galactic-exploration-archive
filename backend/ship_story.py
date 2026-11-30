@@ -95,6 +95,7 @@ def approved_facts(label, snapshot):
     custom_components = [item for item in components if item["custom"]]
     return {
         "name": label["shipName"], "snapshotDate": date_field(label, "gameDate"),
+        "classId": hull.get("classId"),
         "className": optional_text(hull, "className") or design["name"],
         "fleetName": optional_text(hull, "fleetName"), "commanderName": optional_text(hull, "commanderName"),
         "commanderRankName": optional_text(hull, "commanderRankName"),
@@ -183,7 +184,7 @@ def offline_assessment(evidence):
 
 
 def hosted_assessment(evidence, model):
-    prompt = {key: value for key, value in evidence.items() if key not in ("components", "coverage")}
+    prompt = {key: value for key, value in evidence.items() if key not in ("classId", "components", "coverage")}
     prompt["majorComponents"] = prompt["majorComponents"][:12]
     damage = prompt["condition"]["damage"]
     prompt["condition"] = prompt["condition"] | {

@@ -130,7 +130,7 @@ def estimate_charge(endpoint, model, reply):
         output_tokens = _count(usage.get("output_tokens"))
         if endpoint == "responses":
             return _text_cost(model, reply, usage, input_tokens, output_tokens)
-        if endpoint == "images/generations":
+        if endpoint in ("images/generations", "images/edits"):
             return _image_cost(model, reply, usage, input_tokens, output_tokens)
     except ValueError:
         return None

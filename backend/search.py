@@ -190,11 +190,12 @@ def stellar_candidates(conn, record):
         )
 
 
-def naval_report_candidates(conn, record):
+def record_report_candidates(conn, record):
+    import colony_reports
     import fleet_reports
     import ship_reports
 
-    for kind, module in (("fleet", fleet_reports), ("ship", ship_reports)):
+    for kind, module in (("fleet", fleet_reports), ("ship", ship_reports), ("colony", colony_reports)):
         subject_id = kind + "Id"
         for report in module.visible_reports(conn, record):
             document = report["document"]
@@ -332,7 +333,7 @@ def archive_search(conn, record, request):
     approved_events = {event["id"]: event for event in history.events(conn, record, {})}
     sources = (
         system_and_body_candidates(campaign), survey_candidates(conn, record), stellar_candidates(conn, record),
-        naval_report_candidates(conn, record), event_candidates(conn, approved_events),
+        record_report_candidates(conn, record), event_candidates(conn, approved_events),
         milestone_candidates(conn, campaign), note_candidates(conn, record),
     )
     for source in sources:

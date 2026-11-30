@@ -298,8 +298,13 @@ function mineralSummary(body) {
   </table>`;
 }
 
-function colonyList(colonies) {
-  return `<ul class="system-compact-list">${colonies.map(colony => `<li><span>${escapeText(colony.name)}</span><span>${escapeText(Number.isFinite(colony.population) ? valueLabel(colony.population, 'million') : 'Population unavailable')}</span></li>`).join('')}</ul>`;
+function colonyList(colonies, canOpen = false) {
+  return `<ul class="system-compact-list">${colonies.map(colony => {
+    const open = canOpen && Number.isSafeInteger(colony.colonyId);
+    const name = open ? action(colony.name, 'colony', 'colonies', `data-colony-id="${colony.colonyId}"`, 'button-text system-colony-button') : `<span>${escapeText(colony.name)}</span>`;
+    const population = colony.populationMillions ?? colony.population;
+    return `<li>${name}<span>${escapeText(Number.isFinite(population) ? valueLabel(population, 'million') : 'Population unavailable')}</span></li>`;
+  }).join('')}</ul>`;
 }
 
 function noteForm(scope, name, text, savedText = text) {
@@ -407,7 +412,7 @@ function detail(model, view) {
       <ul class="system-satellite-list">${satellites.map(item => `<li>${openOrbitTarget(item.name, 'body', item.bodyId, item.art)}</li>`).join('')}</ul>
     </section>` : ''}
     <section class="system-detail-section"><h3>Known minerals</h3>${mineralSummary(body)}</section>
-    ${colonies.length ? `<section class="system-detail-section"><h3>Own colonies</h3>${colonyList(colonies)}</section>` : ''}
+    ${colonies.length ? `<section class="system-detail-section"><h3>Own colonies</h3>${colonyList(colonies, view.canOpenColony)}</section>` : ''}
     <section class="system-detail-section">${noteForm('body', body.name, view.bodyNoteDrafts.get(body.bodyId) ?? body.note ?? '', body.note ?? '')}</section>`;
 }
 
@@ -447,7 +452,7 @@ function systemExtras(model, view) {
   return `<div class="system-secondary">
     <section class="widget" aria-labelledby="system-jumps-title"><div class="widget-header">${icon('connection', 18)}<h2 id="system-jumps-title">Jump points</h2></div>${jumpList(model)}</section>
     <section class="widget" aria-labelledby="system-colonies-title"><div class="widget-header">${icon('colonies', 18)}<h2 id="system-colonies-title">Own colonies</h2></div>
-      ${model.colonies.length ? colonyList(model.colonies) : '<p class="system-small">No own colonies recorded in this system.</p>'}
+      ${model.colonies.length ? colonyList(model.colonies, view.canOpenColony) : '<p class="system-small">No own colonies shown in this system.</p>'}
     </section>
     <section class="widget system-notes" aria-labelledby="system-notes-title"><div class="widget-header">${icon('reports', 18)}<h2 id="system-notes-title">System notes</h2></div>
       ${noteForm('system', system.name, view.note)}
@@ -531,11 +536,11 @@ function dataModel(data) {
     children,
     jumpPoints: data.jumpPoints ?? [],
     connections: data.connections ?? [],
-    colonies: data.colonies ?? [],
+    colonies: data.colonyDirectory ?? data.colonies ?? [],
   };
 }
 
-export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier, onOpenArtwork, onOpenStellarReport }) {
+export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier, onOpenArtwork, onOpenStellarReport, onOpenColony }) {
   let container;
   let listeners;
   let model;
@@ -548,6 +553,7 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
     canOpenDossier: typeof onOpenDossier === 'function',
     canOpenArtwork: typeof onOpenArtwork === 'function',
     canOpenStellarReport: typeof onOpenStellarReport === 'function',
+    canOpenColony: typeof onOpenColony === 'function',
     query: '',
     group: 'all',
     hostFilter: null,
@@ -693,6 +699,11 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
       case 'dossier': {
         const bodyId = Number(control.dataset.bodyId);
         if (model.byBody.has(bodyId)) onOpenDossier?.(model.system.systemId, bodyId);
+        break;
+      }
+      case 'colony': {
+        const colonyId = Number(control.dataset.colonyId);
+        if (model.colonies.some(colony => colony.colonyId === colonyId)) onOpenColony?.(colonyId);
         break;
       }
       case 'delete-note':

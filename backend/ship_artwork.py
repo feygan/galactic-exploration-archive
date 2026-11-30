@@ -75,8 +75,21 @@ def saved_target(conn, scope):
     return label | {"shipId": scope[2], "shipName": name, "title": name, "systemId": None}
 
 
-def summary_label(detail):
-    return {key: detail.get(key) for key in ("shipName", "className", "systemName", "gameDate")}
+def summary_label(detail, evidence=None):
+    if evidence is not None:
+        return {"shipName": evidence.get("name"), "classId": evidence.get("classId"),
+                "className": evidence.get("className"), "systemName": evidence.get("systemName"),
+                "gameDate": evidence.get("snapshotDate")}
+    return {key: detail.get(key) for key in ("shipName", "classId", "className", "systemName", "gameDate")}
+
+
+def source_label(conn, identity, detail, source_report_id):
+    if source_report_id is None:
+        return summary_label(detail)
+    from ship_reports import report_document
+
+    source = report_document(conn, (identity[0], identity[1], int(identity[3])), source_report_id)
+    return summary_label(detail, source["evidence"])
 
 
 def report_options(conn, scope):

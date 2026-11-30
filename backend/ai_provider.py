@@ -12,6 +12,7 @@ from struct import unpack
 from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from uuid import uuid4
 
 from api_credits import begin_attempt, finish_attempt
 
@@ -24,6 +25,8 @@ IMAGE_SIZES = {"auto", "1024x1024", "1536x1024", "1024x1536"}
 IMAGE_QUALITIES = {"auto", "low", "medium", "high"}
 TEXT_RESPONSE_LIMIT = 1024 * 1024
 IMAGE_RESPONSE_LIMIT = 32 * 1024 * 1024
+IMAGE_REFERENCE_LIMIT = 16
+IMAGE_REFERENCES_BYTES_LIMIT = 64 * 1024 * 1024
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 NARRATIVE_REASONING_MODELS = re.compile(
     r"(?:gpt-6-sol|gpt-6\.2-(?:astra|sol))(?:-\d{4}-\d{2}-\d{2})?"
@@ -358,16 +361,36 @@ def _error_body(response, deadline):
         return None
 
 
-def _post(endpoint, body, timeout, response_limit, transport):
+def _multipart_images(body, images):
+    boundary = "Archive-" + uuid4().hex
+    parts = []
+    for name, value in body.items():
+        parts.extend((f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode("ascii"),
+                      str(value).encode("utf-8"), b"\r\n"))
+    suffixes = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+    for index, (image, mime) in enumerate(images, start=1):
+        filename = f"reference-{index:02}.{suffixes[mime]}"
+        parts.extend((f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; filename="{filename}"\r\n'
+                      f"Content-Type: {mime}\r\n\r\n".encode("ascii"), image, b"\r\n"))
+    parts.append(f"--{boundary}--\r\n".encode("ascii"))
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def _post(endpoint, body, timeout, response_limit, transport, *, images=()):
     key = _api_key()
     if not key:
         raise AIProviderError("ai_key_missing", "Set OPENAI_API_KEY before starting the archive to enable OpenAI.")
+    if images:
+        payload, content_type = _multipart_images(body, images)
+    else:
+        payload = json.dumps(body, ensure_ascii=True, allow_nan=False).encode("utf-8")
+        content_type = "application/json"
     request = Request(
         API_URL + endpoint,
-        data=json.dumps(body, ensure_ascii=True, allow_nan=False).encode("utf-8"),
+        data=payload,
         headers={
             "Authorization": "Bearer " + key,
-            "Content-Type": "application/json",
+            "Content-Type": content_type,
             "Accept": "application/json",
         },
         method="POST",
@@ -642,7 +665,7 @@ def _decode_png(result):
     return image, width, height
 
 
-def generate_artwork(prompt, *, model, size="1024x1024", quality="auto", timeout=180, transport=None):
+def generate_artwork(prompt, *, model, size="1024x1024", quality="auto", timeout=180, transport=None, references=()):
     """Generate a PNG from a prompt explicitly submitted by the user."""
     model = _model_id(model)
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 32000:
@@ -657,7 +680,17 @@ def generate_artwork(prompt, *, model, size="1024x1024", quality="auto", timeout
         "output_format": "png",
         "n": 1,
     }
-    result, request_id = _post("images/generations", body, timeout, IMAGE_RESPONSE_LIMIT, transport)
+    endpoint = "images/generations"
+    if references:
+        if len(references) > IMAGE_REFERENCE_LIMIT or any(
+            not isinstance(image, bytes) or not image or mime not in ("image/png", "image/jpeg", "image/webp")
+            for image, mime in references
+        ) or sum(len(image) for image, _mime in references) > IMAGE_REFERENCES_BYTES_LIMIT:
+            raise AIProviderError("ai_image_settings_invalid", "The selected image references exceed the supported formats or limits.")
+        endpoint = "images/edits"
+        if model == "gpt-image-1.5" or re.fullmatch(r"gpt-image-1\.5-\d{4}-\d{2}-\d{2}", model):
+            body["input_fidelity"] = "high"
+    result, request_id = _post(endpoint, body, timeout, IMAGE_RESPONSE_LIMIT, transport, images=references)
     image, width, height = _decode_png(result)
     return {
         "image_bytes": image,

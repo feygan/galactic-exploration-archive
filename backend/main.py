@@ -19,6 +19,7 @@ from source import ArchiveError
 
 OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "naval", "shipDetail", "route", "mapSettings",
+    "colonies", "colony", "setColonyType", "suggestColonyType",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "renameDossier", "renameArtwork", "deleteArtwork",
     "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
@@ -26,6 +27,7 @@ OPERATIONS = (
     "stellarReport", "generateStellarReport", "stellarReportFile", "deleteStellarReport", "renameStellarReport",
     "fleetReport", "generateFleetReport", "fleetReportFile", "deleteFleetReport", "renameFleetReport",
     "shipReport", "generateShipReport", "shipReportFile", "deleteShipReport", "renameShipReport",
+    "colonyReport", "generateColonyReport", "colonyReportFile", "deleteColonyReport", "renameColonyReport",
     "search", "eventNote", "notifications", "notificationAction",
     "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork", "recordArtworkFile",
     "renameRecordArtwork", "deleteRecordArtwork",
@@ -34,7 +36,8 @@ OPERATIONS = (
 )
 
 ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport",
-                    "generateFleetReport", "generateShipReport", "generateArtwork", "generateRecordArtwork"}
+                    "generateFleetReport", "generateShipReport", "generateColonyReport", "suggestColonyType",
+                    "generateArtwork", "generateRecordArtwork"}
 
 
 def log_error(data_dir, operation, error):

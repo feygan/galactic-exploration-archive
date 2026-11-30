@@ -1,5 +1,20 @@
 # Changelog
 
+## [v2.3.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.3.0)
+
+### Colonies
+
+- Browse the selected civilisation's settlements and outposts in **Colonies**, with links to their host bodies and back from the **Own colonies** lists in **System Explorer**. A setting controls whether sites with zero recorded facilities are shown.
+- Review facility roles and colony types. Where the save provides no type, the Archive suggests one from the recorded facilities. An optional OpenAI suggestion and a persistent manual override let you refine it.
+- Generate colony reports, manage revisions, preview or export PDF and JSON, and include colony artwork. The selected type and facility evidence inform both report writing and the artwork prompt.
+
+### Fleet artwork
+
+- Use saved ship artwork as image references for the exact classes in a fleet. The gallery shows the selected reference for each matched class and identifies classes whose appearance remains open to interpretation.
+- After updating, save in Aurora and select **Sync** to import the colony directory. Keep your **ArchiveData** folder.
+
+[Colonies user guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.3.0/USER-GUIDE.md#colonies)
+
 ## [v2.2.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.2.0)
 
 ### Ship records, reports and artwork

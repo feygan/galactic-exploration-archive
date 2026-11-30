@@ -1,15 +1,20 @@
 """Fleet and subfleet artwork lifecycle, scope and report evidence."""
 
+from base64 import b64encode
 from contextlib import closing
+from email import policy
+from email.parser import BytesParser
 from io import BytesIO
+import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from archive import Archive
 from source import ArchiveError
+from test_ai_provider import FakeTransport
 from test_archive import make_game_file
 from test_naval import add_naval_fixture
 
@@ -105,3 +110,74 @@ class FleetArtworkTest(unittest.TestCase):
         updated = self.archive.renameRecordArtwork(artwork_file | {"title": "Archived assembly"})["artwork"]
         self.assertEqual(updated[0]["name"], "Archived assembly.png")
         self.assertEqual(self.archive.deleteRecordArtwork(artwork_file | {"confirm": True})["artwork"], [])
+
+    def test_class_references_send_the_exact_selected_images_in_order(self):
+        from PIL import Image
+
+        with closing(sqlite3.connect(self.source)) as db:
+            db.executescript("""
+                INSERT INTO FCT_ShipClass (GameID, RaceID, ShipClassID, ClassName) VALUES
+                    (8, 123, 65, 'Fixture Pathfinder class'), (8, 123, 66, 'Fixture Freight class');
+                UPDATE FCT_Ship SET ShipClassID = 65 WHERE ShipID = 32;
+                INSERT INTO FCT_Ship (GameID, RaceID, ShipID, ShipName, FleetID, ShipClassID) VALUES
+                    (8, 123, 38, 'Same Class Another Fleet', 42, 61), (8, 123, 39, 'Unillustrated Hull', 41, 66);
+            """)
+        self.archive.sync({})
+        images = {}
+        for ship_id, filename, colour in ((31, "pathfinder", "#ac2200"), (38, "sister", "#0033ae"), (32, "refit", "#00bb30")):
+            path = self.illustration.with_name(filename + ".png")
+            Image.new("RGB", (11, 7), colour).save(path)
+            album = self.archive.importRecordArtwork({"targetKind": "ship", "targetId": ship_id, "filePath": str(path)})
+            images[ship_id] = (album["artwork"][0]["id"], path.read_bytes())
+        saved = self.archive.generateFleetReport({"fleetId": "fleet:41"})["reports"][0]
+        request = self.fleet | {"sourceReportId": saved["id"], "referenceArtworkIds": {"61": images[31][0]}}
+        album = self.archive.recordArtwork(request)
+        self.assertEqual(album["classReferencesSourceReportId"], saved["id"])
+        by_class = {row["classId"]: row for row in album["classReferences"]}
+        self.assertEqual(by_class[61]["className"], by_class[65]["className"])
+        self.assertEqual({row["shipId"] for row in by_class[61]["candidates"]}, {31, 38})
+        self.assertEqual(by_class[61]["artworkId"], images[31][0])
+        self.assertEqual(by_class[65]["artworkId"], images[32][0])
+        self.assertIsNone(by_class[66]["artworkId"])
+        with self.assertRaisesRegex(ArchiveError, "exact class"):
+            self.archive.recordArtworkPrompt(request | {"referenceArtworkIds": {"61": images[32][0]}})
+
+        transport = FakeTransport({"data": [{"b64_json": b64encode(self.illustration.read_bytes()).decode("ascii")}]})
+        with patch("dossier.provider_model", return_value="gpt-image-1.5"), patch("ai_provider._api_key", return_value="fixture"), patch(
+            "ai_provider.build_opener", return_value=Mock(open=transport),
+        ):
+            created = self.archive.generateRecordArtwork(request | {"prompt": "Show the formation above the moon."})
+        [(http_request, _timeout)] = transport.calls
+        self.assertTrue(http_request.full_url.endswith("/images/edits"))
+        payload = BytesParser(policy=policy.default).parsebytes(
+            f"Content-Type: {http_request.get_header('Content-type')}\r\n\r\n".encode("ascii") + http_request.data,
+        )
+        parts = list(payload.iter_parts())
+        files = [part for part in parts if part.get_param("name", header="Content-Disposition") == "image[]"]
+        values = {part.get_param("name", header="Content-Disposition"): part.get_payload(decode=True)
+                  for part in parts if part not in files}
+        references = created["artwork"][0]["settings"]["classReferences"]
+        order = sorted((row for row in references if row["artworkId"]), key=lambda row: row["inputImage"])
+        self.assertEqual([file.get_payload(decode=True) for file in files], [images[row["shipId"]][1] for row in order])
+        self.assertEqual(values["input_fidelity"], b"high")
+        self.assertIn(b'"class":"Fixture Freight class","vessels":1,"input image":null', values["prompt"])
+
+    def test_legacy_reference_requires_matching_hull_and_unambiguous_class(self):
+        [image] = self.archive.importRecordArtwork({"targetKind": "ship", "targetId": 31,
+                                                    "filePath": str(self.illustration)})["artwork"]
+        with self.archive.connect(write=True) as db:
+            row = db.execute("SELECT details FROM record_artwork WHERE id = ?", (image["id"],)).fetchone()
+            details = json.loads(row["details"])
+            details["shipArtworkTarget"].pop("classId")
+            db.execute("UPDATE record_artwork SET details = ? WHERE id = ?", (json.dumps(details), image["id"]))
+        [reference] = self.archive.recordArtwork(self.fleet)["classReferences"]
+        self.assertEqual(reference["artworkId"], image["id"])
+        self.assertTrue(reference["legacy"])
+        with closing(sqlite3.connect(self.source)) as db:
+            db.executescript("""
+                INSERT INTO FCT_ShipClass (GameID, RaceID, ShipClassID, ClassName) VALUES
+                    (8, 123, 65, 'Fixture Pathfinder class');
+                UPDATE FCT_Ship SET ShipClassID = 65 WHERE ShipID = 32;
+            """)
+        self.archive.sync({})
+        self.assertTrue(all(row["artworkId"] is None for row in self.archive.recordArtwork(self.fleet)["classReferences"]))

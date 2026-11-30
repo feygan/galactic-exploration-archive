@@ -923,32 +923,34 @@ class AuroraSnapshot:
         return records
 
     def colony_facilities(self, game_id, race_id, records):
-        if not (
-            self.supports("FCT_PopulationInstallations", "GameID PopID PlanetaryInstallationID Amount")
-            and self.supports("DIM_PlanetaryInstallation", "PlanetaryInstallationID Name")
-        ):
+        if not self.supports("FCT_PopulationInstallations", "GameID PopID PlanetaryInstallationID Amount"):
             return None
         capability_fields = " ".join(field for collection in CAPABILITIES.values() for field in collection)
-        optional = self.optional_columns("DIM_PlanetaryInstallation", "d", capability_fields)
+        has_catalogue = self.supports("DIM_PlanetaryInstallation", "PlanetaryInstallationID Name")
+        catalogue = ("LEFT JOIN DIM_PlanetaryInstallation d ON d.PlanetaryInstallationID = pi.PlanetaryInstallationID"
+                     if has_catalogue else "")
+        fields = ("d.Name, " + self.optional_columns("DIM_PlanetaryInstallation", "d", "Cost " + capability_fields)
+                  if has_catalogue else "NULL AS Name, NULL AS Cost")
         rows = self.db.execute(
-            f"""SELECT pi.PopID, d.PlanetaryInstallationID, d.Name, SUM(pi.Amount) Amount, {optional}
+            f"""SELECT pi.PopID, pi.PlanetaryInstallationID, SUM(CAST(pi.Amount AS REAL)) Amount, {fields}
                   FROM FCT_PopulationInstallations pi
                   JOIN FCT_Population p ON p.GameID = pi.GameID AND p.PopulationID = pi.PopID
-                  JOIN DIM_PlanetaryInstallation d ON d.PlanetaryInstallationID = pi.PlanetaryInstallationID
+                  {catalogue}
                  WHERE pi.GameID = ? AND p.RaceID = ? AND pi.Amount > 0
-                 GROUP BY pi.PopID, d.PlanetaryInstallationID
-                 ORDER BY d.Name COLLATE NOCASE, d.PlanetaryInstallationID""",
+                 GROUP BY pi.PopID, pi.PlanetaryInstallationID
+                 ORDER BY Name COLLATE NOCASE, pi.PlanetaryInstallationID""",
             (game_id, race_id),
         )
         facilities = {}
         for row in rows:
-            name = clean_text(row["Name"])
+            installation_id = row["PlanetaryInstallationID"]
+            name = clean_text(row["Name"]) or f"Installation #{installation_id}"
             amount = finite_number(row["Amount"])
-            if row["PopID"] not in records or not name or amount is None:
+            if row["PopID"] not in records or amount is None:
                 continue
             facilities.setdefault(row["PopID"], []).append({
-                "id": row["PlanetaryInstallationID"], "name": name, "amount": amount,
-                "roles": capabilities_for(name, dict(row)),
+                "id": installation_id, "name": name, "amount": amount,
+                "roles": capabilities_for(name, dict(row)), "unitBuildCost": finite_number(row["Cost"]),
             })
         return facilities
 
@@ -1080,6 +1082,7 @@ class AuroraSnapshot:
         ]
 
     def read_campaign(self, game_id, race_id):
+        from colony_data import read_colony_directory
         from discovery_evidence import build_discovery_evidence
         from naval import read_naval_snapshot
         from ship_data import read_ship_snapshot
@@ -1108,6 +1111,7 @@ class AuroraSnapshot:
             "warnings": warnings, "events": events,
         }
         campaign["discoveryEvidence"] = build_discovery_evidence(self, campaign, race_id)
+        campaign["colonyDirectory"] = read_colony_directory(self, game_id, race_id, systems, bodies, coverage["colonies"])
         campaign["naval"] = read_naval_snapshot(self, game_id, race_id, systems, bodies)
         campaign["shipDetails"] = read_ship_snapshot(self, game_id, race_id, game["StartYear"], campaign["naval"])
         return campaign

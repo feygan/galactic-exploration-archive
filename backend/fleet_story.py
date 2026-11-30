@@ -65,11 +65,12 @@ def approved_facts(label, detail, index):
     coverage = detail["coverage"]
     roster = [{
         "name": optional_text(ship, "name"), "className": optional_text(ship, "className"),
+        "classId": ship.get("classId"),
         "hullType": optional_text(ship, "hullType"), "commercial": ship.get("commercial"),
         "commanderName": optional_text(ship, "commanderName"),
     } for ship in detail["roster"]]
-    counts = Counter((ship["className"], ship["hullType"], ship["commercial"]) for ship in roster)
-    composition = [{"className": key[0], "hullType": key[1], "commercial": key[2], "count": count}
+    counts = Counter((ship["classId"], ship["className"], ship["hullType"], ship["commercial"]) for ship in roster)
+    composition = [{"classId": key[0], "className": key[1], "hullType": key[2], "commercial": key[3], "count": count}
                    for key, count in counts.items()]
     composition.sort(key=lambda item: (-item["count"], (item["className"] or "").casefold(),
                                        (item["hullType"] or "").casefold(), str(item["commercial"])))

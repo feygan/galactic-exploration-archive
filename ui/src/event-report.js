@@ -94,13 +94,15 @@ function overview(target, subject) {
   const when = date(target.gameDate, true);
   const title = label(subject) + ' report';
   const category = subject === 'event' ? target.categoryLabel || label(target.kind) || 'Event' : title;
+  const location = subject === 'colony' ? target.bodyName || target.systemName : target.systemName;
+  const summary = target.summary || (subject === 'colony' ? target.colonyType : '');
   const system = Number.isSafeInteger(target.systemId) && subject !== 'system'
-    ? button('system', escape(target.systemName || 'Open system'), 'system') : '';
+    ? button('system', escape(location || 'Open system'), 'system') : '';
   return '<section class="dossier-banner event-report-banner" aria-labelledby="event-report-title">' +
     '<div class="dossier-banner-content"><div class="dossier-breadcrumb">' + escape(category) +
     (when ? ' <span aria-hidden="true">/</span> ' + escape(when) : '') + '</div>' +
     '<h2 id="event-report-title">' + escape(target.title || title) + '</h2>' +
-    (target.summary ? '<p>' + escape(target.summary) + '</p>' : '') + '</div>' + system + '</section>';
+    (summary ? '<p>' + escape(summary) + '</p>' : '') + '</div>' + system + '</section>';
 }
 
 function reportHistory(record, activeId) {
@@ -244,6 +246,19 @@ const shipView = {
   illustrateArchived: true,
 };
 
+const colonyView = {
+  read: 'colonyReport',
+  generate: 'generateColonyReport',
+  rename: 'renameColonyReport',
+  remove: 'deleteColonyReport',
+  identity: ({ colonyId }) => ({ colonyId }),
+  target: record => record.target,
+  subject: () => 'colony',
+  artwork: ({ colonyId }) => ['colony', colonyId],
+  illustratedRevisions: true,
+  illustrateArchived: true,
+};
+
 export function createEventReportView(callbacks) {
   return createReportView(callbacks, eventView);
 }
@@ -258,6 +273,10 @@ export function createFleetReportView(callbacks) {
 
 export function createShipReportView(callbacks) {
   return createReportView(callbacks, shipView);
+}
+
+export function createColonyReportView(callbacks) {
+  return createReportView(callbacks, colonyView);
 }
 
 function createReportView({
@@ -338,6 +357,7 @@ function createReportView({
     const generationStatus = mayGenerate() ? '' : '<p class="dossier-muted">' +
       (subjectLabel === 'fleet' ? 'A fresh report requires this fleet in the current naval snapshot.' :
         subjectLabel === 'ship' ? 'A fresh report requires this ship in the current naval snapshot.' :
+        subjectLabel === 'colony' ? 'A fresh report requires this colony in the current snapshot.' :
         'Sync the Aurora save to refresh the available report evidence.') + '</p>';
     container.innerHTML = '<div class="dossier-page event-report-page"><header class="dossier-shell-top">' + back + '</header>' +
       overview(configuration.target(record), subjectLabel) + '<p class="dossier-feedback" role="status" data-event-report-feedback hidden></p>' +
@@ -687,7 +707,12 @@ function createReportView({
       return;
     }
     switch (action) {
-      case 'system': onOpenSystem?.(configuration.target(record).systemId); break;
+      case 'system': {
+        const target = configuration.target(record);
+        if (subject() === 'colony') onOpenSystem?.(target.systemId, target.bodyId);
+        else onOpenSystem?.(target.systemId);
+        break;
+      }
       case 'artwork': {
         const gallery = configuration.artwork(scope.identity);
         if (gallery) onOpenArtwork?.(...gallery, { reportId: selectedId });

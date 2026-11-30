@@ -130,14 +130,14 @@ def publish(tag, directory):
             raise ValueError("The existing release targets a different commit.")
     else:
         with TemporaryDirectory() as temp:
-            notes_path = Path(temp) / "release-notes.md"
-            notes_path.write_text(notes, encoding="utf-8")
-            gh("release", "create", tag, "--repo", REPOSITORY, "--target", commit,
-               "--title", tag, "--notes-file", str(notes_path), "--draft")
-        release = next(
-            candidate for page in api("releases?per_page=100", "--paginate", "--slurp")
-            for candidate in page if candidate["tag_name"] == tag and candidate["target_commitish"] == commit
-        )
+            request = Path(temp) / "release-request.json"
+            request.write_text(json.dumps({
+                "tag_name": tag, "target_commitish": commit, "name": tag, "body": notes, "draft": True,
+            }), encoding="utf-8")
+            # The list endpoint may not show a new draft until after creation returns.
+            release = api("releases", "--method", "POST", "--input", str(request))
+        if release["tag_name"] != tag or release["target_commitish"] != commit or not release["draft"]:
+            raise ValueError("GitHub returned a draft for a different release or source commit.")
 
     uploaded = upload_state(release, packages)
     if release["draft"]:

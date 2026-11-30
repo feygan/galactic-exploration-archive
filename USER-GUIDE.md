@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.2.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.3.0 interface.
 
 ## Contents
 
@@ -10,6 +10,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Galaxy map](#galaxy-map)
 - [Route planner](#route-planner)
 - [System Explorer](#system-explorer)
+- [Colonies](#colonies)
 - [Naval Organisation](#naval-organisation)
 - [Notes and map markers](#notes-and-map-markers)
 - [Reports and dossiers](#reports-and-dossiers)
@@ -57,6 +58,10 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Inspect a star](#inspect-a-star)
   - [Inspect a planet, moon, or minor body](#inspect-a-planet-moon-or-minor-body)
   - [Inspect jump points and colonies](#inspect-jump-points-and-colonies)
+- [Colonies](#colonies)
+  - [Browse settlements and outposts](#browse-settlements-and-outposts)
+  - [Review or change a colony type](#review-or-change-a-colony-type)
+  - [Create colony reports and artwork](#create-colony-reports-and-artwork)
 - [Naval Organisation](#naval-organisation)
   - [Browse commands and fleets](#browse-commands-and-fleets)
   - [Review the fleet and its orders](#review-the-fleet-and-its-orders)
@@ -81,6 +86,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Open the right gallery](#open-the-right-gallery)
   - [Import and preview an image](#import-and-preview-an-image)
   - [Prepare an illustration prompt](#prepare-an-illustration-prompt)
+  - [Use ship-class references in fleet artwork](#use-ship-class-references-in-fleet-artwork)
   - [Illustrate a specific event report](#illustrate-a-specific-event-report)
   - [Generate an image with OpenAI](#generate-an-image-with-openai)
   - [Include an image in a report](#include-an-image-in-a-report)
@@ -145,7 +151,7 @@ The full download includes the Electron and Python runtimes and the PDF viewer. 
 
 For example, if the executable is in `D:\Games\Galactic Exploration Archive`, extract the update into `D:\Games`. The update ZIP already contains a **Galactic Exploration Archive** folder.
 
-After upgrading to v2.2.0, save in Aurora and select **Sync** once to import class designs and individual ship records for [Naval Organisation](#naval-organisation).
+After upgrading to v2.3.0, save in Aurora and select **Sync** to populate [Colonies](#colonies) and its links in System Explorer.
 
 ### Where your archive lives
 
@@ -215,6 +221,7 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 | **Dashboard** | The current campaign snapshot and widgets that summarise exploration, surveys, events, and work needing attention. |
 | **Galaxy Map** | The explored jump network, system summaries, map notes and markers, and the route planner. |
 | **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
+| **Colonies** | Your civilisation's settlements, outposts, facilities, colony types, reports, and artwork. |
 | **Naval Organisation** | The selected civilisation's command hierarchy, fleets, and orders from the last successful sync. |
 | **Events** | Imported event records and report suggestions. |
 | **Historical Archive** | The campaign timeline, dated archives, and milestones. |
@@ -362,7 +369,27 @@ The body card shows its host star, orbital parent, distance and period, radius, 
 
 The **Jump points** panel lists local points and explored outgoing links. Select an **Explored connection** to open the destination system. A **Charted local point** is recorded in the system and is marked **Unexplored** while its outward destination is unknown. A **Known jump point** with **Destination unavailable** or a **Recorded arrival point** with **Outbound connection unavailable** stays visible as a local record. When a point has usable coordinates, the displayed distance is from the system origin.
 
-The system’s **Own colonies** panel lists settlements throughout that system. The equivalent panel in a body’s details narrows the list to that particular world. Missing population figures are marked **Population unavailable**.
+The system's **Own colonies** panel lists settlements and outposts throughout that system. The equivalent panel in a body's details narrows the list to that particular world. Select a colony to open its record in **Colonies**. Missing population figures are marked **Population unavailable**.
+
+## Colonies
+
+### Browse settlements and outposts
+
+Open **Colonies** in the sidebar and select a record to see its location, population, facilities, and colony type. Use the system or body links to inspect its location in **System Explorer**. This view uses the records for the civilisation selected in your Archive.
+
+In **Settings → Colonies**, enable **Show colonies with no facilities** to include established colony records whose facility count is zero. An unpopulated site with facilities, such as an automated mine, stays visible either way. If installation data is unavailable, the Archive displays the site with that limitation.
+
+### Review or change a colony type
+
+Where Aurora identifies a site by its function, the Archive shows that category. For other sites, including populated colonies, the Archive uses the recorded mix of facilities to suggest a type and explains the evidence for it. Read the [Aurora 4X installations reference](https://aurora4x.net/wiki/index.php/Installations) for what the installations do.
+
+Choose **Edit type** and **Save type** to use your own label. A saved custom label remains in effect after Sync. Select **Use automatic type** to restore the suggested type. If your OpenAI narrative model is configured, choose **Suggest with OpenAI** in the editor and review the suggestion before saving.
+
+### Create colony reports and artwork
+
+Open **Colony reports** from a colony card. Choose offline writing or your configured OpenAI text model, and optionally attach an image from **Colony artwork**. The report takes the active colony type and facilities from the selected colony record. Each revision keeps the evidence used when it was created.
+
+Use the colony's artwork gallery to import an image or generate one from a prepared prompt. The prompt can use the active colony type, the host environment, and the facilities supported by the selected snapshot or report. Open a saved report through **Report history** or **Search** for PDF and JSON export, renaming, or deletion.
 
 ## Naval Organisation
 
@@ -419,6 +446,7 @@ A report turns information from the last successful **Sync** into a document you
 | Star report | In **System Explorer**, select a star and choose **Open star report**. | One stellar component and its known measurements, companions, and orbiting bodies. |
 | Fleet report | In **Naval Organisation**, select a fleet or subfleet and choose **Fleet reports**. | The command, location, ship classes, and assignments recorded for that fleet. |
 | Ship report | In a fleet's **Ship roster**, select a ship and choose **Ship reports**. | The vessel's recorded assignment and condition, its class design, and named fitted systems. |
+| Colony report | In **Colonies**, select a site and choose **Colony reports**. | The colony's location, population, active type, and recorded facilities. |
 | Event report | In **Events**, select an event and choose **Generate report** or **Open reports**. | An in-universe account of one recorded event or archive observation, with the supported evidence and its dates. |
 
 ### Generate a report and choose a writing method
@@ -527,7 +555,7 @@ Reports capture the civilisation branding, number, and classification used when 
 
 ## Artwork
 
-The Archive keeps a separate gallery for each body, system, star component, event, fleet, and ship. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
+The Archive keeps a separate gallery for each body, system, star component, event, fleet, ship, and colony. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
 
 ### Open the right gallery
 
@@ -539,6 +567,7 @@ The Archive keeps a separate gallery for each body, system, star component, even
 | Event | Select the event and click **Event artwork** in its details or from the event report. |
 | Fleet or subfleet | Open the fleet report and choose **Fleet artwork**. |
 | Individual ship | Select a ship in **Ship roster** and open **Ship artwork**. You can also open it from a ship report. |
+| Colony | Select a site in **Colonies** and open **Colony artwork**, or open it from a colony report. |
 
 The dedicated galleries provide a **Back** button to return to the record or report you came from. Where the gallery provides a system link, use it to inspect the associated location.
 
@@ -562,10 +591,17 @@ Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose
 | Event | **Historical reconstruction** depicts the recorded event as a scene. **Editorial illustration** focuses on the verified subject. **Documentary study** uses a restrained style and avoids invented people, ship markings, and organisations. |
 | Fleet | **Fleet formation** gives different classes distinct silhouettes in one group. **Mission scene** centres the recorded assignment. **Fleet portrait** frames a foreground vessel with other ships where the roster supports it. |
 | Ship | **Design schematic** uses technical views and verified specifications. **Scenic shot** depicts the vessel in its operational setting. Select a separate visual theme for the hull and rendering. |
+| Colony | **Settlement panorama** places the colony in its recorded surroundings. **Facilities study** focuses on the recorded installation mix. **Colony survey plate** presents the site's terrain and facilities together. |
 
 The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the recorded subject, site, participants and outcome where available. The image prompt asks for a single scene that can sit alongside the report's own captions.
 
 You can edit the prompt or write your own, up to 4,000 characters. Load a fresh prompt after changing the style to use that style's suggested wording. A body dossier labels this action **Reset to prepared prompt** once the field contains text. Imports and prepared prompts work offline, so you can copy the prompt into another tool and import the finished picture later.
+
+### Use ship-class references in fleet artwork
+
+Open **Fleet artwork** and inspect **Ship class references** before generating. The Archive matches saved ship artwork to the exact classes in the selected fleet record or report revision. Review the chosen image for each matched class and select the design you want where alternatives exist. A class without a reference is identified in the form.
+
+When you generate, the Archive sends the selected images along with the prompt. Ask for the scene and composition you want. The model uses the references to guide each matched class. Open **Class references used** on a saved image to review which designs were provided.
 
 ### Illustrate a specific event report
 

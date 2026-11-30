@@ -1,9 +1,10 @@
-"""Artwork associated with a visible system, star, fleet, ship or archived event."""
+"""Artwork associated with a synced or archived campaign subject."""
 
 from hashlib import sha256
 import json
 import re
 
+import colony_artwork
 import dossier
 import event_artwork
 import fleet_artwork
@@ -31,7 +32,9 @@ STYLES = {
     },
     "fleet": fleet_artwork.STYLES,
     "ship": ship_artwork.STYLES,
+    "colony": colony_artwork.STYLES,
 }
+REPORT_GALLERIES = {"fleet": fleet_artwork, "ship": ship_artwork, "colony": colony_artwork}
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
 
@@ -55,14 +58,11 @@ def context(conn, record, target_kind, target_id):
         event = event_context(conn, record, target_id)
         detail = {key: event.get(key) for key in ("title", "summary", "systemId", "systemName", "gameDate")}
         detail["eventKind"] = event["kind"]
-    elif target_kind == "fleet":
-        _scope, detail, current = fleet_artwork.target(conn, record, target_id)
-        detail["currentSnapshot"] = current is not None
-    elif target_kind == "ship":
-        _scope, detail, current = ship_artwork.target(conn, record, target_id)
+    elif isinstance(target_kind, str) and target_kind in REPORT_GALLERIES:
+        _scope, detail, current = REPORT_GALLERIES[target_kind].target(conn, record, target_id)
         detail["currentSnapshot"] = current is not None
     else:
-        raise ArchiveError("selection_invalid", "Select a system, star, fleet, ship or historical event for this artwork.")
+        raise ArchiveError("selection_invalid", "Select an archive subject for this artwork.")
     identity = (campaign["gameId"], record["settings"]["raceId"], target_kind, str(target_id))
     return identity, detail
 
@@ -88,11 +88,11 @@ def manifest(conn, record, request, *, resolved=None):
         items = [dossier.asset_manifest(row) | json.loads(row["details"]) for row in rows]
     settings = dossier.preferences(record["settings"])
     styles = STYLES[target_kind]
-    if target_kind in ("event", "fleet", "ship"):
+    if target_kind == "event" or target_kind in REPORT_GALLERIES:
         if target_kind == "event":
             sources = event_artwork.report_options(conn, target_id)
         else:
-            gallery = ship_artwork if target_kind == "ship" else fleet_artwork
+            gallery = REPORT_GALLERIES[target_kind]
             sources = gallery.report_options(conn, (identity[0], identity[1], target_id))
         requested_report = request.get("sourceReportId")
         source_report = next((item for item in sources if item["id"] == requested_report), None) if requested_report is not None else (
@@ -103,11 +103,22 @@ def manifest(conn, record, request, *, resolved=None):
         detail["reportSources"] = sources
         if source_report:
             detail["sourceReport"] = source_report
-        if target_kind in ("fleet", "ship"):
+        if target_kind in REPORT_GALLERIES:
             detail["canPrepareArtwork"] = detail["currentSnapshot"] or bool(sources)
     if target_kind == "ship":
         detail["themes"] = [{"id": key, "label": label} for key, (label, _) in ship_artwork.THEMES.items()]
         detail["defaultTheme"] = ship_artwork.theme_value(None)
+    if target_kind == "fleet":
+        detail["classReferences"] = []
+        detail["classReferencesSourceReportId"] = None
+        detail["classReferencesLimit"] = fleet_artwork.IMAGE_REFERENCE_LIMIT
+        if detail["canPrepareArtwork"]:
+            selection = fleet_artwork.target(conn, record, target_id)
+            evidence, source, _document = fleet_artwork.illustration_evidence(conn, record, selection, requested_report)
+            detail["classReferences"] = fleet_artwork.class_references(
+                conn, record, selection[0], evidence, request.get("referenceArtworkIds"),
+            )
+            detail["classReferencesSourceReportId"] = source["id"] if source else None
     return detail | {
         "targetKind": target_kind, "targetId": target_id,
         "styles": [{"id": key, "label": style_label} for key, (style_label, _) in styles.items()],
@@ -148,7 +159,16 @@ def prompt(conn, record, request):
     if target_kind == "fleet":
         selection = fleet_artwork.target(conn, record, target_id)
         style = style_value(target_kind, request.get("style"))
-        prepared, _source = fleet_artwork.prepared_prompt(conn, record, selection, style, request.get("sourceReportId"))
+        prepared, source, references = fleet_artwork.prepared_prompt(
+            conn, record, selection, style, request.get("sourceReportId"), request.get("referenceArtworkIds"),
+        )
+        return {"style": style, "prompt": prepared, "classReferences": references,
+                "classReferencesSourceReportId": source["id"] if source else None,
+                "classReferencesLimit": fleet_artwork.IMAGE_REFERENCE_LIMIT}
+    if target_kind == "colony":
+        selection = colony_artwork.target(conn, record, target_id)
+        style = style_value(target_kind, request.get("style"))
+        prepared, _source = colony_artwork.prepared_prompt(conn, record, selection, style, request.get("sourceReportId"))
         return {"style": style, "prompt": prepared}
     _identity, detail = context(conn, record, target_kind, target_id)
     style = style_value(target_kind, request.get("style"))
@@ -194,7 +214,9 @@ def prepare_import(conn, record, request):
     if identity[2] == "fleet":
         asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
     elif identity[2] == "ship":
-        asset["details"]["shipArtworkTarget"] = ship_artwork.summary_label(detail)
+        asset["details"]["shipArtworkTarget"] = ship_artwork.source_label(conn, identity, detail, request.get("sourceReportId"))
+    elif identity[2] == "colony":
+        asset["details"]["colonyArtworkTarget"] = colony_artwork.summary_label(detail)
     return identity, asset
 
 
@@ -203,8 +225,8 @@ def prepare_generation(conn, record, request):
 
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
     report_selection = None
-    if target_kind in ("fleet", "ship"):
-        gallery = ship_artwork if target_kind == "ship" else fleet_artwork
+    if isinstance(target_kind, str) and target_kind in REPORT_GALLERIES:
+        gallery = REPORT_GALLERIES[target_kind]
         report_selection = gallery.target(conn, record, target_id)
         (game_id, race_id, subject_id), detail, _current = report_selection
         identity = (game_id, race_id, target_kind, str(subject_id))
@@ -229,6 +251,8 @@ def prepare_generation(conn, record, request):
     provider_prompt = artwork_prompt
     source_report = None
     ship_evidence = None
+    class_references = []
+    provider_options = {"model": model, "size": size, "quality": quality}
     if target_kind == "star":
         prepared = star_prompt(record["campaign"], detail, style)
         if artwork_prompt != prepared:
@@ -240,11 +264,16 @@ def prepare_generation(conn, record, request):
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the scene and verified facts above.\n{artwork_prompt}"
     elif target_kind == "fleet":
-        prepared, source_report = fleet_artwork.prepared_prompt(
-            conn, record, report_selection, style, request.get("sourceReportId"),
+        prepared, source_report, class_references = fleet_artwork.prepared_prompt(
+            conn, record, report_selection, style, request.get("sourceReportId"), request.get("referenceArtworkIds"),
         )
+        provider_prompt = prepared
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the fleet record above.\n{artwork_prompt}"
+        references = fleet_artwork.reference_inputs(conn, report_selection[0], class_references)
+        if references:
+            provider_options["references"] = references
+            provider_prompt += fleet_artwork.reference_instructions(class_references)
     elif target_kind == "ship":
         theme = ship_artwork.theme_value(request.get("theme"))
         prepared, source_report, ship_evidence = ship_artwork.prepared_prompt(
@@ -252,9 +281,15 @@ def prepare_generation(conn, record, request):
         )
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the ship record above.\n{artwork_prompt}"
+    elif target_kind == "colony":
+        prepared, source_report = colony_artwork.prepared_prompt(
+            conn, record, report_selection, style, request.get("sourceReportId"),
+        )
+        if artwork_prompt != prepared:
+            provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the colony record above.\n{artwork_prompt}"
     conn.rollback()
     try:
-        generated = call_provider(provider_prompt, model=model, size=size, quality=quality)
+        generated = call_provider(provider_prompt, **provider_options)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
     content = generated["image_bytes"]
@@ -271,6 +306,9 @@ def prepare_generation(conn, record, request):
         settings["previousArtworkId"] = previous_id
     if target_kind == "ship":
         settings["theme"] = theme
+    if class_references:
+        settings["classReferences"] = [{key: value for key, value in item.items() if key != "candidates"}
+                                       for item in class_references]
     if source_report:
         settings["sourceReportId"] = source_report["id"]
         settings["sourceReportTitle"] = source_report["title"]
@@ -281,7 +319,9 @@ def prepare_generation(conn, record, request):
     if target_kind == "fleet":
         asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
     elif target_kind == "ship":
-        asset["details"]["shipArtworkTarget"] = ship_artwork.summary_label(detail)
+        asset["details"]["shipArtworkTarget"] = ship_artwork.summary_label(detail, ship_evidence)
+    elif target_kind == "colony":
+        asset["details"]["colonyArtworkTarget"] = colony_artwork.summary_label(detail)
     return identity, asset
 
 

@@ -105,6 +105,7 @@ const pages = {
   dashboard: { title: 'Exploration Dashboard', label: 'Dashboard', icon: 'dashboard' },
   map: { title: 'Galaxy Map', label: 'Galaxy Map', icon: 'map' },
   system: { title: 'System Explorer', label: 'System Explorer', icon: 'system' },
+  colonies: { title: 'Colonies', label: 'Colonies', icon: 'colonies' },
   naval: { title: 'Naval Organisation', label: 'Naval Organisation', icon: 'naval' },
   events: { title: 'Events', label: 'Events', icon: 'events' },
   history: { title: 'Historical Archive', label: 'Historical Archive', icon: 'history' },
@@ -322,7 +323,7 @@ function settingsPage(state, view) {
   const dossier = view.dossierPreferences ?? settings.dossier ?? {};
   const categories = state.eventCategories ?? [];
   const sections = { database: 'Database', appearance: 'Appearance', ai: 'AI and artwork', credits: 'API credits', reports: 'Reports',
-    events: 'Events', naval: 'Naval Organisation', identity: 'Civilisation identity', backups: 'Backups', general: 'General' };
+    events: 'Events', colonies: 'Colonies', naval: 'Naval Organisation', identity: 'Civilisation identity', backups: 'Backups', general: 'General' };
   return `<div class="settings-stack">
     <nav class="settings-jump" aria-label="Settings sections">${Object.entries(sections).map(([id, name]) => `<a href="#settings-${id}" data-settings-section="${id}">${name}</a>`).join('')}</nav>
     <section class="widget settings-card" id="settings-database">
@@ -343,6 +344,14 @@ function settingsPage(state, view) {
         <input type="checkbox" data-change="event-category" data-event-kind="${escapeText(category.id)}"
           ${category.ignored ? '' : 'checked'} ${view.busy ? 'disabled' : ''}> ${escapeText(category.label)}
       </label>`).join('')}</div>` : '<p class="field-note">Sync the archive to review available event categories.</p>'}
+    </section>
+    <section class="widget settings-card" id="settings-colonies" aria-labelledby="colony-settings-heading">
+      <div class="widget-header">${icon('colonies', 18)}<h2 id="colony-settings-heading">Colonies</h2></div>
+      <label class="check-line">
+        <input type="checkbox" data-change="show-empty-colonies" aria-describedby="empty-colonies-note"
+          ${settings.colonies?.showEmptyColonies === true ? 'checked' : ''} ${view.busy ? 'disabled' : ''}> Show colonies with no facilities
+      </label>
+      <p id="empty-colonies-note" class="field-note">Include these colonies in the directory and System Explorer.</p>
     </section>
     <section class="widget settings-card" id="settings-naval" aria-labelledby="naval-settings-heading">
       <div class="widget-header">${icon('naval', 18)}<h2 id="naval-settings-heading">Naval Organisation</h2></div>
@@ -415,6 +424,7 @@ function pageContent(state, view) {
     case 'settings': return settingsPage(state, view);
     case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';
     case 'system': return '<div id="system-view" class="exploration-mount"></div>';
+    case 'colonies': return '<div id="colonies-view" class="exploration-mount"></div>';
     case 'naval': return '<div id="naval-view" class="exploration-mount"></div>';
     case 'dossier': return '<div id="dossier-view" class="exploration-mount"></div>';
     case 'events': return '<div id="events-view" class="exploration-mount"></div>';
@@ -424,6 +434,7 @@ function pageContent(state, view) {
     case 'fleet-report': return '<div id="fleet-report-view" class="exploration-mount"></div>';
     case 'ship': return '<div id="ship-view" class="exploration-mount"></div>';
     case 'ship-report': return '<div id="ship-report-view" class="exploration-mount"></div>';
+    case 'colony-report': return '<div id="colony-report-view" class="exploration-mount"></div>';
     case 'search': return '<div id="search-view" class="exploration-mount"></div>';
     case 'notifications': return '<div id="notifications-view" class="exploration-mount"></div>';
     case 'artwork': return '<div id="artwork-view" class="exploration-mount"></div>';
@@ -433,13 +444,13 @@ function pageContent(state, view) {
 
 export function app(state, view) {
   const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', 'fleet-report': 'Fleet report',
-    ship: 'Ship details', 'ship-report': 'Ship report',
-    artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork' })[view.artworkKind] ?? 'Archive artwork',
+    ship: 'Ship details', 'ship-report': 'Ship report', 'colony-report': 'Colony report',
+    artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork', colony: 'Colony artwork' })[view.artworkKind] ?? 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? (pages[view.page] ?? pages.dashboard).title;
   const activePage = { dossier: 'system', 'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
-    ship: 'naval', 'ship-report': 'naval',
-    artwork: ({ event: 'events', fleet: 'naval', ship: 'naval' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
+    ship: 'naval', 'ship-report': 'naval', 'colony-report': 'colonies',
+    artwork: ({ event: 'events', fleet: 'naval', ship: 'naval', colony: 'colonies' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
     ${sidebar(state, activePage, view.apiCredits)}
     <main class="main">
