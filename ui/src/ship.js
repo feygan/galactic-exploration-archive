@@ -1,4 +1,5 @@
 import { escapeText as e, icon } from './views.js';
+import { commanderLink } from './commanders.js';
 
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 const gameCalendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -25,8 +26,8 @@ function button(action, label, symbol, kind = 'button-secondary') {
 }
 
 function facts(entries) {
-  return '<dl class="ship-facts">' + entries.map(([label, value]) =>
-    '<div><dt>' + e(label) + '</dt><dd>' + (value ? e(value) : '<span>Unavailable</span>') + '</dd></div>').join('') + '</dl>';
+  return '<dl class="ship-facts">' + entries.map(([label, value, commanderId]) =>
+    '<div><dt>' + e(label) + '</dt><dd>' + (value ? commanderLink(value, commanderId) : '<span>Unavailable</span>') + '</dd></div>').join('') + '</dl>';
 }
 
 function card(name, symbol, content, id, trailing = '') {
@@ -45,10 +46,11 @@ function titleMarkup({ ship, design, gameDate, syncedAt }) {
     + '<span class="ship-mark">' + icon('fleet', 26) + '</span><div><h2 id="ship-record-title">' + e(ship.name) + '</h2>'
     + '<p>' + e(compactName([design?.name || ship.className, design?.hullType])) + '</p>'
     + (date ? '<p class="ship-snapshot-date">' + e(date) + '</p>' : '') + '</div></div><div class="ship-toolbar">'
-    + button('report', 'Ship reports', 'reports', 'button-primary') + button('artwork', 'Ship artwork', 'image') + '</div></section>';
+    + button('report', 'Ship reports', 'reports', 'button-primary') + button('artwork', 'Ship artwork', 'image')
+    + (Number.isSafeInteger(design?.classId) ? button('class', 'Ship class', 'fleet') : '') + '</div></section>';
 }
 
-function designCard(design) {
+export function designCard(design) {
   if (!design) return card('Class design', 'fleet', '<p class="ship-muted">Class design data is unavailable in this save.</p>', 'ship-design-title');
   const armour = [measure(design.armourThickness), measure(design.armourWidth)].filter(Boolean).join(' × ');
   const jump = compactName([measure(design.jumpRating), measure(design.jumpDistanceKm, ' km')]);
@@ -103,7 +105,7 @@ function conditionCard(ship, design) {
   const location = compactName([ship.locationName, ship.systemName]);
   const content = facts([
     ['Fleet', ship.fleetName], ['Location', location], ['Hull number', measure(ship.hullNumber)],
-    ['Commander', [ship.commanderRankName, ship.commanderName].filter(Boolean).join(' ')],
+    ['Commander', [ship.commanderRankName, ship.commanderName].filter(Boolean).join(' '), ship.commanderId],
     ['Crew', level(ship.currentCrew, design?.designCrew)], ['Fuel', level(ship.fuelLitres, design?.fuelCapacityLitres, ' L')],
     ['Maintenance supplies', level(ship.maintenanceSupplies, design?.maintenanceCapacity, ' MSP')],
     ['Current shields', level(ship.currentShields, design?.shields)], ['Crew morale', measure(ship.moralePercent, '%')],
@@ -125,7 +127,7 @@ function componentTable(components) {
     + '</tbody></table></div>';
 }
 
-function componentsCard(components, coverage) {
+export function componentsCard(components, coverage) {
   const custom = components.filter(item => item.custom === true);
   const other = components.filter(item => item.custom !== true);
   let content = custom.length ? componentTable(custom)
@@ -136,12 +138,12 @@ function componentsCard(components, coverage) {
   return card('Campaign-designed components', 'settings', content, 'ship-components-title');
 }
 
-export function createShipView({ request, onBack, onOpenReport, onOpenArtwork, onOpenSystem }) {
-  let root, shipId, revision, record;
+export function createShipView({ request, onBack, onOpenReport, onOpenArtwork, onOpenSystem, onOpenClass, onOpenCommander }) {
+  let root, shipId, revision, record, backLabel;
   let sequence = 0;
 
   function drawMessage(title, detail, retry = false) {
-    root.innerHTML = button('back', 'Back to ship roster', 'back', 'button-text')
+    root.innerHTML = button('back', backLabel, 'back', 'button-text')
       + '<section class="widget ship-message" role="' + (retry ? 'alert' : 'status') + '">' + '<h2>' + e(title) + '</h2><p>'
       + e(detail) + '</p>' + (retry ? button('retry', 'Try again', 'refresh') : '') + '</section>';
   }
@@ -162,7 +164,7 @@ export function createShipView({ request, onBack, onOpenReport, onOpenArtwork, o
         return;
       }
       record = data;
-      root.innerHTML = button('back', 'Back to ship roster', 'back', 'button-text') + titleMarkup(record)
+      root.innerHTML = button('back', backLabel, 'back', 'button-text') + titleMarkup(record)
         + '<div class="ship-detail-grid">' + designCard(record.design) + conditionCard(record.ship, record.design) + '</div>'
         + componentsCard(record.components ?? [], record.coverage ?? {});
     } catch (error) {
@@ -171,20 +173,27 @@ export function createShipView({ request, onBack, onOpenReport, onOpenArtwork, o
   }
 
   function click(event) {
+    const commander = event.target.closest('[data-commander-link]');
+    if (commander) {
+      onOpenCommander?.(Number(commander.dataset.commanderLink));
+      return;
+    }
     const action = event.target.closest('[data-ship-action]')?.dataset.shipAction;
     if (action === 'back') onBack?.();
     if (action === 'retry') void load();
     if (action === 'report') onOpenReport?.(shipId);
     if (action === 'artwork') onOpenArtwork?.('ship', shipId);
+    if (action === 'class' && Number.isSafeInteger(record?.design?.classId)) onOpenClass?.(record.design.classId);
     if (action === 'system' && Number.isSafeInteger(record?.ship.systemId)) onOpenSystem?.(record.ship.systemId);
   }
 
-  function mount(element, { shipId: nextShip, revision: nextRevision }) {
-    if (element === root && shipId === nextShip && revision === nextRevision) return;
+  function mount(element, { shipId: nextShip, revision: nextRevision, backLabel: nextLabel = 'Back to ship roster' }) {
+    if (element === root && shipId === nextShip && revision === nextRevision && backLabel === nextLabel) return;
     unmount();
     root = element;
     shipId = nextShip;
     revision = nextRevision;
+    backLabel = nextLabel;
     root.addEventListener('click', click);
     void load();
   }

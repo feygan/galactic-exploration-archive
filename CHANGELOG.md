@@ -1,5 +1,25 @@
 # Changelog
 
+## [v2.4.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.4.0)
+
+### Ship Classes and shared artwork
+
+- Browse current designs under **Naval Organisation → Ship Classes**, including classes with no active ships. Review specifications and fitted components, generate class reports, and import or generate schematic and scenic artwork.
+- Select **Use as class standard** on eligible artwork in a ship or class gallery. The standard appears in sister ship galleries and can illustrate their reports. Fleet artwork prefers it for that exact class. Individual ships can still have their own images.
+
+### Colony themes and biospheres
+
+- Set a settlement theme and, independently, a biosphere treatment in colony report and artwork forms. Themes range from frontier settlements and industrial towns to garden cities and hyper-tech utopias.
+- **Follow planetary survey** uses the matching host world's saved survey when available. Optional biosphere treatments support creative interpretation, and the chosen treatments are saved with the report or artwork.
+
+### Commanders
+
+- Browse naval and ground officers, scientists, and administrators, including retired and deceased personnel. View assignments, ranks and specialties, biographical data, bonuses, traits, medals, and career history where the save provides them.
+- Open linked personnel from naval commands, fleets, ship rosters, ship cards, and colony governor records. Generate personnel reports, manage revisions, and create or import creative portraits in the commander's gallery.
+- After updating, save in Aurora and select **Sync**. Keep your **ArchiveData** folder.
+
+[User guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.4.0/USER-GUIDE.md)
+
 ## [v2.3.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.3.0)
 
 ### Colonies

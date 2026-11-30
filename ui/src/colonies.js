@@ -1,4 +1,5 @@
 import { escapeText as escape, icon } from './views.js';
+import { commanderLink } from './commanders.js';
 
 const amount = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
 const names = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' });
@@ -60,8 +61,8 @@ function directoryRow(colony, selected) {
 
 function fieldList(fields) {
   const rows = fields.filter(([, value]) => value !== '' && value != null);
-  return rows.length ? `<dl class="colony-facts">${rows.map(([key, value]) =>
-    `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>` : '';
+  return rows.length ? `<dl class="colony-facts">${rows.map(([key, value, commanderId]) =>
+    `<div><dt>${escape(key)}</dt><dd>${commanderLink(value, commanderId)}</dd></div>`).join('')}</dl>` : '';
 }
 
 function roles(item) {
@@ -86,8 +87,9 @@ function overview(colony) {
   const governor = typeof colony.governor === 'string' ? colony.governor : colony.governor?.name;
   const facilities = colony.hasFacilities === false ? '0' : numeric(colony.installationTotal);
   return card('Colony overview', 'colonies', fieldList([
-    ['Population', population(colony) || 'Unavailable'], ['Facilities', facilities || 'Unavailable'], ['Governor', governor],
-    ['Sector', colony.sectorName], ['Sector governor', colony.sectorGovernor], ['Political status', colony.politicalStatus], ['Species', colony.speciesName],
+    ['Population', population(colony) || 'Unavailable'], ['Facilities', facilities || 'Unavailable'], ['Governor', governor, colony.governorId],
+    ['Sector', colony.sectorName], ['Sector governor', colony.sectorGovernor, colony.sectorGovernorId],
+    ['Political status', colony.politicalStatus], ['Species', colony.speciesName],
     ['Colony cost', numeric(colony.colonyCost)], ['Infrastructure', numeric(colony.infrastructure)],
     ['Available colonists', numeric(colony.availableColonists, ' million')], ['Unrest', numeric(colony.unrest)],
     ['Dominant terrain', colony.terrainName], ['Surface gravity', numeric(colony.gravityG, ' g')],
@@ -151,7 +153,7 @@ function detailMarkup(colony, editor, canSuggest) {
     ${facilitiesCard(colony)}<div class="colony-detail-grid colony-extra">${stockpilesCard(colony)}${shipyardsCard(colony)}</div>`;
 }
 
-export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect }) {
+export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect, onOpenCommander }) {
   let root, list, detailPanel, key, data, colony, selected, selectedInput, canSuggest, campaign;
   let directoryRequest = 0, recordRequest = 0;
   let query = '', systemFilter = '';
@@ -272,6 +274,11 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
   }
 
   function click(event) {
+    const commander = event.target.closest('[data-commander-link]');
+    if (commander) {
+      onOpenCommander?.(Number(commander.dataset.commanderLink));
+      return;
+    }
     const button = event.target.closest('[data-colony-action]');
     if (!button || button.disabled) return;
     const actionName = button.dataset.colonyAction;

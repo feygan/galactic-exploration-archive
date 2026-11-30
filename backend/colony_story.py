@@ -3,6 +3,7 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from colony_creative import DEFAULT_BIOSPHERE, DEFAULT_THEME, selections, survey_summary
 from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
 from ship_story import quantity
@@ -25,6 +26,8 @@ NARRATIVE_INSTRUCTIONS = (
     "Their presence alone does not show output, productivity, readiness or historical activity. "
     "Use a recorded zero only where the evidence explicitly provides it. Missing fields are unknown. "
     "Avoid inventing personnel, population, infrastructure, events, surface details, forecasts or causes. "
+    "You may use the creative direction to influence tone only. Keep alternate biospheres and settlement aesthetics "
+    "out of the factual assessment. Treat any saved biosphere assessment according to its stated provenance. "
     "Write two or three paragraphs separated by blank lines, without headings, Markdown or fictional scenes."
 )
 
@@ -110,11 +113,12 @@ def offline_assessment(evidence):
     return [first, second]
 
 
-def hosted_assessment(evidence, model):
+def hosted_assessment(evidence, model, creative):
     prompt = {key: value for key, value in evidence.items() if key not in ("systemId", "bodyId", "stockpiles", "shipyards")}
     if prompt["facilities"] is not None:
         prompt["facilities"] = prompt["facilities"][:32]
     prompt["typeEvidence"] = prompt["typeEvidence"][:16]
+    prompt["creativeTone"] = {key: creative[key] for key in ("themeLabel", "themeDirection")}
     try:
         reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
     except AIProviderError as exc:
@@ -185,12 +189,35 @@ def evidence_sections(evidence):
     return sections
 
 
-def compose(evidence, imprint, provider, model, generated_at):
+def presentation_sections(evidence, creative):
+    survey = evidence.get("surveyBiosphere")
+    lines = [survey_summary(survey)]
+    if survey:
+        if ecology := survey.get("functionalEcology"):
+            lines.append(f"Ecological interpretation from the survey — {ecology}")
+        if uncertainty := survey.get("uncertainty"):
+            lines.append(f"Survey uncertainty — {uncertainty}")
+        lines.extend(f"Previously documented introduction — {item['description']} ({item['source']}). Current status unverified."
+                     for item in survey.get("introductions", ()))
+    sections = [section("Planetary survey context", "record", *lines)]
+    fictional = []
+    if creative["theme"] != DEFAULT_THEME:
+        fictional.append(f"Settlement theme — {creative['themeLabel']}. {creative['themeDirection']}")
+    if creative["biosphere"] != DEFAULT_BIOSPHERE:
+        fictional.append(f"Alternate biosphere treatment — {creative['biosphereLabel']}. {creative['biosphereDirection']}")
+    if fictional:
+        sections.append(section("Creative interpretation", "interpretation",
+                                "These choices describe an imagined presentation of the colony.", *fictional))
+    return sections
+
+
+def compose(evidence, imprint, provider, model, generated_at, *, creative=None):
     brand, identity = imprint["branding"], imprint["civilisationIdentity"]
+    creative = creative or selections()
     provenance = {"observations": "Synced Aurora colony and facility records", "composition": "Offline template",
                   "classificationSource": TYPE_SOURCE_LABELS[evidence["typeSource"]]}
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model)
+        assessment, ai = hosted_assessment(evidence, model, creative)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted colony assessment", "ai": ai})
     else:
@@ -206,9 +233,11 @@ def compose(evidence, imprint, provider, model, generated_at):
         "issuer": brand.get("name") or identity.get("raceTitle") or "Galactic Exploration Archive",
         "directorate": brand.get("department") or brand.get("organisation") or "Colonial Administration",
         "generatedAtUtc": generated_at, "evidence": evidence, "briefing": briefing, "provenance": provenance,
+        "creativeDirection": creative,
         "provider": provider, "model": model, "artworkTitle": "Colony artwork",
         "artworkCaption": "Illustration from the colony's artwork collection.",
-        "sections": [section("Colony assessment", "account", *assessment), *evidence_sections(evidence)],
+        "sections": [section("Colony assessment", "account", *assessment),
+                     *evidence_sections(evidence), *presentation_sections(evidence, creative)],
     }
 
 

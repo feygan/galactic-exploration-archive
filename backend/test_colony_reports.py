@@ -12,6 +12,7 @@ from unittest.mock import patch
 from PIL import Image
 from pypdf import PdfReader
 
+import dossier
 from archive import Archive
 from source import ArchiveError
 from test_archive import make_game_file
@@ -26,6 +27,11 @@ class ColonyReportTest(unittest.TestCase):
         make_game_file(self.source)
         with closing(sqlite3.connect(self.source)) as conn:
             conn.executescript("""
+                CREATE TABLE FCT_Star (GameID, SystemID, StarID, ComponentNumber, Luminosity);
+                INSERT INTO FCT_Star VALUES (8, 1, 501, 1, 1.0), (8, 1, 502, 2, 0.8);
+                ALTER TABLE FCT_SystemBody ADD COLUMN StarID INTEGER;
+                UPDATE FCT_SystemBody SET StarID = 501 WHERE SystemBodyID = 100;
+                UPDATE FCT_SystemBody SET StarID = 502 WHERE SystemBodyID = 101;
                 CREATE TABLE FCT_Population (PopulationID INTEGER, GameID INTEGER, RaceID INTEGER, SystemID INTEGER,
                     SystemBodyID INTEGER, PopName TEXT, Population REAL, Capital INTEGER);
                 INSERT INTO FCT_Population VALUES
@@ -47,6 +53,79 @@ class ColonyReportTest(unittest.TestCase):
     def file(self, report, kind):
         item = next(entry for entry in report["files"] if entry["kind"] == kind)
         return Path(self.archive.colonyReportFile(self.request | {"fileId": item["id"]})["path"])
+
+    def add_survey(self, report_id, day, ecology, *, native_status="native-life", introductions=None, **scope_overrides):
+        with self.archive.connect(write=True) as conn:
+            _, record = self.archive.read_record(conn)
+            scope = dossier.context(record, 100)[4] | scope_overrides
+            baseline = {
+                "schemaVersion": 1, "assessmentMethod": "survey-record-import-v1", "nativeStatus": native_status,
+                "originConfidence": "documented", "initialDate": day,
+                "ecologicalBaseline": {"functionalEcology": ecology, "introductions": introductions or []},
+            }
+            dossier.save_report(conn, scope, {
+                "id": report_id, "kind": "initial", "createdAt": "2026-11-30T00:00:00Z", "gameDate": day,
+                "title": "Imported survey", "document": {"baseline": baseline}, "evidence": None,
+                "provider": "local", "model": None, "assets": [],
+            })
+
+    def test_default_biosphere_follows_matching_survey_as_of_colony_date(self):
+        manifest = self.archive.colonyReport(self.request)
+        self.assertEqual(manifest["defaultTheme"], "record-led")
+        self.assertEqual(manifest["defaultBiosphere"], "survey")
+        self.assertIn("Native life remains unspecified", manifest["surveyBiosphereSummary"])
+        self.assertIn("Keep native life visually unspecified", self.archive.recordArtworkPrompt(self.gallery)["prompt"])
+
+        introduction = {"description": "Sealed culture trials", "source": "Station inventory"}
+        self.add_survey("native", "2050-01-01", "Low mats shelter beneath loose stones.", introductions=[introduction])
+        self.add_survey("wrong-body", "2050-01-02", "Nearby body ecology.", starId=502, bodyId=101)
+        self.add_survey("wrong-star", "2050-01-02", "Wrong stellar host ecology.", starId=502)
+        self.add_survey("wrong-race", "2050-01-03", "Other civilisation ecology.", raceId=456)
+        self.add_survey("future", "2050-02-01", "Later observations.")
+        manifest = self.archive.colonyReport(self.request)
+        self.assertIn("1 January 2050", manifest["surveyBiosphereSummary"])
+        report = self.archive.generateColonyReport(self.request)["reports"][0]
+        document = json.loads(self.file(report, "json").read_text(encoding="utf-8"))
+        self.assertEqual(document["evidence"]["surveyBiosphere"]["reportId"], "native")
+        self.assertEqual(document["evidence"]["surveyBiosphere"]["introductions"], [introduction])
+        survey_section = next(section for section in document["sections"] if section["title"] == "Planetary survey context")
+        self.assertIn("Current status unverified", " ".join(survey_section["paragraphs"]))
+        self.assertEqual(document["creativeDirection"]["biosphere"], "survey")
+        self.add_survey("sterile", "2050-01-03", "A sterile landscape.", native_status="sterile")
+        current_prompt = self.archive.recordArtworkPrompt(self.gallery)["prompt"]
+        archived_prompt = self.archive.recordArtworkPrompt(self.gallery | {"sourceReportId": report["id"]})["prompt"]
+        self.assertIn("Do not depict a native biosphere", current_prompt)
+        self.assertIn("Low mats shelter beneath loose stones.", archived_prompt)
+        self.assertNotIn("A sterile landscape.", archived_prompt)
+
+    def test_colony_creative_choices_are_saved_separately_from_facts(self):
+        choices = {"theme": "hypertech-utopia", "biosphere": "lush-alien"}
+        self.add_survey("original", "2050-01-01", "No life indicated.", native_status="sterile")
+        hosted = {"text": "The records describe a mining settlement.", "model": "gpt-5-mini"}
+        with patch("colony_reports.dossier.provider_model", return_value="gpt-5-mini"), \
+                patch("colony_story._text_response", return_value=hosted) as provider:
+            report = self.archive.generateColonyReport(self.request | choices | {"provider": "openai"})["reports"][0]
+        document = json.loads(self.file(report, "json").read_text(encoding="utf-8"))
+        self.assertEqual({key: report[key] for key in choices}, choices)
+        self.assertEqual(document["evidence"]["surveyBiosphere"]["nativeStatus"], "sterile")
+        self.assertEqual(document["creativeDirection"]["themeLabel"], "Hyper-tech utopia")
+        self.assertNotIn("lush-alien", json.dumps(provider.call_args.args[0]))
+        interpretation = next(section for section in document["sections"] if section["title"] == "Creative interpretation")
+        self.assertIn("Lush alien ecology", " ".join(interpretation["paragraphs"]))
+
+        from_report = self.gallery | {"sourceReportId": report["id"]}
+        artwork_options = self.archive.recordArtwork(from_report)
+        self.assertEqual(artwork_options["defaultTheme"], choices["theme"])
+        self.assertEqual(artwork_options["defaultBiosphere"], choices["biosphere"])
+        prompt = self.archive.recordArtworkPrompt(from_report)["prompt"]
+        self.assertIn("Hyper-tech utopia", prompt)
+        self.assertIn("Lush alien ecology", prompt)
+        self.assertIn("alternate artistic interpretation", prompt)
+        self.assertNotIn("No life indicated.", prompt)
+        survey_prompt = self.archive.recordArtworkPrompt(from_report | {"biosphere": "survey"})["prompt"]
+        self.assertIn("No life indicated.", survey_prompt)
+        with self.assertRaises(ArchiveError):
+            self.archive.recordArtworkPrompt(self.gallery | {"theme": "unsupported"})
 
     def test_report_and_artwork_use_active_colony_type(self):
         detail = self.archive.colony(self.request)["colony"]
@@ -114,13 +193,18 @@ class ColonyReportTest(unittest.TestCase):
                 patch("ai_provider.generate_artwork", return_value=image) as provider:
             gallery = self.archive.generateRecordArtwork(self.gallery | {
                 "style": "facility-study", "prompt": "Use a low-angle horizon.",
+                "theme": "frontier-western", "biosphere": "introduced",
             })
         prompt = provider.call_args.args[0]
         self.assertIn("Frontier processing port", prompt)
         self.assertIn("Automated Mine", prompt)
         self.assertIn("Use a low-angle horizon.", prompt)
+        self.assertIn("Frontier Western", prompt)
+        self.assertIn("Introduced Earthlike greenery", prompt)
         art = gallery["artwork"][0]
         self.assertEqual(art["settings"]["style"], "facility-study")
+        self.assertEqual(art["settings"]["theme"], "frontier-western")
+        self.assertEqual(art["settings"]["biosphere"], "introduced")
         self.assertEqual(art["colonyArtworkTarget"]["colonyType"], "Frontier processing port")
         with self.assertRaises(ArchiveError):
             self.archive.recordArtworkFile(self.gallery | {"targetId": 22, "fileId": art["id"]})

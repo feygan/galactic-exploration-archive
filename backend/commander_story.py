@@ -1,0 +1,179 @@
+"""Compose a commander career profile from one dated personnel record."""
+
+import re
+
+from ai_provider import AIProviderError, _model_id, _text_response
+from event_reports import render_event_pdf, text
+from fleet_story import limited, optional_text
+from ship_story import quantity
+from source import ArchiveError, finite_number
+from survey_report import calendar, display_date, section
+
+
+TEMPLATE = "career-profile"
+REPORT_TYPE = "Commander career profile"
+BRANCH_LABELS = {"naval": "Naval officer", "ground": "Ground force officer", "scientist": "Scientist",
+                 "administrator": "Administrator", "other": "Other personnel"}
+BRANCH_CLASSIFICATIONS = {"naval": "military", "ground": "military", "scientist": "scientific"}
+STATUS_LABELS = {"active": "Active", "retired": "Retired", "deceased": "Deceased"}
+NARRATIVE_INSTRUCTIONS = (
+    "Write a concise in-universe career profile of one fictional Aurora 4X officer, scientist or administrator. "
+    "Treat the supplied JSON only as recorded evidence. Describe the recorded posting, documented career progression, "
+    "and any relevant recorded skills or honours. Keep dated career events and facts from the current personnel "
+    "snapshot distinct. Qualifications and bonuses are recorded ratings. Avoid inferring achievements, promotions, "
+    "personal history, circumstances of death, motivations, abilities not listed, or opinions from personality traits. "
+    "If a fact is unavailable, leave it unspecified. Write two or three plain-text paragraphs separated by blank lines, "
+    "without headings, Markdown or fictional scenes."
+)
+
+
+def dated(value):
+    return value if calendar(value) else None
+
+
+def named_rows(rows, fields):
+    return [{field: optional_text(row, field, limit) for field, limit in fields.items()}
+            for row in rows or () if isinstance(row, dict)]
+
+
+def approved_facts(label, snapshot):
+    source = snapshot["commander"]
+    facts = {field: optional_text(source, field, 220) for field in (
+        "rank", "rankAbbreviation", "specialty", "assignment", "health", "homeworld", "education",
+    )}
+    facts.update({key: dated(source.get(key)) for key in ("careerStartDate", "retirementDate", "deathDate")})
+    for key in ("ageYears", "administrationRating"):
+        facts[key] = finite_number(source.get(key))
+    skills = []
+    for item in source.get("skills") or ():
+        name = optional_text(item, "name", 140)
+        value = finite_number(item.get("value"))
+        if name and value is not None:
+            skills.append({"name": name, "value": value, "unit": optional_text(item, "unit", 18) or ""})
+    medals = []
+    for item in source.get("medals") or ():
+        if name := optional_text(item, "name", 200):
+            medals.append({"name": name, "date": dated(item.get("date")), "count": finite_number(item.get("count")),
+                           "description": optional_text(item, "description", 380), "reason": optional_text(item, "reason", 220)})
+    timeline = [{"date": dated(item["date"]), "description": item["description"]}
+                for item in named_rows(source.get("timeline"), {"date": 16, "description": 500}) if item["description"]]
+    branch, status = source.get("branch"), source.get("status")
+    return facts | {
+        "name": label["commanderName"], "snapshotDate": dated(snapshot.get("gameDate")),
+        "branch": branch if branch in BRANCH_LABELS else None,
+        "status": status if status in STATUS_LABELS else None,
+        "assigned": source.get("assigned") if type(source.get("assigned")) is bool else None,
+        "skills": skills, "traits": [item for value in source.get("traits") or () if (item := text(value, 180))],
+        "medals": medals, "timeline": timeline,
+    }
+
+
+def profile_label(evidence):
+    return evidence.get("rank") or BRANCH_LABELS.get(evidence.get("branch"))
+
+
+def offline_assessment(evidence):
+    name = evidence["name"]
+    lines = [f"The personnel register identifies {name}" +
+             (f" as {label}." if (label := profile_label(evidence)) else ".")]
+    if status := STATUS_LABELS.get(evidence["status"]):
+        lines.append(f"The record lists their service status as {status.lower()}.")
+    if posting := evidence["assignment"]:
+        if evidence["status"] in ("retired", "deceased"):
+            lines.append(f"The register retains the posting {posting}.")
+        else:
+            lines.append(f"The recorded posting is {posting}.")
+    if start := display_date(evidence["careerStartDate"]):
+        lines.append(f"Their recorded career start was {start}.")
+    paragraphs = [" ".join(lines)]
+    highlights = []
+    if specialty := evidence["specialty"]:
+        highlights.append(f"The record identifies {specialty} as their speciality.")
+    if medals := list(dict.fromkeys(row["name"] for row in evidence["medals"])):
+        highlights.append(f"Recorded honours include {', '.join(medals[:3])}.")
+    if evidence["timeline"]:
+        highlights.append("The career chronology lists the dated entries retained in the save.")
+    if highlights:
+        paragraphs.append(" ".join(highlights))
+    return paragraphs
+
+
+def hosted_assessment(evidence, model):
+    prompt = evidence | {key: evidence[key][:limit] for key, limit in (
+        ("skills", 16), ("traits", 12), ("medals", 12), ("timeline", 16),
+    )}
+    try:
+        reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
+    except AIProviderError as exc:
+        raise ArchiveError(exc.code, str(exc)) from exc
+    paragraphs = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
+    if not paragraphs:
+        raise ArchiveError("ai_response_invalid", "OpenAI returned no career assessment. Try again or choose offline writing.")
+    return paragraphs, {"model": reply["model"], "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
+
+
+def evidence_sections(evidence):
+    service = [("Service branch", BRANCH_LABELS.get(evidence["branch"])), ("Rank", evidence["rank"]),
+               ("Service status", STATUS_LABELS.get(evidence["status"])), ("Posting", evidence["assignment"]),
+               ("Speciality", evidence["specialty"]), ("Homeworld", evidence["homeworld"]),
+               ("Education", evidence["education"]), ("Health", evidence["health"]),
+               ("Career start", display_date(evidence["careerStartDate"])),
+               ("Retirement", display_date(evidence["retirementDate"])), ("Death", display_date(evidence["deathDate"]))]
+    if (age := evidence["ageYears"]) is not None:
+        age_label = "Age at snapshot" if evidence["status"] == "active" else "Age at end of service"
+        service.append((age_label, quantity(age, "years")))
+    if (rating := evidence["administrationRating"]) is not None:
+        service.append(("Administration rating", quantity(rating)))
+    sections = [section("Personnel record", "record", *[f"{label} · {value}" for label, value in service if value])]
+    skills = [f"{row['name']} · {quantity(row['value'], row['unit'])}" for row in evidence["skills"]]
+    if skills:
+        sections.append(section("Recorded skills and bonuses", "record", *limited(skills, 24)))
+    if evidence["traits"]:
+        sections.append(section("Recorded personality traits", "record", *limited(evidence["traits"], 24)))
+    medals = []
+    for row in evidence["medals"]:
+        count = row["count"]
+        medal = f"{row['name']} × {quantity(count)}" if count is not None and count > 1 else row["name"]
+        medals.append(" · ".join(filter(None, (display_date(row["date"]), medal, row.get("reason"), row["description"]))))
+    if medals:
+        sections.append(section("Honours", "record", *limited(medals, 24)))
+    history = [" · ".join(filter(None, (display_date(row["date"]), row["description"]))) for row in evidence["timeline"]]
+    sections.append(section("Career chronology", "record", *limited(history, 40)) if history else
+                    section("Career chronology", "record", "No career entries were available in this snapshot."))
+    return sections
+
+
+def compose(evidence, imprint, provider, model, generated_at):
+    brand, identity = imprint["branding"], imprint["civilisationIdentity"]
+    provenance = {"observations": "Synced Aurora commander and career records", "composition": "Offline template"}
+    if provider == "openai":
+        assessment, ai = hosted_assessment(evidence, model)
+        model = ai["model"]
+        provenance.update({"composition": "AI-assisted personnel assessment", "ai": ai})
+    else:
+        assessment = offline_assessment(evidence)
+    briefing = [{"label": label, "value": value} for label, value in (
+        ("Snapshot", display_date(evidence["snapshotDate"])), ("Rank or branch", profile_label(evidence)),
+        ("Status", STATUS_LABELS.get(evidence["status"])), ("Posting", evidence["assignment"]),
+    ) if value]
+    name = evidence["name"]
+    return imprint | {
+        "schemaVersion": 1, "kind": "commander", "targetKind": "commander", "gameDate": evidence["snapshotDate"],
+        "commanderName": name, "template": TEMPLATE, "reportType": REPORT_TYPE, "title": f"{name} · {REPORT_TYPE}",
+        "headline": name, "subtitle": profile_label(evidence) or "Personnel record",
+        "issuer": brand.get("name") or identity.get("raceTitle") or "Galactic Exploration Archive",
+        "directorate": brand.get("department") or brand.get("organisation") or "Personnel Service",
+        "generatedAtUtc": generated_at, "evidence": evidence, "briefing": briefing, "provenance": provenance,
+        "provider": provider, "model": model, "artworkTitle": "Commander portrait",
+        "artworkCaption": "An illustration from the commander’s gallery. Physical appearance is interpretive.",
+        "sections": [section("Career assessment", "account", *assessment), *evidence_sections(evidence)],
+    }
+
+
+def render(document, picture, emblem):
+    try:
+        return render_event_pdf(document, artwork=picture, emblem=emblem)
+    except ArchiveError as exc:
+        if exc.code == "report_render_failed":
+            raise ArchiveError(exc.code, "The commander report could not be rendered.") from exc
+        raise

@@ -5,6 +5,7 @@ const iconPaths = {
   system: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v2.5m0 16v2.5M1.5 12H4m16 0h2.5"/>',
   naval: '<path d="M12 3v12m-3-9h6M4 12c0 5 3 8 8 9 5-1 8-4 8-9m-16 0 3 3m13-3-3 3"/><circle cx="12" cy="3" r="1.5"/>',
   fleet: '<path d="m12 3 8 14-8-3-8 3 8-14Zm0 11v7M8 20l4 1 4-1"/>',
+  commanders: '<circle cx="12" cy="7" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2m-10-1 2.5-2 2.5 2"/>',
   events: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
   history: '<path d="M3.5 4.5h17v15h-17zM3.5 9h17M8 2.5v4m8-4v4M8 13h2m4 0h2m-8 3h2m4 0h2"/>',
   search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/>',
@@ -107,6 +108,8 @@ const pages = {
   system: { title: 'System Explorer', label: 'System Explorer', icon: 'system' },
   colonies: { title: 'Colonies', label: 'Colonies', icon: 'colonies' },
   naval: { title: 'Naval Organisation', label: 'Naval Organisation', icon: 'naval' },
+  'ship-class': { title: 'Ship Classes', label: 'Ship Classes', icon: 'fleet', subItem: true },
+  commanders: { title: 'Commanders', label: 'Commanders', icon: 'commanders' },
   events: { title: 'Events', label: 'Events', icon: 'events' },
   history: { title: 'Historical Archive', label: 'Historical Archive', icon: 'history' },
   search: { title: 'Archive Search', label: 'Search', icon: 'search' },
@@ -163,7 +166,7 @@ function sidebar(state, page, apiCredits) {
   return `<aside class="sidebar">
     <div class="brand">${mark()}<span>Galactic Exploration<br><strong>Archive</strong></span></div>
     <nav class="nav" aria-label="Archive sections">
-      ${Object.entries(pages).map(([id, item]) => `<button type="button" class="nav-item" data-action="navigate" data-page="${id}" aria-label="${item.label}${id === 'notifications' && unread ? `, ${unread} unread` : ''}" title="${item.label}" ${page === id ? 'aria-current="page"' : ''}>${icon(item.icon, 19)}<span>${item.label}</span>${id === 'notifications' && unread ? `<span class="notification-count" aria-hidden="true">${number(unread)}</span>` : ''}</button>`).join('')}
+      ${Object.entries(pages).map(([id, item]) => `<button type="button" class="nav-item${item.subItem ? ' nav-sub-item' : ''}" data-action="navigate" data-page="${id}" aria-label="${item.label}${id === 'notifications' && unread ? `, ${unread} unread` : ''}" title="${item.label}" ${page === id ? 'aria-current="page"' : ''}>${icon(item.icon, 19)}<span>${item.label}</span>${id === 'notifications' && unread ? `<span class="notification-count" aria-hidden="true">${number(unread)}</span>` : ''}</button>`).join('')}
     </nav>
     <div class="sidebar-footer">
       <div class="sidebar-empire" title="${escapeText(name)}">${icon('shield', 18)}<span>${escapeText(name)}</span></div>
@@ -435,6 +438,10 @@ function pageContent(state, view) {
     case 'ship': return '<div id="ship-view" class="exploration-mount"></div>';
     case 'ship-report': return '<div id="ship-report-view" class="exploration-mount"></div>';
     case 'colony-report': return '<div id="colony-report-view" class="exploration-mount"></div>';
+    case 'commanders': return '<div id="commanders-view" class="exploration-mount"></div>';
+    case 'commander-report': return '<div id="commander-report-view" class="exploration-mount"></div>';
+    case 'ship-class': return '<div id="ship-class-view" class="exploration-mount"></div>';
+    case 'ship-class-report': return '<div id="ship-class-report-view" class="exploration-mount"></div>';
     case 'search': return '<div id="search-view" class="exploration-mount"></div>';
     case 'notifications': return '<div id="notifications-view" class="exploration-mount"></div>';
     case 'artwork': return '<div id="artwork-view" class="exploration-mount"></div>';
@@ -445,12 +452,16 @@ function pageContent(state, view) {
 export function app(state, view) {
   const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', 'fleet-report': 'Fleet report',
     ship: 'Ship details', 'ship-report': 'Ship report', 'colony-report': 'Colony report',
-    artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork', colony: 'Colony artwork' })[view.artworkKind] ?? 'Archive artwork',
+    'commander-report': 'Commander report', 'ship-class-report': 'Ship class report',
+    artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork', colony: 'Colony artwork',
+      commander: 'Commander artwork', 'ship-class': 'Ship class artwork' })[view.artworkKind] ?? 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? (pages[view.page] ?? pages.dashboard).title;
   const activePage = { dossier: 'system', 'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
     ship: 'naval', 'ship-report': 'naval', 'colony-report': 'colonies',
-    artwork: ({ event: 'events', fleet: 'naval', ship: 'naval', colony: 'colonies' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
+    'commander-report': 'commanders', 'ship-class-report': 'ship-class',
+    artwork: ({ event: 'events', fleet: 'naval', ship: 'naval', colony: 'colonies',
+      commander: 'commanders', 'ship-class': 'ship-class' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
     ${sidebar(state, activePage, view.apiCredits)}
     <main class="main">

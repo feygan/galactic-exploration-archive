@@ -1,4 +1,5 @@
 import { escapeText as e, icon } from './views.js';
+import { commanderLink } from './commanders.js';
 
 const listPageSize = 60;
 const detailPageSize = 30;
@@ -136,8 +137,8 @@ function treeRow({ node, depth }, model, expanded, selected, searching) {
     + (meta ? '<small>' + e(meta) + '</small>' : '') + '</span></button></li>';
 }
 
-function fact(label, value) {
-  return value ? '<div><dt>' + e(label) + '</dt><dd>' + e(value) + '</dd></div>' : '';
+function fact(label, value, commanderId) {
+  return value ? '<div><dt>' + e(label) + '</dt><dd>' + commanderLink(value, commanderId) + '</dd></div>' : '';
 }
 
 function factsMarkup(facts) {
@@ -204,7 +205,7 @@ function commandMarkup(node, limit) {
     fact('Headquarters', availableLocation(node))
     + fact('Command type', node.commandType)
     + fact('Minimum rank', node.rankName || node.rankAbbreviation)
-    + fact('Commander', commander)
+    + fact('Commander', commander, node.commanderId)
     + fact('Assignment priority', measure(node.commandPriority, ''))
     + fact('Automatic assignment', node.autoAssign == null ? '' : node.autoAssign ? 'Enabled' : 'Disabled')
     + fact('Assignment bonuses', node.assignmentBonuses?.join(', '))
@@ -218,7 +219,7 @@ function fleetOverview(node, fleet, detail, coverage, limit) {
   const nextDestination = nextOrder ? [nextOrder.destination, nextOrder.action].filter(Boolean).join(' · ') : '';
   const facts = fact('Location', availableLocation(fleet))
     + fact('Shipping line', fleet.shippingLineName)
-    + fact('Commander', [fleet.commanderRankName, fleet.commanderName].filter(Boolean).join(' '))
+    + fact('Commander', [fleet.commanderRankName, fleet.commanderName].filter(Boolean).join(' '), fleet.commanderId)
     + fact('Speed', measure(fleet.speedKmS, ' km/s'))
     + fact('Fuel', level(fleet.fuelLitres, fleet.fuelCapacityLitres, ' L'))
     + fact('Maintenance supplies', level(fleet.maintenanceSupplies, fleet.maintenanceCapacity))
@@ -247,7 +248,7 @@ function rosterMarkup(list, limit) {
         ? '<button type="button" class="naval-ship-link" data-naval-action="ship" data-naval-key="' + ship.shipId + '">'
           + e(ship.name) + icon('chevron', 13) + '</button>' : e(ship.name);
       return '<tr><th scope="row">' + name + '</th><td>' + e(ship.className || '-')
-        + '</td><td>' + e(commander || '—') + '</td></tr>';
+        + '</td><td>' + commanderLink(commander || '-', ship.commanderId) + '</td></tr>';
     }).join('')
     + '</tbody></table></div>' + detailMore(list.length, limit);
 }
@@ -325,8 +326,8 @@ function messageCard(title, text, action = '', error = false) {
     + '<p>' + e(text) + '</p>' + action + '</section>';
 }
 
-export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArtwork, onOpenShip }) {
-  let root, tree, detail, revision, campaignKey, showCivilianShipping, model, selected;
+export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArtwork, onOpenShip, onOpenCommander }) {
+  let root, tree, detail, revision, campaignKey, showCivilianShipping, model, selected, pendingTargetKey;
   let indexSequence = 0, detailSequence = 0;
   let query = '', tab = 'overview', listLimit = listPageSize, detailLimit = detailPageSize;
   let detailError = '';
@@ -413,6 +414,13 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
     for (const key of expanded) {
       if (!model.nodes.has(key)) expanded.delete(key);
     }
+    const missingPosting = pendingTargetKey && !model.nodes.has(pendingTargetKey);
+    if (pendingTargetKey && !missingPosting) {
+      selected = pendingTargetKey;
+      tab = 'overview';
+      expanded.add(selected);
+    }
+    pendingTargetKey = null;
     if (!model.nodes.has(selected)) {
       selected = model.roots[0]?.key;
       tab = 'overview';
@@ -428,6 +436,7 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
       + (data.coverage?.commands === false ? '<p class="naval-empty">Command records are unavailable.</p>' : '')
       + (data.coverage?.fleets === false ? '<p class="naval-empty">Fleet records are unavailable.</p>' : '')
       + (unclassified ? '<p class="naval-empty">' + e(unclassified) + '</p>' : '')
+      + (missingPosting ? '<p class="naval-empty" role="status">This posting is unavailable in the current naval view.</p>' : '')
       + '<div class="naval-tree-body" data-naval-tree></div></section><div data-naval-detail></div></div>';
     tree = root.querySelector('[data-naval-tree]');
     detail = root.querySelector('[data-naval-detail]');
@@ -479,6 +488,11 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
   }
 
   function handleClick(event) {
+    const commander = event.target.closest('[data-commander-link]');
+    if (commander) {
+      onOpenCommander?.(Number(commander.dataset.commanderLink));
+      return;
+    }
     const button = event.target.closest('button[data-naval-action]');
     if (!button) return;
     const { navalAction: action, navalKey: key, navalTab: tabKey } = button.dataset;
@@ -569,12 +583,14 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
     detailSequence++;
   }
 
-  function mount(element, { revision: nextRevision, campaignKey: nextCampaign, showCivilianShipping: nextShipping } = {}) {
-    if (element === root && nextRevision === revision && nextCampaign === campaignKey && nextShipping === showCivilianShipping) return;
+  function mount(element, { revision: nextRevision, campaignKey: nextCampaign, showCivilianShipping: nextShipping, targetKey } = {}) {
+    if (element === root && nextRevision === revision && nextCampaign === campaignKey && nextShipping === showCivilianShipping && !targetKey) return;
     unmount();
     root = element;
     revision = nextRevision;
     showCivilianShipping = nextShipping;
+    pendingTargetKey = targetKey;
+    if (targetKey) query = '';
     if (nextCampaign !== campaignKey) {
       selected = null;
       query = '';

@@ -10,8 +10,11 @@ const sizes = [
   ['1024x1536', 'Portrait · 1024 × 1536'], ['auto', 'Automatic'],
 ];
 const qualities = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['auto', 'Automatic']];
-const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot', ship: 'Ship snapshot', colony: 'Colony snapshot' };
-const snapshotSources = new Set(['fleet', 'ship', 'colony']);
+const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot', ship: 'Ship snapshot', colony: 'Colony snapshot',
+  'ship-class': 'Class design', commander: 'Commander record' };
+const snapshotSources = new Set(['fleet', 'ship', 'colony', 'ship-class', 'commander']);
+const shipGalleries = new Set(['ship', 'ship-class']);
+const galleryLabels = { 'ship-class': 'ship class', commander: 'commander' };
 const icons = {
   back: '<path d="M19 12H5m5-5-5 5 5 5"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.4"/><path d="m4 17 5-5 4 4 2-2 5 5"/>',
@@ -52,7 +55,7 @@ function errorText(error) {
 
 function overview(record) {
   const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork', fleet: 'Fleet artwork',
-    ship: 'Ship artwork', colony: 'Colony artwork' }[record.targetKind];
+    ship: 'Ship artwork', 'ship-class': 'Class artwork', colony: 'Colony artwork', commander: 'Commander artwork' }[record.targetKind];
   const when = date(record.gameDate, true);
   const location = record.targetKind === 'colony' ? record.bodyName || record.systemName : record.systemName;
   const summary = record.summary || (record.targetKind === 'colony' ? record.colonyType : '');
@@ -72,21 +75,25 @@ function artworkList(record, entry) {
       '<div class="dossier-artwork-list">' + record.artwork.map(item =>
         '<button type="button" data-record-artwork-id="' + escape(item.id) + '" aria-pressed="' + (entry?.id === item.id) + '">' +
         icon('image') + '<span><strong>' + escape(item.title ?? item.name) + '</strong><small>' +
+        (item.id === record.classStandardArtworkId ? 'Class standard · ' : '') +
         escape(item.model || 'Imported image') + (item.createdAt ? ' · ' + escape(date(item.createdAt)) : '') +
         '</small></span></button>').join('') + '</div>' : '') + '</aside>';
 }
 
 function artworkDisplay(record, entry, canUseInReport) {
   if (!entry) return '<section class="dossier-artwork-preview"><div class="dossier-empty">' + icon('image', 30) +
-    '<h3>No artwork linked</h3><p>Import an image or prepare an illustration prompt for this record.</p></div></section>';
+    '<h3>' + (record.classStandard && record.targetKind === 'ship' ? 'No individual ship artwork' : 'No artwork linked') +
+    '</h3><p>Import an image or prepare an illustration prompt for this record.</p></div></section>';
   const settings = entry.settings || {};
   const style = record.styles?.find(item => item.id === settings.style)?.label;
   const theme = record.themes?.find(item => item.id === settings.theme)?.label;
+  const biosphere = record.biospheres?.find(item => item.id === settings.biosphere)?.label;
   const dimensions = Number.isFinite(settings.width) && Number.isFinite(settings.height) ?
     settings.width + ' × ' + settings.height : '';
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
-    [record.targetKind === 'ship' ? 'Artwork type' : 'Style', style], ['Visual theme', theme],
+    [shipGalleries.has(record.targetKind) ? 'Artwork type' : 'Style', style],
+    [record.targetKind === 'colony' ? 'Settlement theme' : 'Visual theme', theme], ['Biosphere treatment', biosphere],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
   ].filter(([, value]) => value).map(([key, value]) =>
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
@@ -95,13 +102,30 @@ function artworkDisplay(record, entry, canUseInReport) {
     '<div class="dossier-artwork-meta"><h3>' + escape(entry.title ?? entry.name) + '</h3><dl>' + metadata + '</dl>' +
     (entry.prompt ? '<details><summary>Saved prompt</summary><p class="record-artwork-prompt-text">' + escape(entry.prompt) + '</p></details>' : '') +
     savedReferences(settings.classReferences) +
+    artworkStandard(record, entry) +
     '<div class="dossier-artwork-actions">' +
-    (canUseInReport ? action('use-in-report', 'Use in ' + record.targetKind + ' report', 'image', 'dossier-primary') : '') +
+    (canUseInReport ? action('use-in-report', 'Use in ' + (galleryLabels[record.targetKind] ?? record.targetKind) + ' report', 'image', 'dossier-primary') : '') +
     action('export', 'Export image', 'download') +
     action('external', 'Open externally', 'external') +
     action('rename', 'Rename artwork', 'rename') +
     action('delete', 'Delete artwork', 'trash', 'dossier-quiet') +
     (entry.prompt && record.canPrepareArtwork !== false ? action('reuse', 'Reuse prompt', 'generate') : '') + '</div></div></section>';
+}
+
+function artworkStandard(record, entry) {
+  if (!shipGalleries.has(record.targetKind) || !Number.isSafeInteger(record.classId)) return '';
+  const savedClass = entry.shipArtworkTarget?.classId;
+  if (savedClass != null && savedClass !== record.classId) return '';
+  return '<label class="check-line"><input type="checkbox" data-class-artwork-standard' +
+    (record.classStandardArtworkId === entry.id ? ' checked' : '') + '> Use as class standard</label>';
+}
+
+function classStandardPanel(record) {
+  const standard = record.targetKind === 'ship' ? record.classStandard : null;
+  if (!standard) return '';
+  return '<details class="record-class-standard"' + (record.artwork.length ? '' : ' open') +
+    '><summary>Class standard artwork</summary><p>' +
+    escape(standard.title ?? standard.name) + '</p><div data-class-standard-preview></div></details>';
 }
 
 function savedReferences(references) {
@@ -141,12 +165,13 @@ function classReferencesMarkup(record, draft) {
       if (Number.isSafeInteger(reference.classId) && candidates.length > 1) {
         return '<label>' + name + '<select name="referenceArtworkId" data-fleet-reference-class="' +
           escape(reference.classId) + '">' + options(candidates.map(item => [item.artworkId,
-          [item.artworkName, item.shipName, item.legacy ? 'Matched from older artwork' : ''].filter(Boolean).join(' · ')]),
+          [item.artworkName, item.classStandard ? 'Class standard' : item.shipName,
+            item.legacy ? 'Matched from older artwork' : ''].filter(Boolean).join(' · ')]),
           selected) + '</select></label>';
       }
       return '<div><strong>' + name + '</strong><p class="dossier-muted">' +
         escape(reference.artworkName || 'No saved class reference') +
-        (reference.legacy ? ' (matched from older artwork)' : '') + '</p></div>';
+        (reference.classStandard ? ' (class standard)' : reference.legacy ? ' (matched from older artwork)' : '') + '</p></div>';
     }).join('') + '</div>';
 }
 
@@ -163,18 +188,22 @@ function studio(record, draft) {
   const source = reports.length ? '<label>Illustration source<select name="sourceReportId">' +
     options([...liveSources, ...reports.map(report => [report.id, report.title])], draft.sourceReportId ?? '') + '</select></label>' : '';
   const context = generationContext(record.targetKind, draft.sourceReportId);
-  const theme = record.themes?.length ? '<label>Visual theme<select name="theme">'
+  const theme = record.themes?.length ? '<label>' + (record.targetKind === 'colony' ? 'Settlement theme' : 'Visual theme') + '<select name="theme">'
     + options(record.themes.map(item => [item.id, item.label]), draft.theme) + '</select></label>' : '';
-  const styleLabel = record.targetKind === 'ship' ? 'Artwork type' : 'Visual style';
+  const biosphere = record.biospheres?.length ? '<label>Biosphere treatment<select name="biosphere">'
+    + options(record.biospheres.map(item => [item.id, item.label]), draft.biosphere) + '</select></label>' : '';
+  const styleLabel = shipGalleries.has(record.targetKind) ? 'Artwork type' : 'Visual style';
   return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
     '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
     '<form class="dossier-artwork-form" data-record-artwork-form>' +
     '<div class="dossier-artwork-fields' + (theme ? ' record-artwork-themed' : '') + '">' +
-    '<label>' + styleLabel + '<select name="style">' + options(record.styles.map(item => [item.id, item.label]), draft.style) + '</select></label>' + theme +
+    '<label>' + styleLabel + '<select name="style">' + options(record.styles.map(item => [item.id, item.label]), draft.style) + '</select></label>' + theme + biosphere +
     '<label>Image size<select name="size">' + options(sizes, draft.size) + '</select></label>' +
     '<label>Quality<select name="quality">' + options(qualities, draft.quality) + '</select></label></div>' + source +
     (record.targetKind === 'fleet' ? '<section data-fleet-class-references>' + classReferencesMarkup(record, draft) + '</section>' : '') +
-    (record.targetKind === 'ship' ? '<p class="dossier-muted" data-ship-schematic-note' +
+    (record.targetKind === 'colony' ? '<p class="dossier-muted" data-survey-biosphere-summary' +
+      (record.surveyBiosphereSummary ? '' : ' hidden') + '>' + escape(record.surveyBiosphereSummary) + '</p>' : '') +
+    (shipGalleries.has(record.targetKind) ? '<p class="dossier-muted" data-ship-schematic-note' +
       (draft.style === 'ship-schematic' ? '' : ' hidden') + '>The Archive adds recorded class figures and component names to the generated drawing.</p>' : '') +
     '<label>Image prompt<textarea name="prompt" rows="7" maxlength="4000" required>' + escape(draft.prompt) + '</textarea></label>' +
     '<div class="dossier-artwork-actions">' + action('prepare', 'Load prepared prompt', 'generate') +
@@ -190,6 +219,8 @@ function generationContext(kind, reportId) {
   if (kind === 'event') return ' with the selected event evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'fleet') return ' with the synced fleet evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'ship') return ' with the synced ship and class evidence' + (reportId ? ' and report passage' : '');
+  if (kind === 'ship-class') return ' with the class design evidence' + (reportId ? ' and report passage' : '');
+  if (kind === 'commander') return ' with the selected career evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'colony') return ' with the selected colony type and facility evidence' + (reportId ? ' and report passage' : '');
   return kind === 'star' ? ' with the selected star’s catalogue details' : '';
 }
@@ -208,11 +239,12 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   let previewVersion = 0;
   let promptVersion = 0;
   let classReferenceVersion = 0;
+  let creativeSourceVersion = 0;
   const find = selector => container?.querySelector(selector);
   const selected = () => album?.artwork.find(item => item.id === selectedId);
   const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
-  const freshDraft = () => ({ style: '', theme: null, size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
-    sourceReportId: undefined, preparedPrompt: null, referenceArtworkIds: {} });
+  const freshDraft = () => ({ style: '', theme: null, biosphere: null, size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
+    sourceReportId: undefined, preparedPrompt: null, referenceArtworkIds: {}, explicitTheme: false, explicitBiosphere: false });
 
   function referenceOptions() {
     if (scope.targetKind !== 'fleet' || !Array.isArray(album.classReferences) || !classReferencesReady(album, draft)) return {};
@@ -256,6 +288,26 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     });
   }
 
+  async function refreshColonyCreativeOptions() {
+    const scopeAttempt = scopeVersion;
+    const version = ++creativeSourceVersion;
+    const sourceReportId = draft.sourceReportId;
+    const prepareAgain = !draft.prompt || draft.prompt === draft.preparedPrompt;
+    await act('Reading illustration source.', async () => {
+      const refreshed = await request('recordArtwork', { ...target(), sourceReportId });
+      if (scopeAttempt !== scopeVersion || version !== creativeSourceVersion || sourceReportId !== draft.sourceReportId) return false;
+      const theme = draft.explicitTheme ? draft.theme : refreshed.defaultTheme;
+      const biosphere = draft.explicitBiosphere ? draft.biosphere : refreshed.defaultBiosphere;
+      adopt(refreshed);
+      draft.theme = theme;
+      draft.biosphere = biosphere;
+      draw();
+      find('[name="sourceReportId"]')?.focus();
+      if (prepareAgain && (!draft.prompt || draft.prompt === draft.preparedPrompt)) prompt({ focus: false });
+      return true;
+    });
+  }
+
   function feedback(message = '', failed = false) {
     notice = message;
     noticeError = failed;
@@ -284,14 +336,15 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     }
     if (!album.styles.some(style => style.id === draft.style)) draft.style = album.defaultStyle;
     if (!album.themes?.some(theme => theme.id === draft.theme)) draft.theme = album.defaultTheme ?? null;
+    if (!album.biospheres?.some(option => option.id === draft.biosphere)) draft.biosphere = album.defaultBiosphere ?? null;
     if (newest || !selected()) selectedId = album.artwork[0]?.id ?? null;
   }
 
   function draw() {
     previewVersion += 1;
     const backTo = { 'event-report': 'event report', 'fleet-report': 'fleet report', 'ship-report': 'ship report',
-      'colony-report': 'colony report' }[scope.returnPage] ??
-      (scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : scope.targetKind);
+      'colony-report': 'colony report', 'ship-class-report': 'ship class report', 'commander-report': 'commander report' }[scope.returnPage] ??
+      (scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : galleryLabels[scope.targetKind] ?? scope.targetKind);
     const back = action('back', 'Back to ' + backTo, 'back', 'dossier-quiet');
     const head = '<div class="dossier-page record-artwork-page"><header class="dossier-shell-top">' + back + '</header>';
     if (!album) {
@@ -305,14 +358,25 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       '<div class="dossier-artwork-gallery">' + artworkDisplay(album, entry,
         scope.targetKind !== 'system' && album.canPrepareArtwork !== false && onUseInReport) +
       artworkList(album, entry) + '</div>' +
-      studio(album, draft) + '<dialog class="dossier-dialog" aria-labelledby="record-artwork-confirm-title" data-record-artwork-confirm></dialog></div>';
+      classStandardPanel(album) + studio(album, draft) + '<dialog class="dossier-dialog" aria-labelledby="record-artwork-confirm-title" data-record-artwork-confirm></dialog></div>';
     feedback(notice, noticeError);
     if (entry) void showImage(entry);
+    const standard = album.targetKind === 'ship' ? album.classStandard : null;
+    const details = find('.record-class-standard');
+    if (details && standard?.id && Number.isSafeInteger(standard.classId)) {
+      function loadStandard() {
+        if (!details.open || !details.isConnected) return;
+        details.removeEventListener('toggle', loadStandard);
+        void showImage(standard, '[data-class-standard-preview]', { targetKind: 'ship-class', targetId: standard.classId });
+      }
+      if (details.open) loadStandard();
+      else details.addEventListener('toggle', loadStandard);
+    }
   }
 
-  async function showImage(entry) {
+  async function showImage(entry, selector = '[data-record-artwork-preview]', subject = target()) {
     const attempt = previewVersion;
-    const panel = find('[data-record-artwork-preview]');
+    const panel = find(selector);
     if (!panel) return;
     let rendered;
     const fallback = () => {
@@ -322,7 +386,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       panel.replaceChildren(message);
     };
     try {
-      const artifact = await previewFile({ ...target(), fileId: entry.id });
+      const artifact = await previewFile({ ...subject, fileId: entry.id });
       if (attempt !== previewVersion) return;
       rendered = document.createElement('img');
       rendered.alt = entry.title ?? entry.name ?? 'Linked artwork';
@@ -374,7 +438,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   function prompt({ focus = true } = {}) {
     const attempt = scopeVersion;
     const version = ++promptVersion;
-    const { style, theme, sourceReportId } = draft;
+    const { style, theme, biosphere, sourceReportId } = draft;
     const references = referenceOptions();
     const referenceVersion = classReferenceVersion;
     const field = find('[name="prompt"]');
@@ -384,9 +448,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     }
     const prior = draft.prompt;
     const current = () => attempt === scopeVersion && version === promptVersion &&
-      draft.prompt === prior && draft.style === style && draft.theme === theme && draft.sourceReportId === sourceReportId;
+      draft.prompt === prior && draft.style === style && draft.theme === theme && draft.biosphere === biosphere && draft.sourceReportId === sourceReportId;
     async function prepare() {
-      const result = await request('recordArtworkPrompt', { ...target(), style, ...(theme ? { theme } : {}), sourceReportId, ...references });
+      const result = await request('recordArtworkPrompt', { ...target(), style, ...(theme ? { theme } : {}),
+        ...(biosphere ? { biosphere } : {}), sourceReportId, ...references });
       if (attempt === scopeVersion && referenceVersion === classReferenceVersion) adoptClassReferences(result);
       if (!current()) return false;
       draft.prompt = draft.preparedPrompt = result.prompt;
@@ -484,9 +549,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       case 'cancel': find('[data-record-artwork-confirm]').close(); break;
       case 'confirm': {
         find('[data-record-artwork-confirm]').close();
-        const { style, theme, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
+        const { style, theme, biosphere, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
         update('generateRecordArtwork', {
-          style, ...(theme ? { theme } : {}), size, quality, prompt: value, previousArtworkId, sourceReportId, ...referenceOptions(),
+          style, ...(theme ? { theme } : {}), ...(biosphere ? { biosphere } : {}), size, quality,
+          prompt: value, previousArtworkId, sourceReportId, ...referenceOptions(),
           confirmRegeneration: album.artwork.length > 0,
         }, 'Generating image.', 'Image generated and linked.');
         break;
@@ -507,6 +573,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         } else if (scope.targetKind === 'colony' && item) {
           onUseInReport?.({ colonyId: scope.targetId, artworkId: item.id,
             reportId: scope.sourceReportId ?? draft.sourceReportId });
+        } else if (scope.targetKind === 'ship-class' && item) {
+          onUseInReport?.({ classId: scope.targetId, artworkId: item.id, reportId: scope.sourceReportId ?? draft.sourceReportId });
+        } else if (scope.targetKind === 'commander' && item) {
+          onUseInReport?.({ commanderId: scope.targetId, artworkId: item.id, reportId: scope.sourceReportId ?? draft.sourceReportId });
         }
         break;
       }
@@ -522,6 +592,12 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         draft.previousArtworkId = entry.id;
         if (album.styles.some(item => item.id === entry.settings?.style)) draft.style = entry.settings.style;
         if (album.themes?.some(item => item.id === entry.settings?.theme)) draft.theme = entry.settings.theme;
+        if (album.biospheres?.some(item => item.id === entry.settings?.biosphere)) draft.biosphere = entry.settings.biosphere;
+        if (album.targetKind === 'colony') {
+          draft.explicitTheme = entry.settings?.theme != null;
+          draft.explicitBiosphere = entry.settings?.biosphere != null;
+          void refreshColonyCreativeOptions();
+        }
         if (sizes.some(([id]) => id === entry.settings?.size)) draft.size = entry.settings.size;
         const quality = entry.settings?.requestedQuality || entry.settings?.quality;
         if (qualities.some(([id]) => id === quality)) draft.quality = quality;
@@ -543,22 +619,47 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
 
   function edit(event) {
     const field = event.target;
+    if (field.matches('[data-class-artwork-standard]') && event.type === 'change') {
+      const entry = selected();
+      if (!entry || working) { field.checked = album?.classStandardArtworkId === entry?.id; return; }
+      const attempt = scopeVersion;
+      const enabled = field.checked;
+      field.disabled = true;
+      void act('Saving class standard.', async () => {
+        const result = await request('setShipClassStandard', { ...target(), fileId: entry.id, enabled });
+        if (attempt !== scopeVersion) return;
+        adopt(result);
+        draw();
+        find('[data-class-artwork-standard]')?.focus();
+      }, enabled ? 'Class standard saved.' : 'Class standard cleared.').finally(() => {
+        if (attempt === scopeVersion && field.isConnected) {
+          field.disabled = false;
+          field.checked = album.classStandardArtworkId === entry.id;
+        }
+      });
+      return;
+    }
     if (!field.closest('[data-record-artwork-form]')) return;
     if (field.name === 'prompt') promptVersion += 1;
-    if (['style', 'theme', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
-    if (field.name === 'style' && album.targetKind === 'ship') {
+    if (['style', 'theme', 'biosphere', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
+    if (album.targetKind === 'colony' && event.type === 'change') {
+      if (field.name === 'theme') draft.explicitTheme = true;
+      if (field.name === 'biosphere') draft.explicitBiosphere = true;
+    }
+    if (field.name === 'style' && shipGalleries.has(album.targetKind)) {
       find('[data-ship-schematic-note]').hidden = draft.style !== 'ship-schematic';
     }
     if (field.name === 'sourceReportId' && event.type === 'change') {
       draft.sourceReportId = field.value || null;
       draft.referenceArtworkIds = {};
       if (album.targetKind === 'fleet') refreshClassReferences();
+      if (album.targetKind === 'colony') { void refreshColonyCreativeOptions(); return; }
     }
     if (field.name === 'referenceArtworkId' && event.type === 'change') {
       draft.referenceArtworkIds[field.dataset.fleetReferenceClass] = field.value;
       classReferenceVersion += 1;
     }
-    if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) && ['sourceReportId', 'style', 'theme', 'referenceArtworkId'].includes(field.name) &&
+    if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) && ['sourceReportId', 'style', 'theme', 'biosphere', 'referenceArtworkId'].includes(field.name) &&
         (!draft.prompt || draft.prompt === draft.preparedPrompt)) prompt({ focus: false });
   }
 
@@ -585,6 +686,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     scopeVersion += 1;
     previewVersion += 1;
     classReferenceVersion += 1;
+    creativeSourceVersion += 1;
     listeners?.abort();
     find('[data-record-artwork-confirm]')?.close();
     container?.removeAttribute('aria-busy');

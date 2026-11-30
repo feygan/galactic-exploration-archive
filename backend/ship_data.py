@@ -131,14 +131,12 @@ def fitted_components(source, game_id, classes, definitions):
     return components
 
 
-def class_designs(source, game_id, race_id, class_ids):
+def class_designs(source, game_id, race_id):
     hulls = dimension(source, "FCT_HullDescription", "HullDescriptionID", "Description HullAbbr")
-    fields = "HullDescriptionID Commercial Notes " + " ".join(DESIGN_MEASUREMENTS.values())
+    fields = "HullDescriptionID Commercial Obsolete ClassShippingLineID Notes " + " ".join(DESIGN_MEASUREMENTS.values())
     classes = {}
     for row in owned_rows(source, CLASS_TABLE, "ShipClassID ClassName", fields, game_id, race_id):
         class_id = row["ShipClassID"]
-        if class_id not in class_ids:
-            continue
         measures = measurements(row, DESIGN_MEASUREMENTS)
         hull = hulls.get(row["HullDescriptionID"])
         speed, fuel, power, fuel_rate = (
@@ -154,6 +152,8 @@ def class_designs(source, game_id, race_id, class_ids):
             "hullAbbreviation": text(hull, "HullAbbr"),
             "notes": (text(row, "Notes") or "")[:4000] or None,
             "commercial": flag(row["Commercial"]),
+            "obsolete": flag(row["Obsolete"]),
+            "shippingLineId": row["ClassShippingLineID"] or None,
             "tonnage": ceil(tonnage) if tonnage is not None else None,
             "jumpDistanceKm": multiply(measures["jumpDistanceThousandsKm"], 1000),
             "crewDesignEfficiencyPercent": multiply(measures["crewDesignEfficiency"], 100),
@@ -245,12 +245,13 @@ def read_ship_snapshot(source, game_id, race_id, start_year, naval):
         "repairQueue": source.supports(REPAIR_TABLE, "GameID ShipID ComponentID RepairOrder"),
     }
     ships = ship_rows(source, game_id, race_id, start_year, naval["fleets"]) if coverage["hulls"] else {}
-    classes = class_designs(source, game_id, race_id, {ship["classId"] for ship in ships.values()})
+    classes = class_designs(source, game_id, race_id)
     definitions = stock_or_campaign(source, game_id)
     components = fitted_components(source, game_id, classes, definitions)
     damage_details(source, game_id, ships, definitions, coverage)
     return {
         "version": SHIP_SNAPSHOT_VERSION,
+        "catalogueComplete": True,
         "coverage": coverage,
         "ships": {str(key): value for key, value in ships.items()},
         "classes": {str(key): value for key, value in classes.items()},

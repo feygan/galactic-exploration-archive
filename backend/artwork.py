@@ -5,12 +5,14 @@ import json
 import re
 
 import colony_artwork
+import commander_artwork
 import dossier
 import event_artwork
 import fleet_artwork
 from exploration import ensure_visible
 from history import event_context, table_exists
 import ship_artwork
+import ship_class_artwork
 from source import ArchiveError
 
 
@@ -32,9 +34,12 @@ STYLES = {
     },
     "fleet": fleet_artwork.STYLES,
     "ship": ship_artwork.STYLES,
+    "ship-class": ship_artwork.STYLES,
     "colony": colony_artwork.STYLES,
+    "commander": commander_artwork.STYLES,
 }
-REPORT_GALLERIES = {"fleet": fleet_artwork, "ship": ship_artwork, "colony": colony_artwork}
+REPORT_GALLERIES = {"fleet": fleet_artwork, "ship": ship_artwork, "ship-class": ship_class_artwork,
+                    "colony": colony_artwork, "commander": commander_artwork}
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
 
@@ -105,9 +110,13 @@ def manifest(conn, record, request, *, resolved=None):
             detail["sourceReport"] = source_report
         if target_kind in REPORT_GALLERIES:
             detail["canPrepareArtwork"] = detail["currentSnapshot"] or bool(sources)
-    if target_kind == "ship":
+    if target_kind in ("ship", "ship-class"):
         detail["themes"] = [{"id": key, "label": label} for key, (label, _) in ship_artwork.THEMES.items()]
         detail["defaultTheme"] = ship_artwork.theme_value(None)
+        detail.update(ship_class_artwork.standard_metadata(conn, identity, detail))
+    if target_kind == "colony" and detail["canPrepareArtwork"]:
+        selection = colony_artwork.target(conn, record, target_id)
+        detail.update(colony_artwork.creative_options(conn, record, selection, requested_report))
     if target_kind == "fleet":
         detail["classReferences"] = []
         detail["classReferencesSourceReportId"] = None
@@ -148,11 +157,17 @@ def star_prompt(campaign, detail, style):
 
 def prompt(conn, record, request):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
-    if target_kind == "ship":
-        selection = ship_artwork.target(conn, record, target_id)
+    if target_kind == "commander":
+        selection = commander_artwork.target(conn, record, target_id)
+        style = style_value(target_kind, request.get("style"))
+        prepared, _source = commander_artwork.prepared_prompt(conn, record, selection, style, request.get("sourceReportId"))
+        return {"style": style, "prompt": prepared}
+    if target_kind in ("ship", "ship-class"):
+        gallery = REPORT_GALLERIES[target_kind]
+        selection = gallery.target(conn, record, target_id)
         style = style_value(target_kind, request.get("style"))
         theme = ship_artwork.theme_value(request.get("theme"))
-        prepared, _source, _evidence = ship_artwork.prepared_prompt(
+        prepared, _source, _evidence = gallery.prepared_prompt(
             conn, record, selection, style, theme, request.get("sourceReportId"),
         )
         return {"style": style, "theme": theme, "prompt": prepared}
@@ -168,8 +183,11 @@ def prompt(conn, record, request):
     if target_kind == "colony":
         selection = colony_artwork.target(conn, record, target_id)
         style = style_value(target_kind, request.get("style"))
-        prepared, _source = colony_artwork.prepared_prompt(conn, record, selection, style, request.get("sourceReportId"))
-        return {"style": style, "prompt": prepared}
+        prepared, _source, creative = colony_artwork.prepared_prompt(
+            conn, record, selection, style, request.get("sourceReportId"),
+            theme=request.get("theme"), biosphere=request.get("biosphere"),
+        )
+        return {"style": style, "prompt": prepared, "theme": creative["theme"], "biosphere": creative["biosphere"]}
     _identity, detail = context(conn, record, target_kind, target_id)
     style = style_value(target_kind, request.get("style"))
     if target_kind == "star":
@@ -215,8 +233,12 @@ def prepare_import(conn, record, request):
         asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
     elif identity[2] == "ship":
         asset["details"]["shipArtworkTarget"] = ship_artwork.source_label(conn, identity, detail, request.get("sourceReportId"))
+    elif identity[2] == "ship-class":
+        asset["details"]["shipClassArtworkTarget"] = ship_class_artwork.summary_label(detail)
     elif identity[2] == "colony":
         asset["details"]["colonyArtworkTarget"] = colony_artwork.summary_label(detail)
+    elif identity[2] == "commander":
+        asset["details"]["commanderArtworkTarget"] = commander_artwork.summary_label(detail)
     return identity, asset
 
 
@@ -251,9 +273,16 @@ def prepare_generation(conn, record, request):
     provider_prompt = artwork_prompt
     source_report = None
     ship_evidence = None
+    creative = None
     class_references = []
     provider_options = {"model": model, "size": size, "quality": quality}
-    if target_kind == "star":
+    if target_kind == "commander":
+        prepared, source_report = commander_artwork.prepared_prompt(
+            conn, record, report_selection, style, request.get("sourceReportId"),
+        )
+        if artwork_prompt != prepared:
+            provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the portrait brief above.\n{artwork_prompt}"
+    elif target_kind == "star":
         prepared = star_prompt(record["campaign"], detail, style)
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nUse this visual direction within the recorded details and constraints:\n{artwork_prompt}"
@@ -274,16 +303,17 @@ def prepare_generation(conn, record, request):
         if references:
             provider_options["references"] = references
             provider_prompt += fleet_artwork.reference_instructions(class_references)
-    elif target_kind == "ship":
+    elif target_kind in ("ship", "ship-class"):
         theme = ship_artwork.theme_value(request.get("theme"))
-        prepared, source_report, ship_evidence = ship_artwork.prepared_prompt(
+        prepared, source_report, ship_evidence = REPORT_GALLERIES[target_kind].prepared_prompt(
             conn, record, report_selection, style, theme, request.get("sourceReportId"),
         )
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the ship record above.\n{artwork_prompt}"
     elif target_kind == "colony":
-        prepared, source_report = colony_artwork.prepared_prompt(
+        prepared, source_report, creative = colony_artwork.prepared_prompt(
             conn, record, report_selection, style, request.get("sourceReportId"),
+            theme=request.get("theme"), biosphere=request.get("biosphere"),
         )
         if artwork_prompt != prepared:
             provider_prompt = f"{prepared}\n\nApply this visual direction where consistent with the colony record above.\n{artwork_prompt}"
@@ -294,7 +324,7 @@ def prepare_generation(conn, record, request):
         raise ArchiveError(exc.code, str(exc)) from exc
     content = generated["image_bytes"]
     suffix, mime, width, height = dossier.verify_art(content)
-    if target_kind == "ship" and style == "ship-schematic":
+    if target_kind in ("ship", "ship-class") and style == "ship-schematic":
         content = ship_artwork.design_plate(content, ship_evidence)
         suffix, mime, width, height = dossier.verify_art(content)
     settings = {
@@ -304,8 +334,10 @@ def prepare_generation(conn, record, request):
     }
     if previous_id:
         settings["previousArtworkId"] = previous_id
-    if target_kind == "ship":
+    if target_kind in ("ship", "ship-class"):
         settings["theme"] = theme
+    if creative is not None:
+        settings.update({key: creative[key] for key in ("theme", "biosphere")})
     if class_references:
         settings["classReferences"] = [{key: value for key, value in item.items() if key != "candidates"}
                                        for item in class_references]
@@ -320,8 +352,14 @@ def prepare_generation(conn, record, request):
         asset["details"]["fleetArtworkTarget"] = fleet_artwork.summary_label(detail)
     elif target_kind == "ship":
         asset["details"]["shipArtworkTarget"] = ship_artwork.summary_label(detail, ship_evidence)
+    elif target_kind == "ship-class":
+        asset["details"]["shipClassArtworkTarget"] = ship_class_artwork.summary_label(detail)
     elif target_kind == "colony":
         asset["details"]["colonyArtworkTarget"] = colony_artwork.summary_label(detail)
+    elif target_kind == "commander":
+        asset["details"]["commanderArtworkTarget"] = (
+            source_report["artworkTarget"] if source_report else commander_artwork.summary_label(detail)
+        )
     return identity, asset
 
 
@@ -354,10 +392,14 @@ def scoped_file(conn, selection, file_id):
     return row
 
 
-def selected_image(conn, record, target_kind, target_id, file_id):
+def selected_image(conn, record, target_kind, target_id, file_id, *, ship_class_id=None):
     if file_id in (None, ""):
         return None
     selection, _detail = context(conn, record, target_kind, target_id)
+    if target_kind == "ship" and ship_class_id is not None:
+        standard = ship_class_artwork.standard_metadata(conn, selection, {"classId": ship_class_id}).get("classStandard")
+        if standard and standard["id"] == file_id:
+            selection = (*selection[:2], "ship-class", str(ship_class_id))
     asset = scoped_file(conn, selection, file_id)
     if sha256(asset["payload"]).hexdigest() != asset["sha256"]:
         raise ArchiveError("file_unavailable", "The stored artwork failed its integrity check.")
@@ -383,4 +425,5 @@ def delete(conn, record, request):
     identity, detail = context(conn, record, request.get("targetKind"), request.get("targetId"))
     row = scoped_file(conn, identity, request.get("fileId"))
     conn.execute("DELETE FROM record_artwork WHERE id = ?", (row["id"],))
+    ship_class_artwork.remove_standard(conn, identity, row["id"])
     return manifest(conn, record, request, resolved=(identity, detail)), [{"id": row["id"], "suffix": row["suffix"]}]

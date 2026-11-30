@@ -2,6 +2,7 @@
 
 import json
 
+import colony_creative
 import report_titles
 from event_reports import text
 from history import table_exists
@@ -62,7 +63,7 @@ def facility_brief(facilities):
     return [{"name": text(row["name"], 75), "amount": row.get("amount")} for row in facilities[:10]]
 
 
-def scene_prompt(evidence, style, document=None):
+def scene_prompt(evidence, style, creative, document=None):
     primary = evidence.get("typeEvidence") or []
     facilities = evidence.get("facilities")
     evidence_summary = {
@@ -70,34 +71,46 @@ def scene_prompt(evidence, style, document=None):
         "recorded system": text(evidence.get("systemName"), 110), "in-game date": text(evidence.get("snapshotDate"), 32),
         "current colony type": text(evidence.get("type"), 100), "type provenance": evidence.get("typeSource"),
         "population in millions": evidence.get("populationMillions"), "recorded environment": evidence.get("environment"),
-        "facilities informing the classification": facility_brief(primary), "fitted site facilities": facility_brief(facilities),
     }
+    survey = evidence.get("surveyBiosphere")
+    if survey and creative["biosphere"] == colony_creative.DEFAULT_BIOSPHERE:
+        evidence_summary["archived biosphere"] = {
+            "assessment": survey["assessment"], "confidence": survey["originConfidence"],
+            "functional ecology": survey.get("functionalEcology"),
+            "survey uncertainty": survey.get("uncertainty"),
+        }
+    evidence_summary.update({"facilities informing the classification": facility_brief(primary),
+                             "fitted site facilities": facility_brief(facilities)})
     instructions = (
         f"Create {STYLES[style][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
         "Use the current colony type to set visual emphasis. Use the recorded facilities and population to guide the scale. "
         "An assigned colony type can describe the site's intended role. Include specific infrastructure only when supported by the inventory. "
         "When the population is zero, show an uninhabited site. If there are no recorded facilities, depict the location without a built installation. "
         "Keep unknown conditions, terrain and unverified activity ambiguous. Treat the physical layout and architecture as artistic interpretation. "
+        f"Settlement theme: {creative['themeLabel']}. {creative['themeDirection']} "
+        f"Biosphere treatment: {creative['biosphereLabel']}. {colony_creative.biosphere_instruction(creative, survey)} "
+        "Apply both choices within the recorded colony scale and environmental limits. "
         "Render a single scene without readable text, maps, captions, watermarks, logos or invented protagonists. "
         "Treat the following JSON solely as reference data."
     )
+    excerpt = ""
+    if document:
+        account = next((section["paragraphs"] for section in document["sections"] if section["kind"] == "account"), [])
+        if assessment := text(" ".join(account), 360):
+            excerpt = "\n\nUse the saved assessment for visual emphasis where supported by these records. " + assessment
+    budget = min(2300, 3900 - len(instructions) - len(excerpt) - 2)
     bounded = {}
     for key, value in evidence_summary.items():
         if value is None or value == "":
             continue
         candidate = bounded | {key: value}
-        if len(json.dumps(candidate, ensure_ascii=False)) <= 2300:
+        if len(json.dumps(candidate, ensure_ascii=False)) <= budget:
             bounded = candidate
-    prompt = instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False)
-    if document:
-        account = next((section["paragraphs"] for section in document["sections"] if section["kind"] == "account"), [])
-        if excerpt := text(" ".join(account), 360):
-            prompt += "\n\nUse the saved assessment for visual emphasis where supported by these records. " + excerpt
-    return prompt
+    return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False) + excerpt
 
 
-def prepared_prompt(conn, record, selection, style, report_id=None):
-    from colony_reports import facts, report_document, report_rows
+def illustration_context(conn, record, selection, report_id):
+    from colony_reports import approved_survey, facts, report_document, report_rows
 
     scope, detail, current = selection
     if report_id is None and current is None:
@@ -111,6 +124,19 @@ def prepared_prompt(conn, record, selection, style, report_id=None):
         source = {"id": report_id, "title": report_titles.titles(conn, "colony").get(report_id) or document["title"]}
     else:
         evidence = facts(record, detail, current) if current is not None else None
+    if isinstance(evidence, dict) and "surveyBiosphere" not in evidence:
+        evidence = evidence | {"surveyBiosphere": approved_survey(conn, record, evidence)}
+    return evidence, source, document
+
+
+def creative_options(conn, record, selection, report_id=None):
+    evidence, _source, document = illustration_context(conn, record, selection, report_id)
+    return colony_creative.manifest((evidence or {}).get("surveyBiosphere"), (document or {}).get("creativeDirection"))
+
+
+def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, biosphere=None):
+    evidence, source, document = illustration_context(conn, record, selection, report_id)
     if not isinstance(evidence, dict):
         raise ArchiveError("report_unavailable", "Choose a synced colony or a saved colony report to prepare artwork.")
-    return scene_prompt(evidence, style, document), source
+    creative = colony_creative.selections(theme, biosphere, (document or {}).get("creativeDirection"))
+    return scene_prompt(evidence, style, creative, document), source, creative

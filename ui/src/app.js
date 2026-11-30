@@ -4,10 +4,13 @@ import { createSystemView } from './system.js';
 import { createNavalView } from './naval.js';
 import { createColoniesView } from './colonies.js';
 import { createShipView } from './ship.js';
+import { createShipClassesView } from './ship-classes.js';
+import { createCommandersView } from './commanders.js';
 import { createDossierView } from './dossier.js';
 import { createEventsView } from './events.js';
 import { createHistoryView } from './history.js';
-import { createColonyReportView, createEventReportView, createFleetReportView, createShipReportView, createStellarReportView } from './event-report.js';
+import { createColonyReportView, createCommanderReportView, createEventReportView, createFleetReportView,
+  createShipClassReportView, createShipReportView, createStellarReportView } from './event-report.js';
 import { createSearchView } from './search.js';
 import { createArtworkView } from './artwork.js';
 import { createNotificationsView } from './notifications.js';
@@ -24,12 +27,16 @@ let creditReadSequence = 0;
 const generationOperations = new Set([
   'generateDossier', 'generateEventReport', 'generateFleetReport', 'generateShipReport', 'generateStellarReport',
   'generateArtwork', 'generateRecordArtwork',
-  'generateColonyReport', 'suggestColonyType',
+  'generateColonyReport', 'suggestColonyType', 'generateCommanderReport', 'generateShipClassReport',
 ]);
 const alertOperations = new Set([
   ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteFleetReport', 'deleteShipReport', 'deleteStellarReport',
-  'deleteColonyReport',
+  'deleteColonyReport', 'deleteCommanderReport', 'deleteShipClassReport',
 ]);
+const shipBackLabels = {
+  naval: 'Back to ship roster', 'ship-class': 'Back to ship class', commanders: 'Back to commander',
+  search: 'Back to search', notifications: 'Back to notifications',
+};
 const view = {
   page: 'dashboard',
   systemId: null,
@@ -51,10 +58,22 @@ const view = {
   fleetReportId: null,
   fleetReportArtworkId: null,
   fleetReportReturn: 'naval',
+  navalTargetKey: null,
   shipId: null,
+  shipReturn: 'naval',
   shipReportId: null,
   shipReportArtworkId: null,
   shipReportReturn: 'ship',
+  classId: null,
+  revealClass: false,
+  shipClassReportId: null,
+  shipClassReportArtworkId: null,
+  shipClassReportReturn: 'ship-class',
+  commanderId: null,
+  revealCommander: false,
+  commanderReportId: null,
+  commanderReportArtworkId: null,
+  commanderReportReturn: 'commanders',
   colonyId: null,
   revealColony: false,
   colonyReportId: null,
@@ -145,13 +164,23 @@ const system = createSystemView({
 });
 const naval = createNavalView({
   request, onOpenSystem: openSystem, onOpenReport: openFleetReport, onOpenArtwork: openArtwork, onOpenShip: openShip,
+  onOpenCommander: openCommander,
 });
 const ship = createShipView({
-  request, onBack: () => navigate('naval'), onOpenReport: openShipReport, onOpenArtwork: openArtwork, onOpenSystem: openSystem,
+  request, onBack: () => navigate(view.shipReturn), onOpenReport: openShipReport, onOpenArtwork: openArtwork, onOpenSystem: openSystem,
+  onOpenClass: openShipClass, onOpenCommander: openCommander,
+});
+const shipClasses = createShipClassesView({
+  request, onOpenClassReport: openShipClassReport, onOpenArtwork: openArtwork, onOpenShip: openShip,
+  previewArtwork: reportFiles.previewFile, onSelectClass: classId => { view.classId = classId; },
+});
+const commanders = createCommandersView({
+  request, onOpenReport: openCommanderReport, onOpenArtwork: openArtwork, onOpenPosting: openCommanderPosting,
+  onSelect: commanderId => { view.commanderId = commanderId; },
 });
 const colonies = createColoniesView({
   request, onOpenSystem: openSystem, onOpenReport: openColonyReport, onOpenArtwork: openArtwork,
-  onSelect: colonyId => { view.colonyId = colonyId; },
+  onOpenCommander: openCommander, onSelect: colonyId => { view.colonyId = colonyId; },
 });
 const dossier = createDossierView({
   request,
@@ -187,6 +216,14 @@ const colonyReport = createColonyReportView({
   request, ...reportFiles, onOpenSystem: openSystem, onBack: () => navigate(view.colonyReportReturn),
   onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
 });
+const commanderReport = createCommanderReportView({
+  request, ...reportFiles, onOpenSystem: openSystem, onBack: () => navigate(view.commanderReportReturn),
+  onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
+});
+const shipClassReport = createShipClassReportView({
+  request, ...reportFiles, onOpenSystem: openSystem, onBack: () => navigate(view.shipClassReportReturn),
+  onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
+});
 const artwork = createArtworkView({
   request, ...reportFiles, pickFile: options => window.archive.pickFile(options),
   onBack: backFromArtwork, onOpenSystem: openSystem, onUseInReport: useArtworkInReport,
@@ -196,6 +233,8 @@ const notifications = createNotificationsView({ request, onNavigate: openArchive
 const archiveViews = {
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
   'naval-view': naval, 'fleet-report-view': fleetReport, 'ship-view': ship, 'ship-report-view': shipReport,
+  'ship-class-view': shipClasses, 'ship-class-report-view': shipClassReport,
+  'commanders-view': commanders, 'commander-report-view': commanderReport,
   'colonies-view': colonies, 'colony-report-view': colonyReport,
   'history-view': history, 'event-report-view': eventReport, 'stellar-report-view': stellarReport,
   'search-view': archiveSearch, 'artwork-view': artwork, 'notifications-view': notifications,
@@ -299,6 +338,7 @@ function backFromFleetReport() {
 }
 
 function openShip(shipId) {
+  view.shipReturn = Object.hasOwn(shipBackLabels, view.page) ? view.page : 'naval';
   view.shipId = shipId;
   navigate('ship');
 }
@@ -318,6 +358,53 @@ function openColony(colonyId) {
   view.colonyId = colonyId;
   view.revealColony = true;
   navigate('colonies');
+}
+
+function openShipClass(classId) {
+  view.classId = classId;
+  view.revealClass = true;
+  navigate('ship-class');
+}
+
+function openShipClassReport(classId, reportId = null, artworkId = null) {
+  const origin = view.page === 'artwork' ? view.artworkReturn?.page : view.page;
+  if (origin !== 'ship-class-report' || view.classId !== classId) {
+    view.shipClassReportReturn = ['search', 'notifications'].includes(origin) ? origin : 'ship-class';
+  }
+  view.classId = classId;
+  view.shipClassReportId = reportId;
+  view.shipClassReportArtworkId = artworkId;
+  navigate('ship-class-report');
+}
+
+function openCommander(commanderId) {
+  view.commanderId = commanderId;
+  view.revealCommander = true;
+  navigate('commanders');
+}
+
+function openCommanderReport(commanderId, reportId = null, artworkId = null) {
+  const origin = view.page === 'artwork' ? view.artworkReturn?.page : view.page;
+  if (origin !== 'commander-report' || view.commanderId !== commanderId) {
+    view.commanderReportReturn = ['search', 'notifications'].includes(origin) ? origin : 'commanders';
+  }
+  view.commanderId = commanderId;
+  view.commanderReportId = reportId;
+  view.commanderReportArtworkId = artworkId;
+  navigate('commander-report');
+}
+
+function openCommanderPosting(posting) {
+  switch (posting.kind) {
+    case 'ship': openShip(posting.shipId); break;
+    case 'colony': openColony(posting.colonyId); break;
+    case 'system': openSystem(posting.systemId); break;
+    case 'fleet':
+    case 'naval-command':
+      view.navalTargetKey = posting.kind === 'fleet' ? String(posting.fleetId) : 'command:' + posting.commandId;
+      navigate('naval');
+      break;
+  }
 }
 
 function openColonyReport(colonyId, reportId = null, artworkId = null) {
@@ -349,10 +436,20 @@ function backFromArtwork() {
   if (origin.page === 'fleet-report') view.fleetReportId = origin.reportId;
   if (origin.page === 'ship-report') view.shipReportId = origin.reportId;
   if (origin.page === 'colony-report') view.colonyReportId = origin.reportId;
+  if (origin.page === 'commander-report') view.commanderReportId = origin.reportId;
+  if (origin.page === 'ship-class-report') view.shipClassReportId = origin.reportId;
   navigate(origin.page);
 }
 
-function useArtworkInReport({ eventId, fleetId, shipId, colonyId, reportId, systemId, starId, artworkId }) {
+function useArtworkInReport({ eventId, fleetId, shipId, colonyId, commanderId, classId, reportId, systemId, starId, artworkId }) {
+  if (Number.isSafeInteger(commanderId)) {
+    openCommanderReport(commanderId, reportId ?? view.artworkReturn?.reportId, artworkId);
+    return;
+  }
+  if (Number.isSafeInteger(classId)) {
+    openShipClassReport(classId, reportId ?? view.artworkReturn?.reportId, artworkId);
+    return;
+  }
   if (Number.isSafeInteger(colonyId)) {
     openColonyReport(colonyId, reportId ?? view.artworkReturn?.reportId, artworkId);
     return;
@@ -396,6 +493,10 @@ function openArchiveItem(item) {
     case 'ship-report': openShipReport(item.shipId, item.reportId); break;
     case 'colony': openColony(item.colonyId); break;
     case 'colony-report': openColonyReport(item.colonyId, item.reportId); break;
+    case 'commander': openCommander(item.commanderId); break;
+    case 'commander-report': openCommanderReport(item.commanderId, item.reportId); break;
+    case 'ship-class': openShipClass(item.classId); break;
+    case 'ship-class-report': openShipClassReport(item.classId, item.reportId); break;
     case 'stellar-report': openStellarReport(item.systemId, item.starId, item.reportId); break;
     case 'dossier': openDossier(item.systemId, item.bodyId, item.reportId); break;
     case 'history-event': openHistory(item.eventId); break;
@@ -432,19 +533,27 @@ function renderExploration(previousMount) {
   if (component) {
     const reportIds = { dossier: view.dossierReportId, 'event-report': view.eventReportId,
       'stellar-report': view.stellarReportId, 'fleet-report': view.fleetReportId, 'ship-report': view.shipReportId,
-      'colony-report': view.colonyReportId };
+      'colony-report': view.colonyReportId, 'commander-report': view.commanderReportId, 'ship-class-report': view.shipClassReportId };
     const draftArtworkIds = { 'event-report': view.eventReportArtworkId, 'stellar-report': view.stellarReportArtworkId,
-      'fleet-report': view.fleetReportArtworkId, 'ship-report': view.shipReportArtworkId, 'colony-report': view.colonyReportArtworkId };
+      'fleet-report': view.fleetReportArtworkId, 'ship-report': view.shipReportArtworkId, 'colony-report': view.colonyReportArtworkId,
+      'commander-report': view.commanderReportArtworkId, 'ship-class-report': view.shipClassReportArtworkId };
     const narrative = state.settings.dossier;
     component.mount(target, {
       revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
-      campaignKey: ['naval', 'colonies'].includes(view.page) ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
+      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class'].includes(view.page)
+        ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
       showCivilianShipping: state.settings.naval?.showCivilianShipping === true,
       showEmptyColonies: state.settings.colonies?.showEmptyColonies === true,
       allowTypeSuggestion: Boolean(narrative?.useOpenAI && narrative.openAIKeyAvailable && narrative.textModel),
       eventId: view.page === 'history' ? view.historyEventId : view.eventId,
       fleetId: view.fleetReportFleetId,
+      targetKey: view.navalTargetKey,
       shipId: view.shipId,
+      backLabel: view.page === 'ship' ? shipBackLabels[view.shipReturn] : undefined,
+      classId: view.classId,
+      revealClass: view.revealClass,
+      commanderId: view.commanderId,
+      revealCommander: view.revealCommander,
       colonyId: view.colonyId,
       revealColony: view.revealColony,
       reportId: reportIds[view.page],
@@ -452,7 +561,8 @@ function renderExploration(previousMount) {
       milestoneId: view.milestoneId,
       focusSystemId: view.focusMapSystemId,
       targetKind: view.artworkKind, targetId: view.artworkId,
-      sourceReportId: ['event-report', 'fleet-report', 'ship-report', 'colony-report'].includes(view.artworkReturn?.page) ? view.artworkReturn.reportId : null,
+      sourceReportId: ['event-report', 'fleet-report', 'ship-report', 'colony-report', 'commander-report', 'ship-class-report']
+        .includes(view.artworkReturn?.page) ? view.artworkReturn.reportId : null,
       returnPage: view.artworkReturn?.page,
       query: view.searchQuery,
       focusNote: view.focusNote,
@@ -464,7 +574,12 @@ function renderExploration(previousMount) {
     if (view.page === 'fleet-report') view.fleetReportArtworkId = null;
     if (view.page === 'ship-report') view.shipReportArtworkId = null;
     if (view.page === 'colony-report') view.colonyReportArtworkId = null;
+    if (view.page === 'commander-report') view.commanderReportArtworkId = null;
+    if (view.page === 'ship-class-report') view.shipClassReportArtworkId = null;
     if (view.page === 'colonies') view.revealColony = false;
+    if (view.page === 'commanders') view.revealCommander = false;
+    if (view.page === 'ship-class') view.revealClass = false;
+    if (view.page === 'naval') view.navalTargetKey = null;
     return;
   }
   const systemKey = JSON.stringify([view.systemId, view.bodyId, view.starId, revision]);
@@ -759,6 +874,8 @@ async function restoreBackup() {
     view.systemId = null;
     view.bodyId = null;
     view.starId = null;
+    view.commanderId = null;
+    view.classId = null;
     view.eventId = null;
     view.historyEventId = null;
     view.milestoneId = null;

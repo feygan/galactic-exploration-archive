@@ -73,6 +73,7 @@ def rank_and_officers(source, game_id, race_id):
     )}
     naval_ranks = {row["Priority"]: row for row in ranks.values() if row["RankType"] == 0}
     officers = {}
+    directory_available = source.supports("FCT_Commander", "CommanderType")
     rows = owned_rows(
         source, "FCT_Commander", "CommanderID CommandType CommandID Name",
         "RankID Seniority Deceased RetireStatus", game_id, race_id,
@@ -89,9 +90,11 @@ def rank_and_officers(source, game_id, race_id):
         # Aurora selects the fleet commander from ship captains by rank priority, then seniority.
         seniority_key = (priority is None, priority, seniority is None, seniority, row["CommanderID"])
         post = (row["CommandType"], row["CommandID"])
+        commander_id = row["CommanderID"]
         officer = {
             "commanderName": name, "commanderRankName": text(rank, "RankName"),
             "commanderRankAbbreviation": text(rank, "RankAbbrev"),
+            "commanderId": commander_id if directory_available and type(commander_id) is int and 0 < commander_id <= 2**53 - 1 else None,
         }
         if post not in officers or officers[post][0] > seniority_key:
             officers[post] = (seniority_key, officer)
@@ -100,7 +103,7 @@ def rank_and_officers(source, game_id, race_id):
 
 def officer_fields(officer):
     if officer is None:
-        return {"commanderName": None, "commanderRankName": None, "commanderRankAbbreviation": None}
+        return {"commanderName": None, "commanderRankName": None, "commanderRankAbbreviation": None, "commanderId": None}
     return officer[1]
 
 

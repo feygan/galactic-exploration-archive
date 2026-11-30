@@ -108,6 +108,23 @@ class ShipReportTest(unittest.TestCase):
         final = self.archive.deleteShipReport({"shipId": 31, "reportId": initial["id"], "confirmDeletion": True})
         self.assertEqual(final["reports"], [])
 
+    def test_sister_ship_report_can_use_its_exact_class_standard(self):
+        picture = self.path / "Standard.png"
+        Image.new("RGB", (100, 100), "purple").save(picture)
+        selection = {"targetKind": "ship", "targetId": 31}
+        gallery = self.archive.importRecordArtwork(selection | {"filePath": str(picture)})
+        own_id = gallery["artwork"][0]["id"]
+        standard = self.archive.setShipClassStandard(selection | {"fileId": own_id, "enabled": True})["classStandard"]
+
+        sister = {"shipId": 32}
+        self.assertEqual(self.archive.shipReport(sister)["artwork"][0]["id"], standard["id"])
+        with self.assertRaises(ArchiveError) as wrong_scope:
+            self.archive.generateShipReport(sister | {"artworkId": own_id})
+        self.assertEqual(wrong_scope.exception.code, "file_unavailable")
+        report = self.archive.generateShipReport(sister | {"artworkId": standard["id"]})["reports"][0]
+        self.assertEqual(report["artworkId"], standard["id"])
+        self.assertEqual(self.archive.shipReport(sister)["reports"][0]["artworkId"], standard["id"])
+
 
 if __name__ == "__main__":
     unittest.main()

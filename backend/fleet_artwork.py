@@ -185,29 +185,36 @@ def ship_image_class(label, target_id, snapshot, class_ids_by_name):
 def class_candidates(conn, record, scope, needed):
     if not needed or not table_exists(conn, "record_artwork"):
         return {}
+    from ship_class_artwork import standard_rows
+
     snapshot = record["campaign"].get("shipDetails", {})
     class_ids_by_name = defaultdict(set)
     for design in snapshot.get("classes", {}).values():
         if name := clean_text(design.get("name")).casefold():
             class_ids_by_name[name].add(design.get("classId"))
+    standards = {row["class_id"]: row["id"] for row in standard_rows(conn, *scope[:2])}
     results = defaultdict(list)
-    rows = conn.execute("""SELECT id, target_id, name, details FROM record_artwork
-        WHERE game_id = ? AND race_id = ? AND target_kind = 'ship' AND kind = 'artwork'
+    rows = conn.execute("""SELECT id, target_kind, target_id, name, details FROM record_artwork
+        WHERE game_id = ? AND race_id = ? AND target_kind IN ('ship-class', 'ship') AND kind = 'artwork'
         ORDER BY created_at DESC, rowid DESC""", scope[:2])
     for row in rows:
         if len(row["target_id"]) > 16 or not row["target_id"].isascii() or not row["target_id"].isdecimal():
             continue
-        if not (ship_id := positive_id(int(row["target_id"]))):
+        if not (target_id := positive_id(int(row["target_id"]))):
             continue
         details = json.loads(row["details"])
         label = details.get("shipArtworkTarget", {})
-        class_id, legacy = ship_image_class(label, row["target_id"], snapshot, class_ids_by_name)
+        target_kind = row["target_kind"]
+        class_id, legacy = ((target_id, False) if target_kind == "ship-class"
+                            else ship_image_class(label, row["target_id"], snapshot, class_ids_by_name))
         if class_id not in needed:
             continue
+        standard = row["id"] == standards.get(class_id)
         priority = SHIP_REFERENCE_STYLES.get(details.get("settings", {}).get("style"), 1)
         choice = {"artworkId": row["id"], "artworkName": details.get("title") or row["name"],
-                  "shipId": ship_id, "shipName": label.get("shipName"), "legacy": legacy}
-        results[class_id].append(((legacy, priority), choice))
+                  "targetKind": target_kind, "targetId": target_id, "classStandard": standard,
+                  "shipId": target_id if target_kind == "ship" else None, "shipName": label.get("shipName"), "legacy": legacy}
+        results[class_id].append(((not standard, target_kind != "ship-class", legacy, priority), choice))
     # Stable sort retains newest first when provenance and artwork type match.
     return {key: [choice for _priority, choice in sorted(rows, key=lambda row: row[0])[:REFERENCE_CHOICES_PER_CLASS]]
             for key, rows in results.items()}
@@ -250,9 +257,11 @@ def reference_inputs(conn, scope, references):
         raise ArchiveError("ai_image_settings_invalid", f"This fleet uses more than {IMAGE_REFERENCE_LIMIT} class references in one image.")
     inputs = []
     for row in selected:
+        target_kind = row.get("targetKind", "ship")
+        target_id = row.get("targetId", row.get("shipId"))
         asset = conn.execute("""SELECT payload, sha256 FROM record_artwork
-            WHERE game_id = ? AND race_id = ? AND target_kind = 'ship' AND kind = 'artwork'
-              AND target_id = ? AND id = ?""", (*scope[:2], str(row["shipId"]), row["artworkId"])).fetchone()
+            WHERE game_id = ? AND race_id = ? AND target_kind = ? AND kind = 'artwork'
+              AND target_id = ? AND id = ?""", (*scope[:2], target_kind, str(target_id), row["artworkId"])).fetchone()
         if asset is None or sha256(asset["payload"]).hexdigest() != asset["sha256"]:
             raise ArchiveError("file_unavailable", "A selected class reference is unavailable or failed its integrity check.")
         image = asset["payload"]

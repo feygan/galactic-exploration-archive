@@ -1,0 +1,52 @@
+.ship-class-layout {
+  display: grid;
+  grid-template-columns: minmax(202px, 0.65fr) minmax(0, 2.2fr);
+  gap: 14px;
+  align-items: start;
+}
+.ship-class-catalogue { padding: 15px; min-width: 0; }
+.ship-class-catalogue .widget-header { margin-bottom: 4px; }
+.ship-class-catalogue h2 { margin: 0; font-size: 16px; }
+.ship-class-catalogue label { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.ship-class-catalogue input {
+  display: block;
+  width: 100%;
+  margin: 4px 0 10px;
+  padding: 7px 9px;
+  color: var(--text);
+  background: #122330;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.ship-class-list { display: grid; gap: 3px; max-height: 65vh; overflow-y: auto; }
+.ship-class-list button {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  text-align: start;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.ship-class-list button:hover, .ship-class-list button[aria-current="true"] {
+  border-color: #3b6678;
+  background: #1b3646;
+}
+.ship-class-list button span, .ship-class-roster span { font-size: 12px; color: var(--muted); }
+.ship-class-details { display: grid; gap: 14px; min-width: 0; }
+.ship-class-standard { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.ship-class-standard img { display: block; width: 100%; max-height: 370px; object-fit: contain; object-position: left; border-radius: 5px; }
+.ship-class-standard figcaption { margin-top: 6px; }
+.ship-class-roster { list-style: none; padding: 0; margin: 0; }
+.ship-class-roster li { padding: 4px 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; }
+
+@media (max-width: 950px) {
+  .ship-class-layout .ship-detail-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .ship-class-layout { grid-template-columns: 1fr; }
+  .ship-class-list { max-height: 240px; }
+}

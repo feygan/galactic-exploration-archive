@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.3.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.4.0 interface.
 
 ## Contents
 
@@ -12,6 +12,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [System Explorer](#system-explorer)
 - [Colonies](#colonies)
 - [Naval Organisation](#naval-organisation)
+- [Commanders](#commanders)
 - [Notes and map markers](#notes-and-map-markers)
 - [Reports and dossiers](#reports-and-dossiers)
 - [Artwork](#artwork)
@@ -66,7 +67,12 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Browse commands and fleets](#browse-commands-and-fleets)
   - [Review the fleet and its orders](#review-the-fleet-and-its-orders)
   - [Inspect an individual ship](#inspect-an-individual-ship)
+  - [Browse ship classes](#browse-ship-classes)
+  - [Set a class artwork standard](#set-a-class-artwork-standard)
   - [Show civilian shipping](#show-civilian-shipping)
+- [Commanders](#commanders)
+  - [Browse personnel and assignments](#browse-personnel-and-assignments)
+  - [Create personnel reports and portraits](#create-personnel-reports-and-portraits)
 - [Notes and map markers](#notes-and-map-markers)
   - [Create or edit a system note](#create-or-edit-a-system-note)
   - [Keep a note on a specific world](#keep-a-note-on-a-specific-world)
@@ -223,6 +229,8 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 | **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
 | **Colonies** | Your civilisation's settlements, outposts, facilities, colony types, reports, and artwork. |
 | **Naval Organisation** | The selected civilisation's command hierarchy, fleets, and orders from the last successful sync. |
+| **Ship Classes** | Designs, reports, and artwork for the selected civilisation's ship classes. This sits under **Naval Organisation**. |
+| **Commanders** | Naval and ground force officers, scientists, and administrators with their assignments, career records, reports, and portraits. |
 | **Events** | Imported event records and report suggestions. |
 | **Historical Archive** | The campaign timeline, dated archives, and milestones. |
 | **Search** | Search across the archived records and saved reports. |
@@ -391,6 +399,10 @@ Open **Colony reports** from a colony card. Choose offline writing or your confi
 
 Use the colony's artwork gallery to import an image or generate one from a prepared prompt. The prompt can use the active colony type, the host environment, and the facilities supported by the selected snapshot or report. Open a saved report through **Report history** or **Search** for PDF and JSON export, renaming, or deletion.
 
+Use **Settlement theme** to decide how a colony reads and looks. Themes range from Frontier Western and Industrial company town to Arcology metropolis and Hyper-tech utopia. **As recorded** takes its cues from the synced colony and its facilities.
+
+Choose a **Biosphere treatment** separately. **Follow planetary survey** uses the available saved survey for the exact host world and relevant date. When survey evidence is unavailable, the default leaves native life unspecified. Other treatments include barren terrain, microbial life, sparse or lush alien ecology, introduced Earthlike greenery, and managed habitats. The choice guides the creative interpretation. Artwork prepared from a saved report starts with that report's choices.
+
 ## Naval Organisation
 
 ### Browse commands and fleets
@@ -411,11 +423,31 @@ Open a fleet or subfleet, choose **Ship roster**, and select a ship. Its class d
 
 Ships of the same class share the design specification. Each has its own condition. The Archive links the vessel to the exact class record saved in Aurora, including refitted classes. Component names and quantities come from the class design. A campaign-designed fitting is identified from its origin and class assignment in the save.
 
+### Browse ship classes
+
+Open **Ship Classes** under **Naval Organisation** or follow the class link on an individual ship's card. The catalogue includes designs without a currently commissioned ship. Select a class to see class specifications, components, and any synced ships using the design. **Class reports** and **Class artwork** work at design level, with the same report revisions and the schematic and scenic styles available for individual ships.
+
+### Set a class artwork standard
+
+Open **Ship artwork** or **Class artwork**, select an illustration, and check **Use as class standard**. An image selected on a ship is copied to its exact class gallery. Sister ships can preview that standard and select it for reports. Fleet artwork offers the class standard as the default reference for that design. Uncheck it to clear the standard, or select a different class image to replace it. Keep images of damaged or modified individual ships in their own galleries.
+
 ### Show civilian shipping
 
 Naval Organisation hides fleets run by autonomous civilian shipping lines by default. In **Settings → Naval Organisation**, check **Show civilian shipping** to include them. The setting takes effect when you return to Naval Organisation. Player-operated freighters, transports, and other commercial designs are visible with either setting.
 
 If the save does not record a fleet's shipping-line status, enable **Show civilian shipping** to see that fleet.
+
+## Commanders
+
+### Browse personnel and assignments
+
+Open **Commanders** in the sidebar to browse or search the selected civilisation's personnel. The directory covers naval officers, ground force officers, scientists, and administrators, with retired and deceased records when available. Select a person to see their rank or specialty, posting, biographical fields, bonuses, traits, medals, and career timeline where recorded.
+
+Select a named commander on a naval command, fleet, or ship, or a governor on a colony card, to open the matching personnel record. Where the record has a visible assignment, you can use its link to return to the relevant ship, fleet, colony, or system. Save in Aurora and select **Sync** to refresh postings and career entries.
+
+### Create personnel reports and portraits
+
+Open **Commander reports** on a commander card to generate an offline or hosted profile, view saved revisions, and export PDF or JSON. Use **Commander artwork** to import an image, prepare a prompt, or generate a portrait. **Formal portrait**, **Posting portrait**, and **Archive study** can all draw on the posting and career details. Appearance and presentation are open to artistic interpretation where the save gives no details. A saved portrait can illustrate a personnel report.
 
 ## Notes and map markers
 
@@ -590,8 +622,9 @@ Open **Prepare artwork**. In a body dossier, click it to expand the form. Choose
 | Star | **Stellar portrait** centres the full stellar disc. **Photosphere study** moves in close to the limb and visible structure. **Observatory illustration** depicts the selected star in a telescope-style view against deep space. |
 | Event | **Historical reconstruction** depicts the recorded event as a scene. **Editorial illustration** focuses on the verified subject. **Documentary study** uses a restrained style and avoids invented people, ship markings, and organisations. |
 | Fleet | **Fleet formation** gives different classes distinct silhouettes in one group. **Mission scene** centres the recorded assignment. **Fleet portrait** frames a foreground vessel with other ships where the roster supports it. |
-| Ship | **Design schematic** uses technical views and verified specifications. **Scenic shot** depicts the vessel in its operational setting. Select a separate visual theme for the hull and rendering. |
+| Ship or ship class | **Design schematic** uses technical views and verified specifications. **Scenic shot** depicts the vessel in its operational setting. Select a separate visual theme for the hull and rendering. |
 | Colony | **Settlement panorama** places the colony in its recorded surroundings. **Facilities study** focuses on the recorded installation mix. **Colony survey plate** presents the site's terrain and facilities together. |
+| Commander | A formal portrait, portrait on assignment, or archive study can draw on known career details and interpret the person's look. |
 
 The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the recorded subject, site, participants and outcome where available. The image prompt asks for a single scene that can sit alongside the report's own captions.
 
@@ -599,7 +632,7 @@ You can edit the prompt or write your own, up to 4,000 characters. Load a fresh 
 
 ### Use ship-class references in fleet artwork
 
-Open **Fleet artwork** and inspect **Ship class references** before generating. The Archive matches saved ship artwork to the exact classes in the selected fleet record or report revision. Review the chosen image for each matched class and select the design you want where alternatives exist. A class without a reference is identified in the form.
+Open **Fleet artwork** and inspect **Ship class references** before generating. The Archive matches saved class and ship artwork to the exact classes in the selected fleet record or report revision. It starts with the class standard when one is set. Review the chosen image for each matched class and select the design you want where alternatives exist. A class without a reference is identified in the form.
 
 When you generate, the Archive sends the selected images along with the prompt. Ask for the scene and composition you want. The model uses the references to guide each matched class. Open **Class references used** on a saved image to review which designs were provided.
 

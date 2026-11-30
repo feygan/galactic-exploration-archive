@@ -104,7 +104,10 @@ def report_manifest(conn, record, scope, label, current):
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
             "files": [dossier.asset_manifest(file) for file in files],
         })
-    pictures = artwork.manifest(conn, record, label)["artwork"] if current or reports else []
+    gallery = artwork.manifest(conn, record, label) if current or reports else {}
+    pictures = gallery.get("artwork", [])
+    if standard := gallery.get("classStandard"):
+        pictures = [*pictures, standard | {"title": f"Class standard · {standard.get('title') or standard['name']}"}]
     return label | {
         "target": label, "reportKind": "ship", "canGenerate": current is not None,
         "latestReportId": reports[0]["id"] if reports else None, "reports": reports, "artwork": pictures,
@@ -126,7 +129,8 @@ def prepare(conn, record, request):
         raise ArchiveError("regeneration_confirmation_required", "Approve a new report revision before generating it.")
     original = report_document(conn, scope, source_id) if source_id is not None else None
     artwork_id = request.get("artworkId")
-    picture = artwork.selected_image(conn, record, "ship", scope[2], artwork_id)
+    class_id = original.get("evidence", {}).get("classId") if original is not None else label["classId"]
+    picture = artwork.selected_image(conn, record, "ship", scope[2], artwork_id, ship_class_id=class_id)
     if original is not None and not picture:
         raise ArchiveError("input_invalid", "Choose artwork to create an illustrated report revision.")
     conn.rollback()

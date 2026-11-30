@@ -16,6 +16,7 @@ const OPERATIONS = new Set([
   "state", "probe", "setup", "sync", "settings",
   "galaxy", "system", "naval", "shipDetail", "mapSettings", "route", "dossier", "dossierPrompt",
   "colonies", "colony", "setColonyType", "suggestColonyType",
+  "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
   "eventReport", "generateEventReport", "deleteEventReport", "deleteDossier",
@@ -23,6 +24,8 @@ const OPERATIONS = new Set([
   "fleetReport", "generateFleetReport", "deleteFleetReport", "renameFleetReport",
   "shipReport", "generateShipReport", "deleteShipReport", "renameShipReport",
   "colonyReport", "generateColonyReport", "deleteColonyReport", "renameColonyReport",
+  "shipClassReport", "generateShipClassReport", "deleteShipClassReport", "renameShipClassReport",
+  "commanderReport", "generateCommanderReport", "deleteCommanderReport", "renameCommanderReport",
   "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
   "apiCreditBalance", "saveApiCreditBalance",
@@ -32,12 +35,12 @@ const OPERATIONS = new Set([
 ]);
 const LONG_OPERATIONS = new Set([
   "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport",
-  "generateShipReport", "generateColonyReport", "suggestColonyType", "generateRecordArtwork",
+  "generateShipReport", "generateColonyReport", "generateShipClassReport", "generateCommanderReport", "suggestColonyType", "generateRecordArtwork",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
   "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteFleetReport", "deleteShipReport",
-  "deleteColonyReport", "deleteArtwork", "deleteRecordArtwork",
+  "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteArtwork", "deleteRecordArtwork",
 ]);
 const IMPORT_OPERATIONS = new Map([
   ["importDossier", "report"], ["importArtwork", "artwork"], ["importRecordArtwork", "artwork"]
@@ -254,12 +257,20 @@ async function artifact(dataDirectory, query) {
   if (Object.hasOwn(query, "targetKind")) {
     const validTarget = (["system", "star"].includes(query.targetKind) && Number.isSafeInteger(query.targetId)) ||
       (query.targetKind === "event" && id(query.targetId)) || (query.targetKind === "fleet" && fleetId(query.targetId)) ||
-      (["ship", "colony"].includes(query.targetKind) && recordId(query.targetId));
+      (["ship", "colony", "ship-class", "commander"].includes(query.targetKind) && recordId(query.targetId));
     if (!validTarget) {
       throw new Error("Choose a file belonging to this archive record.");
     }
     operation = "recordArtworkFile";
     scope = { targetKind: query.targetKind, targetId: query.targetId };
+  } else if (Object.hasOwn(query, "classId")) {
+    if (!recordId(query.classId)) throw new Error("Choose a file belonging to this ship class.");
+    operation = "shipClassReportFile";
+    scope = { classId: query.classId };
+  } else if (Object.hasOwn(query, "commanderId")) {
+    if (!recordId(query.commanderId)) throw new Error("Choose a file belonging to this commander.");
+    operation = "commanderReportFile";
+    scope = { commanderId: query.commanderId };
   } else if (Object.hasOwn(query, "colonyId")) {
     if (!recordId(query.colonyId)) throw new Error("Choose a file belonging to this colony.");
     operation = "colonyReportFile";

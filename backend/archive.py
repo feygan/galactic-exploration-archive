@@ -12,6 +12,8 @@ import backup
 import branding
 import colony_data
 import colony_reports
+import commander_data
+import commander_reports
 import dossier
 import fleet_reports
 import history
@@ -20,6 +22,9 @@ import naval
 import notes
 import notifications
 import search
+import ship_class_artwork
+import ship_class_reports
+import ship_classes
 import ship_data
 import ship_reports
 import stellar_reports
@@ -361,6 +366,27 @@ class Archive:
         self.require_record(record)
         return ship_data.ship_detail(record, request)
 
+    def shipClasses(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return ship_classes.directory(record, request)
+
+    def shipClass(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return ship_classes.detail(conn, record, request)
+
+    def commanders(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return commander_data.commanders(record, request)
+
+    def commander(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return commander_data.commander(record, request)
+
     def colonies(self, request):
         _revision, record = self.read_previous()
         self.require_record(record)
@@ -630,6 +656,62 @@ class Archive:
     def renameColonyReport(self, request):
         return self.rename_report_version(request, colony_reports.rename)
 
+    def shipClassReport(self, request):
+        return self.read_subject_report(request, ship_class_reports)
+
+    def generateShipClassReport(self, request):
+        return self.generate_subject_report(request, ship_class_reports, "classId", "ship-class-report", "Ship class report ready")
+
+    def shipClassReportFile(self, request):
+        return self.subject_report_file(request, ship_class_reports)
+
+    def deleteShipClassReport(self, request):
+        return self.delete_report_version(request, ship_class_reports.delete)
+
+    def renameShipClassReport(self, request):
+        return self.rename_report_version(request, ship_class_reports.rename)
+
+    def commanderReport(self, request):
+        return self.read_subject_report(request, commander_reports)
+
+    def generateCommanderReport(self, request):
+        return self.generate_subject_report(request, commander_reports, "commanderId", "commander-report", "Commander report ready")
+
+    def commanderReportFile(self, request):
+        return self.subject_report_file(request, commander_reports)
+
+    def deleteCommanderReport(self, request):
+        return self.delete_report_version(request, commander_reports.delete)
+
+    def renameCommanderReport(self, request):
+        return self.rename_report_version(request, commander_reports.rename)
+
+    def read_subject_report(self, request, module):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return module.manifest(conn, record, request)
+
+    def generate_subject_report(self, request, module, id_field, kind, title):
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            scope, document, files = module.prepare(conn, record, request)
+        with self.connect(write=True) as conn:
+            self.assert_revision(conn, revision)
+            report_id = module.save(conn, scope, document, files)
+            self.save_record(conn, revision, record)
+            notifications.add(conn, "report-complete", title, document["title"], key=report_id,
+                              action={"kind": kind, id_field: request[id_field],
+                                      "reportId": report_id, "label": "Open report"})
+            return module.manifest(conn, record, request)
+
+    def subject_report_file(self, request, module):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return module.file(conn, record, self.file.parent, request)
+
     def deleteStellarReport(self, request):
         return self.delete_report_version(request, stellar_reports.delete)
 
@@ -761,6 +843,14 @@ class Archive:
 
     def deleteRecordArtwork(self, request):
         return self.remove_artwork(request, artwork.delete)
+
+    def setShipClassStandard(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            manifest = ship_class_artwork.set_standard(conn, record, request)
+            self.save_record(conn, revision, record)
+            return manifest
 
     def rename_artwork(self, request, rename):
         with self.connect(write=True) as conn:

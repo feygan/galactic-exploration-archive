@@ -153,6 +153,17 @@ function defaultClassification(record, template) {
   return record.reportClassifications?.[template] ?? record.reportClassification ?? '';
 }
 
+function creativeFields(record, draft) {
+  if (!record.themes?.length || !record.biospheres?.length) return '';
+  const theme = record.themes.some(item => item.id === draft.theme) ? draft.theme : record.defaultTheme;
+  const biosphere = record.biospheres.some(item => item.id === draft.biosphere) ? draft.biosphere : record.defaultBiosphere;
+  return '<label>Settlement theme<select name="theme">' +
+    record.themes.map(item => option(item.id, item.label, theme)).join('') + '</select></label>' +
+    '<label>Biosphere treatment<select name="biosphere">' +
+    record.biospheres.map(item => option(item.id, item.label, biosphere)).join('') + '</select></label>' +
+    '<p class="dossier-muted">' + escape(record.surveyBiosphereSummary) + '</p>';
+}
+
 function generationForm(record, subject, draft = {}) {
   const previous = record.reports.length > 0;
   const openai = record.providers?.openai;
@@ -175,6 +186,7 @@ function generationForm(record, subject, draft = {}) {
     (openai?.available && openai.textModel ? option('openai', 'OpenAI · ' + openai.textModel, provider) : '') + '</select></label>' +
     '<p class="dossier-muted" data-event-report-provider-note' + (provider === 'openai' ? '' : ' hidden') +
     '>' + providerNote + '</p>' +
+    creativeFields(record, draft) +
     (artwork.length ? '<label>Report artwork<select name="artworkId">' + option('', 'No artwork', draft.artworkId || '') +
       artwork.map(item => option(item.id, item.title ?? item.name, draft.artworkId)).join('') + '</select></label>' : '') +
     '<label class="event-report-classification-toggle"><input type="checkbox" name="overrideClassification"' +
@@ -258,6 +270,40 @@ const colonyView = {
   illustratedRevisions: true,
   illustrateArchived: true,
 };
+
+const commanderView = {
+  read: 'commanderReport',
+  generate: 'generateCommanderReport',
+  rename: 'renameCommanderReport',
+  remove: 'deleteCommanderReport',
+  identity: ({ commanderId }) => ({ commanderId }),
+  target: record => record.target,
+  subject: () => 'commander',
+  artwork: ({ commanderId }) => ['commander', commanderId],
+  illustratedRevisions: true,
+  illustrateArchived: true,
+};
+
+const shipClassView = {
+  read: 'shipClassReport',
+  generate: 'generateShipClassReport',
+  rename: 'renameShipClassReport',
+  remove: 'deleteShipClassReport',
+  identity: ({ classId }) => ({ classId }),
+  target: record => record.target,
+  subject: () => 'ship class',
+  artwork: ({ classId }) => ['ship-class', classId],
+  illustratedRevisions: true,
+  illustrateArchived: true,
+};
+
+export function createCommanderReportView(callbacks) {
+  return createReportView(callbacks, commanderView);
+}
+
+export function createShipClassReportView(callbacks) {
+  return createReportView(callbacks, shipClassView);
+}
 
 export function createEventReportView(callbacks) {
   return createReportView(callbacks, eventView);
@@ -606,12 +652,15 @@ function createReportView({
     if (!event.target.matches('[data-event-report-generation]')) return;
     event.preventDefault();
     event.stopPropagation();
-    const { template, provider, artworkId, classification, overrideClassification, sourceReportId } = Object.fromEntries(new FormData(event.target));
+    const { template, provider, artworkId, classification, overrideClassification, sourceReportId, theme, biosphere } =
+      Object.fromEntries(new FormData(event.target));
     if (busy || (!mayGenerate() && !(sourceReportId && configuration.illustrateArchived))) return;
-    if (!sourceReportId) generationDraft = { template, provider, artworkId, classification, overrideClassification };
+    if (!sourceReportId) generationDraft = { template, provider, artworkId, classification, overrideClassification, theme, biosphere };
     const identity = scope.identity;
     const writing = sourceReportId ? { sourceReportId } : { template, provider };
     const options = { ...identity, ...writing, confirmRegeneration: record.reports.length > 0 };
+    if (theme) options.theme = theme;
+    if (biosphere) options.biosphere = biosphere;
     if (artworkId) options.artworkId = artworkId;
     if (overrideClassification) options.classification = classification.trim();
     const attempt = scopeVersion;

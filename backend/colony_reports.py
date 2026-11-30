@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import artwork
 import branding
+import colony_creative
 import colony_story
 import dossier
 import report_titles
@@ -84,6 +85,11 @@ def facts(record, label, current):
     return colony_story.approved_facts(label, current, body)
 
 
+def approved_survey(conn, record, evidence):
+    return colony_creative.survey_biosphere(conn, record, evidence.get("bodyId"), evidence.get("systemId"),
+                                          evidence.get("snapshotDate"))
+
+
 def visible_reports(conn, record):
     if not table_exists(conn, "colony_reports"):
         return
@@ -111,6 +117,7 @@ def report_manifest(conn, record, scope, label, current):
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
             "provider": document["provider"], "model": document.get("model"), "canIllustrateRevision": True,
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
+            **{key: document.get("creativeDirection", {}).get(key) for key in ("theme", "biosphere")},
             "files": [dossier.asset_manifest(file) for file in files],
         })
     pictures = artwork.manifest(conn, record, label)["artwork"] if current or reports else []
@@ -121,6 +128,7 @@ def report_manifest(conn, record, scope, label, current):
         "providers": dossier.provider_manifest(dossier.preferences(record["settings"])),
         "defaultTemplate": colony_story.TEMPLATE,
         "templates": [{"id": colony_story.TEMPLATE, "label": colony_story.REPORT_TYPE}],
+        **colony_creative.manifest(approved_survey(conn, record, label | {"snapshotDate": label.get("gameDate")})),
     }
 
 
@@ -138,6 +146,10 @@ def prepare(conn, record, request):
     picture = artwork.selected_image(conn, record, "colony", scope[2], artwork_id)
     if original is not None and not picture:
         raise ArchiveError("input_invalid", "Choose artwork to create an illustrated report revision.")
+    if original is None:
+        creative = colony_creative.selections(request.get("theme"), request.get("biosphere"))
+        evidence = facts(record, label, current)
+        evidence["surveyBiosphere"] = approved_survey(conn, record, evidence)
     conn.rollback()
     if original is not None:
         imprint = branding.allocate_report(record, "colonial", original.get("classification"))
@@ -150,7 +162,7 @@ def prepare(conn, record, request):
             raise ArchiveError("input_invalid", "Choose a supported colony report template and writing method.")
         model = dossier.provider_model(record, "textModel") if provider == "openai" else None
         imprint = branding.allocate_report(record, "colonial", request.get("classification"))
-        document = colony_story.compose(facts(record, label, current), imprint, provider, model, dossier.timestamp())
+        document = colony_story.compose(evidence, imprint, provider, model, dossier.timestamp(), creative=creative)
     document["archiveIdentity"] = {"gameId": scope[0], "raceId": scope[1], "colonyId": scope[2]}
     document["targetId"] = document["colonyId"] = scope[2]
     if picture:

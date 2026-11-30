@@ -192,17 +192,25 @@ def stellar_candidates(conn, record):
 
 def record_report_candidates(conn, record):
     import colony_reports
+    import commander_reports
     import fleet_reports
+    import ship_class_reports
     import ship_reports
 
-    for kind, module in (("fleet", fleet_reports), ("ship", ship_reports), ("colony", colony_reports)):
-        subject_id = kind + "Id"
+    for kind, noun, label, module in (
+        ("fleet", "fleet", "Fleet report", fleet_reports),
+        ("ship", "ship", "Ship report", ship_reports),
+        ("colony", "colony", "Colony report", colony_reports),
+        ("ship-class", "class", "Ship class report", ship_class_reports),
+        ("commander", "commander", "Commander report", commander_reports),
+    ):
+        subject_id = noun + "Id"
         for report in module.visible_reports(conn, record):
             document = report["document"]
-            name = report[kind + "Name"]
+            name = report[noun + "Name"]
             yield "reports", Candidate(
                 report["reportId"], report["title"] or compact(document.get("title")) or name,
-                title_line(kind.capitalize() + " report", report_label(document), name, document.get("gameDate")),
+                title_line(label, report_label(document), name, document.get("gameDate")),
                 document_text(document),
                 {"kind": kind + "-report", subject_id: report[subject_id], "reportId": report["reportId"]},
             )
