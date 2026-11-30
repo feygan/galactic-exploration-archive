@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("archive", {
+  openApiBilling: () => ipcRenderer.invoke("archive:open-api-billing"),
   pickDatabase: () => ipcRenderer.invoke("archive:pick-database"),
   pickFile: (options) => ipcRenderer.invoke("archive:pick-dossier-file", options),
   pickBackup: () => ipcRenderer.invoke("archive:pick-backup"),

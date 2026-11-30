@@ -10,6 +10,7 @@ const ROOT = path.resolve(__dirname, "..");
 const UI_ROOT = path.join(ROOT, "ui");
 const UI_ENTRY = path.join(UI_ROOT, "index.html");
 const UI_URL = "archive://desktop/index.html";
+const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing/overview";
 const WORKER = path.join(ROOT, "backend", "main.py");
 const OPERATIONS = new Set([
   "state", "probe", "setup", "sync", "settings",
@@ -273,6 +274,15 @@ async function artifact(dataDirectory, query) {
 }
 
 function registerIpc(dataDirectory) {
+  ipcMain.handle("archive:open-api-billing", async (event) => {
+    checkSender(event);
+    try {
+      await shell.openExternal(OPENAI_BILLING_URL);
+    } catch {
+      throw new Error("The OpenAI billing page could not be opened in your browser.");
+    }
+  });
+
   ipcMain.handle("archive:pick-database", async (event) => {
     checkSender(event);
     const result = await dialog.showOpenDialog(mainWindow, {

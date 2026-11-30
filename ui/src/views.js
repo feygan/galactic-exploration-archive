@@ -317,7 +317,10 @@ function settingsPage(state, view) {
           ${field('Image model', 'imageModel', dossier.imageModel, { maxlength: 100, disabled: view.busy })}
         </div>
         <p class="field-note">${settings.dossier?.openAIKeyAvailable ? 'An OpenAI API key is available to this session.' : 'Set OPENAI_API_KEY in Windows and restart the app to use OpenAI.'} Enter the API model IDs available to your account.</p>
-        <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save AI settings</button>
+        <div class="settings-actions">
+          <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save AI settings</button>
+          ${button('open-api-billing', 'View API credit balance', '', '', view.busy ? 'disabled' : '')}
+        </div>
       </form>
     </section>
     <section class="widget settings-card" id="settings-identity">

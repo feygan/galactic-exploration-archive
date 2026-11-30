@@ -749,6 +749,12 @@ root.addEventListener('click', event => {
     case 'browse-settings':
       void chooseDatabase();
       break;
+    case 'open-api-billing':
+      void window.archive.openApiBilling().catch(error => {
+        view.error = exceptionMessage(error);
+        render();
+      });
+      break;
     case 'setup-next':
       if (!activePlayer()) return;
       view.branding ??= fromIdentity(activePlayer(), activeGame());

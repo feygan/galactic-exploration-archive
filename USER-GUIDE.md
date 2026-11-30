@@ -66,6 +66,8 @@ Use the artwork controls to import your own image or prepare an editable prompt 
 
 Optional hosted text and image generation uses the explicit model IDs entered in **Settings → AI and artwork**. Set the Windows environment variable `OPENAI_API_KEY`, restart the archive, and enable OpenAI there. The archive sends the approved report facts or the prompt only when you choose the hosted action. Offline generation needs no credentials.
 
+Choose **View API credit balance** in the same settings panel to open the OpenAI API Billing Overview in your default browser. Sign in and select the API organisation your key belongs to if prompted.
+
 ## System and star reports
 
 In **System Explorer**, choose **System report** to write about the whole system. To focus on one star, select it in the orbital view and choose **Open star report** in its details panel. An individual report uses that star as its subject and can describe its known companions and orbits in context.
