@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.7.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.7.0)
+
+### System Explorer body icons
+
+- Each terrain and fallback body type has a 16-portrait spectrum. The Archive chooses a portrait from the saved terrain, temperature and atmosphere. Star artwork keeps its existing stellar-type library.
+- Sol includes 34 bundled body photographs. The Archive uses the photograph when the body's current state is close to Aurora's starting values, then switches to the matching illustration when the world changes materially.
+- Sync after a terraforming change or orbital advance to refresh portraits. A comet's activity also reflects its latest distance from its star.
+
 ## [v1.6.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.6.0)
 
 ### Moon orbits

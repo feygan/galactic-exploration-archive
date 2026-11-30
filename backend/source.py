@@ -4,7 +4,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
-from math import isfinite
+from math import hypot, isclose, isfinite
 from pathlib import Path
 import re
 import sqlite3
@@ -30,6 +30,8 @@ MINERAL_NAMES = {
     6: "Mercassium", 7: "Vendarite", 8: "Sorium", 9: "Uridium", 10: "Corundium", 11: "Gallicite",
 }
 HYDRO_TYPES = {1: "None", 2: "Vapour", 3: "Liquid", 4: "Ice sheet"}
+BODY_ORBIT_UNITS = {1: "AU", 2: "km", 3: "AU", 5: "AU"}
+KILOMETRES_PER_AU = 149_597_870.7
 
 
 class ArchiveError(Exception):
@@ -362,7 +364,7 @@ class AuroraSnapshot:
 
     def discover_systems(self, game, race_id, warnings):
         fields = self.optional_columns("FCT_RaceSysSurvey", "r", "Xcor Ycor SurveyDone")
-        physical = self.optional_columns("FCT_System", "s", "Age")
+        physical = self.optional_columns("FCT_System", "s", "Age SolSystem")
         rows = self.db.execute(
             f"""SELECT r.SystemID, r.Name, r.Discovered, r.DiscoveredTime, {fields}, {physical}
                   FROM FCT_RaceSysSurvey r
@@ -385,6 +387,7 @@ class AuroraSnapshot:
                 "systemId": row["SystemID"], "name": name, "gameDate": day,
                 "discoveredTime": finite_number(row["DiscoveredTime"]),
                 "ageGyr": finite_number(row["Age"]),
+                "isSol": None if row["SolSystem"] is None else row["SolSystem"] == 1,
                 "x": finite_number(row["Xcor"]), "y": finite_number(row["Ycor"]),
                 "gravitationalSurveyComplete": None if row["SurveyDone"] is None else row["SurveyDone"] == 1,
             }
@@ -504,7 +507,7 @@ class AuroraSnapshot:
             "StarID PlanetNumber OrbitNumber ParentBodyID BodyTypeID Xcor Ycor Radius Gravity SurfaceTemp AtmosPress "
             "HydroExt HydroID OrbitalDistance Eccentricity Year DayValue Mass Density TidalLock DominantTerrain "
             "RuinID RuinRaceID AbandonedFactories Tilt MagneticField RadiationLevel DustLevel BaseTemp GHFactor AGHFactor "
-            "Albedo TectonicActivity",
+            "Albedo TectonicActivity Name ParentBodyType DistanceToParent",
         )
         terrain = {}
         if self.supports("DIM_PlanetaryTerrain", "TerrainID Name"):
@@ -538,7 +541,7 @@ class AuroraSnapshot:
                 "SELECT SystemBodyID FROM FCT_SystemBodySurveys WHERE GameID = ? AND RaceID = ?",
                 (game_id, race_id),
             )}
-        bodies, ruins = {}, {}
+        bodies, ruins, sol_names, direct_star_distances = {}, {}, {}, {}
         for system_id in systems:
             rows = self.db.execute(
                 f"""SELECT b.SystemBodyID, b.BodyClass, {fields}
@@ -564,13 +567,14 @@ class AuroraSnapshot:
                     "hydrosphereTypeCode": row["HydroID"],
                     "hydrosphereType": HYDRO_TYPES.get(row["HydroID"]),
                     "orbitalDistance": finite_number(row["OrbitalDistance"]),
-                    "orbitalDistanceUnit": {1: "AU", 2: "km", 3: "AU", 5: "AU"}.get(row["BodyClass"]),
+                    "orbitalDistanceUnit": BODY_ORBIT_UNITS.get(row["BodyClass"]),
                     "eccentricity": finite_number(row["Eccentricity"]),
                     "orbitalPeriodHours": finite_number(row["Year"]),
                     "rotationHours": finite_number(row["DayValue"]),
                     "massEarth": finite_number(row["Mass"]), "densityEarth": finite_number(row["Density"]),
                     "tidallyLocked": None if row["TidalLock"] is None else row["TidalLock"] == 1,
                     "dominantTerrain": eligible["name"] if eligible else None,
+                    "dominantTerrainId": row["DominantTerrain"] if eligible else None,
                     "terrainDefinition": eligible,
                     "axialTiltDegrees": finite_number(row["Tilt"]), "magneticFieldEarth": finite_number(row["MagneticField"]),
                     "radiationLevel": finite_number(row["RadiationLevel"]), "dustLevel": finite_number(row["DustLevel"]),
@@ -580,10 +584,29 @@ class AuroraSnapshot:
                     "surveyed": body_id in surveyed_ids if surveyed else None,
                     "minerals": None, "ruins": None, "constructs": [],
                 }
+                if systems[system_id].get("isSol"):
+                    sol_names[body_id] = clean_text(row["Name"]).casefold()
+                if row["ParentBodyType"] == 0 and row["BodyClass"] in (1, 3, 5):
+                    distance_au = finite_number(row["DistanceToParent"])
+                    if distance_au is not None and distance_au > 0:
+                        direct_star_distances[body_id] = finite_number(distance_au * KILOMETRES_PER_AU)
                 sites = finite_number(row["AbandonedFactories"])
                 if body_id in surveyed_ids and row["RuinID"] and sites and sites > 0:
                     ruins[body_id] = (row["RuinID"], row["RuinRaceID"], sites)
         self.label_bodies(bodies, systems, stars)
+        for body in bodies.values():
+            star = stars.get(body["starId"])
+            distance = None
+            if star:
+                coordinates = (body["xKm"], body["yKm"], star["xKm"], star["yKm"])
+                if None not in coordinates:
+                    x, y, star_x, star_y = coordinates
+                    distance = finite_number(hypot(x - star_x, y - star_y)) or None
+                if distance is None:
+                    distance = direct_star_distances.get(body["bodyId"])
+            body["distanceToStarKm"] = distance
+        if sol_names:
+            self.attach_sol_baselines(bodies, sol_names, terrain)
         self.visible_atmospheres(game_id, bodies, warnings)
         self.visible_archaeology(game_id, race_id, bodies, ruins)
         minerals = self.supports("FCT_MineralDeposit", "GameID SystemID SystemBodyID MaterialID Amount Accessibility")
@@ -612,6 +635,78 @@ class AuroraSnapshot:
                         "name": MINERAL_NAMES.get(row["MaterialID"]),
                     })
         return bodies
+
+    def attach_sol_baselines(self, bodies, sol_names, terrain):
+        table = "DIM_SolSystemBodies"
+        if not self.supports(table, "Name BodyClass PlanetNumber OrbitNumber Radius OrbitalDistance"):
+            return
+        measured = self.optional_columns(
+            table, "s", "BodyTypeID DominantTerrain BaseTemp SurfaceTemp AtmosPress HydroID HydroExt Eccentricity",
+        )
+        by_name, by_slot = {}, {}
+        for row in self.db.execute(
+            f"SELECT s.Name, s.BodyClass, s.PlanetNumber, s.OrbitNumber, s.Radius, s.OrbitalDistance, {measured} FROM {table} s"
+        ):
+            name = clean_text(row["Name"])
+            if not name:
+                continue
+            slot = (row["BodyClass"], row["PlanetNumber"], row["OrbitNumber"])
+            by_name.setdefault((row["BodyClass"], name.casefold()), []).append(row)
+            by_slot.setdefault(slot, []).append(row)
+
+        def same_measurement(left, right, absolute_tolerance=0):
+            return left is not None and right is not None and isclose(left, right, rel_tol=0.005, abs_tol=absolute_tolerance)
+
+        def matches(body, reference, named):
+            radius = finite_number(reference["Radius"])
+            if not same_measurement(body["radiusKm"], radius, 0.1):
+                return False
+            same_orbit = same_measurement(body["orbitalDistance"], finite_number(reference["OrbitalDistance"]))
+            return same_orbit or (
+                named and (body["planetNumber"], body["orbitNumber"]) == (reference["PlanetNumber"], reference["OrbitNumber"])
+            )
+
+        # Resolve planets first so that a custom moon cannot take the name of a moon
+        # belonging to a different parent planet in the stock catalogue.
+        planet_matches = {}
+        for body_class_is_planet in (True, False):
+            claims = {}
+            for body_id, native_name in sol_names.items():
+                body = bodies[body_id]
+                kind = body["bodyClass"]
+                if (kind == 1) != body_class_is_planet:
+                    continue
+                named = [ref for ref in by_name.get((kind, native_name), ()) if matches(body, ref, named=True)]
+                slot = (kind, body["planetNumber"], body["orbitNumber"])
+                candidates = named or [ref for ref in by_slot.get(slot, ()) if matches(body, ref, named=False)]
+                if kind == 2:
+                    parent = planet_matches.get(body["parentBodyId"])
+                    candidates = [ref for ref in candidates if parent and parent["PlanetNumber"] == ref["PlanetNumber"]]
+                if len(candidates) == 1:
+                    reference = candidates[0]
+                    key = (body["systemId"], kind, reference["PlanetNumber"], reference["OrbitNumber"])
+                    claims.setdefault(key, []).append((body, reference))
+            for claimed in claims.values():
+                if len(claimed) != 1:
+                    continue
+                (body, reference), = claimed
+                if body_class_is_planet:
+                    planet_matches[body["bodyId"]] = reference
+                dominant = terrain.get(reference["DominantTerrain"])
+                body["canonicalSolName"] = clean_text(reference["Name"])
+                body["solBaseline"] = {
+                    "bodyTypeId": reference["BodyTypeID"], "radiusKm": finite_number(reference["Radius"]),
+                    "dominantTerrain": dominant["name"] if dominant else None,
+                    "dominantTerrainId": reference["DominantTerrain"] if dominant else None,
+                    "surfaceTemperatureC": celsius_from_kelvin(reference["SurfaceTemp"]),
+                    "baseTemperatureC": celsius_from_kelvin(reference["BaseTemp"]),
+                    "atmospherePressureAtm": finite_number(reference["AtmosPress"]),
+                    "hydrospherePercent": finite_number(reference["HydroExt"]),
+                    "hydrosphereTypeCode": reference["HydroID"],
+                    "eccentricity": finite_number(reference["Eccentricity"]),
+                    "orbitalDistance": finite_number(reference["OrbitalDistance"]),
+                    "orbitalDistanceUnit": BODY_ORBIT_UNITS.get(reference["BodyClass"]),
+                }
 
     def visible_atmospheres(self, game_id, bodies, warnings):
         compatible = (

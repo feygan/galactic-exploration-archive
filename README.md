@@ -6,12 +6,12 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v1.6.0**
+**Current release · v1.7.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.6.0/GalacticExplorationArchive-v1.6.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.6.0/GalacticExplorationArchive-v1.6.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.7.0/GalacticExplorationArchive-v1.7.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.7.0/GalacticExplorationArchive-v1.7.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md)
 
@@ -19,6 +19,7 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 - Map discovered systems and compare routes using distances from your Aurora save.
 - Explore stars, planets, moons, colonies, and geological surveys. Keep notes on systems and bodies.
+- See terrain and atmosphere reflected in body portraits, with real Solar System imagery for worlds close to starting conditions. [Solar System image credits](ui/assets/bodies/sol/README.md)
 - Browse your event history and turn game records into scientific, exploration, military, and colonial reports.
 - Generate planetary surveys and creative accounts of whole systems or individual stars, with PDF and JSON exports.
 - Collect artwork for bodies, events, systems, and stars. Attach a saved illustration to a report.

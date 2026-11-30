@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.6.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.7.0 interface.
 
 ## Contents
 
@@ -50,6 +50,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [System Explorer](#system-explorer)
   - [Open a system and read its summary](#open-a-system-and-read-its-summary)
   - [Read the stellar and satellite diagrams](#read-the-stellar-and-satellite-diagrams)
+  - [How body icons are chosen](#how-body-icons-are-chosen)
   - [Focus on a body's moons](#focus-on-a-bodys-moons)
   - [Filter the body catalogue](#filter-the-body-catalogue)
   - [Inspect a star](#inspect-a-star)
@@ -302,7 +303,15 @@ The system header shows the discovery date, numbers of stars, planets and moons,
 
 In **Stellar orbits**, select a stellar component above the diagram or the star at its centre. This switches the diagram and opens the star’s details. Select a planet in the diagram to open that world. When the selected planet has recorded satellites, expand **Satellite orbits around** that planet and select one from the chart. Tab to an orbit control and press `Enter` or `Space` to select it from the keyboard.
 
-The diagrams are schematic. Colours, sizes, angles, and spacing are illustrative. Stellar portraits indicate the recorded stellar type when available. The set includes graphics for 408 stellar labels and four portraits per known body type, with a consistent portrait for each world. Orbital measurements are in the details panel. The stellar diagram shows up to 14 planetary orbits, including the selected planet where applicable. Use the full **Body catalogue** for systems with more bodies.
+The diagrams are schematic. Colours, sizes, angles, and spacing are illustrative. Stellar portraits indicate the recorded stellar type when available. Orbital measurements are in the details panel. The stellar diagram shows up to 14 planetary orbits, including the selected planet where applicable. Use the full **Body catalogue** for systems with more bodies.
+
+### How body icons are chosen
+
+The orbit diagrams, body catalogue and details panel share the same body portrait. Each recognised terrain and each fallback body type has 16 prepared illustrations. The Archive picks a terrain group where applicable, then uses four temperature bands and four atmosphere bands to choose within the group. Similar conditions give similar portraits. Gas giants use cloud decks, and comet activity is illustrated from the latest distance to their host star and its luminosity when those measurements are available.
+
+Recognised Solar System bodies with a bundled spacecraft image use it while their recorded conditions remain close to Aurora's starting values. A substantial change in terrain, temperature, pressure, hydrosphere or orbit switches the portrait to the current conditions. The Archive also checks major changes in gas composition for Earth, Venus, Mars and Titan when the save has that data. A terraformed Mercury can therefore show its new terrain and atmosphere. [Solar System image credits](https://github.com/feygan/galactic-exploration-archive/blob/v1.7.0/ui/assets/bodies/sol/README.md)
+
+Press **Sync** after installing the update and whenever your game has advanced. The Archive picks the icons again from the new save data. Terraforming can change a world's terrain or atmosphere, and a highly eccentric orbit can change its recorded temperature as the body moves around its star. A comet can also change from a quiet nucleus to an active coma. Icons update when the new measurements cross a portrait band.
 
 ### Focus on a body's moons
 
