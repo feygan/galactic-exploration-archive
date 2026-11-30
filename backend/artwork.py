@@ -46,6 +46,7 @@ class ImageBrief(NamedTuple):
     class_references: list | None = None
     creative: dict | None = None
     portrait: commander_artwork.PortraitContext | None = None
+    hull_design: dict | None = None
 
 
 def context(conn, record, target_kind, target_id):
@@ -178,7 +179,7 @@ def star_prompt(campaign, detail, style):
 def gallery_brief(conn, record, request, style, theme, visual_style, selection=None, *, include_inputs=False):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
     source_id = request.get("sourceReportId")
-    direction = franchise_styles.direction(visual_style, target_kind)
+    direction = franchise_styles.direction(visual_style, target_kind, include_geometry=target_kind not in ("ship", "ship-class", "fleet"))
     if target_kind == "event":
         event = event_context(conn, record, target_id)
         source = event_artwork.saved_report(conn, target_id, source_id)
@@ -193,14 +194,15 @@ def gallery_brief(conn, record, request, style, theme, visual_style, selection=N
         )
         return ImageBrief(prepared, source, portrait=portrait)
     if target_kind in ("ship", "ship-class"):
-        prepared, source, evidence = gallery.prepared_prompt(
+        prepared, source, evidence, hull = gallery.prepared_prompt(
             conn, record, selection, style, theme, source_id, visual_direction=direction,
+            sci_fi_geometry=franchise_styles.ship_geometry(visual_style),
         )
-        return ImageBrief(prepared, source, ship_evidence=evidence)
+        return ImageBrief(prepared, source, ship_evidence=evidence, hull_design=hull)
     if target_kind == "fleet":
         prepared, source, references = gallery.prepared_prompt(
             conn, record, selection, style, source_id, request.get("referenceArtworkIds"),
-            theme=theme, visual_direction=direction,
+            theme=theme, visual_direction=direction, hull_geometry=franchise_styles.ship_geometry(visual_style),
         )
         return ImageBrief(prepared, source, class_references=references)
     prepared, source, creative = gallery.prepared_prompt(
@@ -222,6 +224,8 @@ def prompt(conn, record, request):
             result.update({key: brief.creative[key] for key in ("theme", "biosphere")})
         if brief.portrait is not None:
             result["portrait"] = brief.portrait.manifest()
+        if brief.hull_design is not None:
+            result["hullDesign"] = brief.hull_design
         if brief.class_references is not None:
             result.update(classReferences=brief.class_references,
                           classReferencesSourceReportId=brief.source_report["id"] if brief.source_report else None,
@@ -319,6 +323,9 @@ def prepare_generation(conn, record, request):
                                 "design direction and evidence of the brief above.\n" + artwork_prompt)
             if brief.portrait is not None:
                 provider_prompt += "\n\nKeep the portrait's specified age, casting, and any colony setting from the brief."
+            if brief.hull_design is not None:
+                provider_prompt += ("\n\nUse any reused prompt only for compatible scene, camera and lighting notes. "
+                                    "Keep the current role-driven hull layout and selected sci-fi hull geometry.")
         if brief.class_references:
             references = fleet_artwork.reference_inputs(conn, report_selection[0], brief.class_references)
             if references:
@@ -354,6 +361,8 @@ def prepare_generation(conn, record, request):
         settings.update(visualStyle=visual_style, visualStyleLabel=franchise_styles.STYLES[visual_style].label)
     if brief.portrait is not None:
         settings["portrait"] = brief.portrait.manifest()
+    if brief.hull_design is not None:
+        settings["hullDesign"] = brief.hull_design
     if brief.creative is not None:
         settings.update({key: brief.creative[key] for key in ("theme", "themeLabel", "biosphere", "biosphereLabel")})
     if brief.class_references:

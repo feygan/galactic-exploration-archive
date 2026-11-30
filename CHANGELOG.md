@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.5.3](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.3)
+
+### Ship hull design and visual styles
+
+- Ship and ship class artwork briefs now build the silhouette around the role and recorded equipment. Fuel harvesters, survey ships, construction and stabilisation vessels, and freighters have distinct working volumes and arrangements.
+- Every **Visual style** provides structural design cues for original hulls. **Finish theme** sets materials and surface details after the hull layout is settled. Schematics carry one design across the views and display verified save figures beside the artwork.
+- Fleet scenes retain the exact geometry of saved class references. The selected visual style shapes hulls without reference artwork using the available role evidence.
+
+[Ship artwork guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.5.3/USER-GUIDE.md#ship-reports-and-artwork)
+
 ## [v2.5.2](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.2)
 
 ### Commander and governor portraits

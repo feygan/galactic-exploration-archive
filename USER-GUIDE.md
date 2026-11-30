@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.2 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.3 interface.
 
 ## Contents
 
@@ -546,7 +546,9 @@ Open **Fleet artwork** to import an image or prepare a prompt for your configure
 
 From the ship record, open its reports and choose offline writing or the configured OpenAI model. Ships and ship classes have independent **Report theme** and **Report style** selectors. Ship reports use the class design and the vessel's condition from the date of the last sync. **Report history** holds the saved revisions. Use the usual rename, delete, preview, print, and export controls for each revision.
 
-In **Ship artwork**, choose an **Artwork type** such as **Design schematic** for a technical presentation or **Scenic shot** for a full-scene illustration. Set **Visual theme** independently. Generated schematics show verified specifications alongside an interpretation of the hull and any internal arrangement. You can also import your own artwork, manage it in the ship's gallery, and select it for a report.
+In **Ship artwork** or **Class artwork**, choose an **Artwork type** such as **Design schematic** for technical views or **Scenic shot** for a full scene. **Visual style** shapes the hull's silhouette, proportions, and main volumes. **Finish theme** controls materials, seams, and accents. For example, **Star Trek** can use swept curves and separated drive structures where they fit the design, while **Star Wars** uses deeper wedges or stepped blocks.
+
+The class role and fitted equipment guide the layout. A fuel harvester emphasises collector banks, a survey ship gives its instruments clear sightlines, and a freighter gives most of its volume to holds. The same hull shape carries across the views of one schematic. The Archive adds verified specifications and campaign-designed fittings beside the artistic interpretation. You can also import your own artwork and select it for a report.
 
 ### Event reports and their evidence
 
@@ -623,7 +625,7 @@ The dedicated galleries provide a **Back** button to return to the record or rep
 
 Open **Prepare artwork** and choose the settings for the subject. In colony, commander, event, ship, ship class, and fleet galleries, **Artwork type** sets the composition and **Visual style** adds a sci-fi influence to a photorealistic image. Choose **Archive realism** for a look drawn from the saved record or pick one of 24 influences such as **Star Trek** for polished exploratory design, **Star Wars** for lived-in hardware, or **The Expanse** for utilitarian engineering. The prompts use these design cues for original campaign subjects.
 
-Themes set the subject or setting independently, and colony galleries also offer a separate **Biosphere treatment**. An **Engineering cutaway** in **The Expanse** visual style, for example, shows a ship's original hull in that design language with the Archive's verified class figures alongside it. Select **Load prepared prompt** to fill the editable **Image prompt** field. In a body dossier, click **Prepare artwork** to expand its form.
+Themes set the subject or setting independently, and colony galleries also offer a separate **Biosphere treatment**. For ships and classes, **Finish theme** sets the surfaces and **Visual style** shapes the hull. An **Engineering cutaway** in **The Expanse** visual style, for example, can use pressure decks along the thrust axis, with the Archive's verified class figures alongside. Select **Load prepared prompt** to fill the editable **Image prompt** field. In a body dossier, click **Prepare artwork** to expand its form.
 
 | Gallery | Types or compositions |
 | --- | --- |
@@ -644,7 +646,7 @@ You can edit the prompt or write your own, up to 4,000 characters. Load a fresh 
 
 Open **Fleet artwork** and inspect **Ship class references** before generating. The Archive matches saved class and ship artwork to the exact classes in the selected fleet record or report revision. It starts with the class standard when one is set. Review the chosen image for each matched class and select the design you want where alternatives exist. A class without a reference is identified in the form.
 
-When you generate, the Archive sends the selected images along with the prompt. The prompt prioritises the hull identity and markings of each chosen reference and applies the visual style to compatible elements such as lighting and surroundings. Open **Class references used** on a saved image to review which designs were provided.
+When you generate, the Archive sends the selected images along with the prompt. Each referenced hull keeps its geometry and markings. Classes without reference artwork use their recorded roles and the selected sci-fi geometry. The visual style also guides compatible scene elements such as lighting and surroundings. Open **Class references used** on a saved image to review which designs were provided.
 
 ### Illustrate a specific event report
 

@@ -58,6 +58,7 @@ function styleLabel(record) {
 }
 
 function themeLabel(record) {
+  if (shipGalleries.has(record.targetKind)) return 'Finish theme';
   return record.targetKind === 'colony' ? 'Settlement theme' : 'Visual theme';
 }
 
@@ -139,7 +140,8 @@ function artworkDisplay(record, entry, canUseInReport) {
     settings.width + ' × ' + settings.height : '';
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
-    [styleLabel(record), style], ['Visual style', visualStyle], [themeLabel(record), theme], ['Biosphere treatment', biosphere],
+    [styleLabel(record), style], ['Hull role', settings.hullDesign?.roleName], ['Visual style', visualStyle],
+    [themeLabel(record), theme], ['Biosphere treatment', biosphere],
     ['Portrait age', age], ['Fictional presentation', fictionalPresentation(portrait)],
     ['Colony setting', governorLocation(portrait)], ['Colony artwork reference', portrait?.colonyReference?.artworkName],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
@@ -257,8 +259,9 @@ function studio(record, draft) {
     (record.targetKind === 'fleet' ? '<section data-fleet-class-references>' + classReferencesMarkup(record, draft) + '</section>' : '') +
     (record.targetKind === 'colony' ? '<p class="dossier-muted" data-survey-biosphere-summary' +
       (record.surveyBiosphereSummary ? '' : ' hidden') + '>' + escape(record.surveyBiosphereSummary) + '</p>' : '') +
-    (shipGalleries.has(record.targetKind) ? '<p class="dossier-muted" data-ship-schematic-note' +
-      (usesDesignPlate(record, draft.style) ? '' : ' hidden') + '>The Archive adds recorded class figures and component names to the generated drawing.</p>' : '') +
+    (shipGalleries.has(record.targetKind) ? '<p class="dossier-muted">Visual style shapes the hull. Finish theme sets the surface details.</p>' +
+      '<p class="dossier-muted" data-ship-schematic-note' + (usesDesignPlate(record, draft.style) ? '' : ' hidden') +
+      '>The Archive adds recorded class figures and component names to the generated drawing.</p>' : '') +
     '<label>Image prompt<textarea name="prompt" rows="7" maxlength="4000" required>' + escape(draft.prompt) + '</textarea></label>' +
     '<div class="dossier-artwork-actions">' + action('prepare', 'Load prepared prompt', 'generate') +
     (ready ? '<button type="submit" class="dossier-button dossier-primary"' +

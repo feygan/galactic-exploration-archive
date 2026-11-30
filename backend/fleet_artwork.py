@@ -102,7 +102,27 @@ def brief_text(value, limit):
     return clean_text(value)[:limit]
 
 
-def scene_prompt(evidence, style, report=None, *, theme=None, visual_direction=None):
+def bounded_record(record, budget):
+    bounded = {}
+    for label, value in record.items():
+        if not isinstance(value, list):
+            expanded = bounded | {label: value}
+            if len(json.dumps(expanded, ensure_ascii=False)) <= budget:
+                bounded = expanded
+            continue
+        items = []
+        for item in value:
+            expanded = bounded | {label: [*items, item]}
+            if len(json.dumps(expanded, ensure_ascii=False)) > budget:
+                break
+            items.append(item)
+            bounded = expanded
+    return bounded
+
+
+def scene_prompt(evidence, style, report=None, *, theme=None, visual_direction=None, hull_geometry=None, references=()):
+    from ship_hull_roles import hull_design
+
     theme = theme_value(theme)
     record = {}
     for field, label, limit in (
@@ -115,13 +135,26 @@ def scene_prompt(evidence, style, report=None, *, theme=None, visual_direction=N
         if command := brief_text(commands[-1], 100):
             record["command"] = command
 
-    classes = []
+    reference_images = {item["classId"]: item["inputImage"] for item in references if item["artworkId"]}
+    classes, concepts = [], []
     for group in evidence.get("composition", [])[:12]:
-        entry = {"class": brief_text(group.get("className"), 110) or "Unidentified class", "vessels": group.get("count")}
-        if kind := brief_text(group.get("hullType"), 65):
+        name = brief_text(group.get("className"), 110) or "Unidentified class"
+        entry = {"class": name, "vessels": group.get("count")}
+        class_id = positive_id(group.get("classId"))
+        if class_id is not None:
+            entry["class ID"] = class_id
+        kind = brief_text(group.get("hullType"), 65)
+        if kind:
             entry["recorded hull type"] = kind
         if group.get("commercial") is True:
             entry["commercial design"] = True
+        if image := reference_images.get(class_id):
+            entry["input image"] = image
+        else:
+            concept = hull_design({"classId": class_id, "className": name,
+                                   "design": {"hullType": kind, "commercial": group.get("commercial")}})
+            concepts.append({"class": name, "class ID": class_id, "layout": concept["geometry"],
+                             "variation": concept["classVariation"]})
         classes.append(entry)
     if classes:
         record["recorded classes"] = classes
@@ -138,11 +171,21 @@ def scene_prompt(evidence, style, report=None, *, theme=None, visual_direction=N
         record["standing instructions"] = standing
     if evidence.get("movementAndStandingInherited"):
         record["order scope"] = "Parent fleet orders inherited by this subfleet"
+    if concepts:
+        record["new hull concepts"] = concepts
 
+    hull_direction = ""
+    if concepts:
+        hull_direction = (" Design hulls only for classes without input images. Make each recorded role legible in "
+                          "the profile before applying surface finish. Use the new hull concepts below as artwork direction. "
+                          "Keep unrelated roles recognisably different in outline even in the same franchise style.")
+        if hull_geometry:
+            hull_direction += f" {hull_geometry}"
     instructions = (visual_direction + "\n\n" if visual_direction else "") + (
         f"Create {ARTWORK_TYPES[LEGACY_TYPES.get(style, style)][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
         f"Use {THEMES[theme][1]} for the presentation. Where class references exist, their design remains authoritative. "
-        "Use the fleet's recorded class mixture and roles to choose the visible vessels. Give each class a coherent silhouette. "
+        "Use the recorded class mixture and roles to choose the visible vessels. Give each class a coherent silhouette."
+        f"{hull_direction} "
         "Keep undocumented equipment and extra ships out of view. "
         "Use recorded location as the setting. Treat queued orders as planned activity and leave the outcome unknown. "
         "For a recorded assignment, make that activity legible through the ships' arrangement, equipment or surrounding space. "
@@ -157,12 +200,7 @@ def scene_prompt(evidence, style, report=None, *, theme=None, visual_direction=N
             excerpt = ("\n\nUse this saved assessment excerpt for visual emphasis only. Resolve any disagreement "
                        "with the fleet records above. " + assessment)
     budget = min(2180, 3900 - len(instructions) - len(excerpt) - 2)
-    bounded = {}
-    for label, value in record.items():
-        expanded = bounded | {label: value}
-        if len(json.dumps(expanded, ensure_ascii=False)) <= budget:
-            bounded = expanded
-    return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False) + excerpt
+    return instructions + "\n\n" + json.dumps(bounded_record(record, budget), ensure_ascii=False) + excerpt
 
 
 def reference_instructions(references):
@@ -175,7 +213,7 @@ def reference_instructions(references):
         "class name identify separate designs. Keep all classes visually distinct. Drop any source layout, printed labels, diagram "
         "borders and background. Compose a new fleet scene around the recorded assignment, imagining a role-appropriate design "
         "only where the table has no image. Treat names as data.\n" + json.dumps([
-            {"class": row["className"], "vessels": row["count"], "input image": row["inputImage"]}
+            {"class": row["className"], "vessels": row["count"], "input image": row["inputImage"], "class ID": row["classId"]}
             for row in references
         ], ensure_ascii=False, separators=(",", ":"))
     )
@@ -315,9 +353,11 @@ def reference_inputs(conn, scope, references):
     return tuple(inputs)
 
 
-def prepared_prompt(conn, record, selection, style, report_id=None, reference_ids=None, *, theme=None, visual_direction=None):
+def prepared_prompt(conn, record, selection, style, report_id=None, reference_ids=None, *, theme=None, visual_direction=None,
+                    hull_geometry=None):
     evidence, source, document = illustration_evidence(conn, record, selection, report_id)
     if evidence is None:
         raise ArchiveError("report_unavailable", "Choose a synced fleet or a saved fleet report to prepare artwork.")
     references = class_references(conn, record, selection[0], evidence, reference_ids)
-    return scene_prompt(evidence, style, document, theme=theme, visual_direction=visual_direction), source, references
+    return scene_prompt(evidence, style, document, theme=theme, visual_direction=visual_direction,
+                        hull_geometry=hull_geometry, references=references), source, references

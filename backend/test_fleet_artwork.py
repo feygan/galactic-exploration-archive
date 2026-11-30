@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from archive import Archive
+from franchise_styles import ship_geometry
 from source import ArchiveError
 from test_ai_provider import FakeTransport
 from test_archive import make_game_file
@@ -119,8 +120,9 @@ class FleetArtworkTest(unittest.TestCase):
 
         with closing(sqlite3.connect(self.source)) as db:
             db.executescript("""
-                INSERT INTO FCT_ShipClass (GameID, RaceID, ShipClassID, ClassName) VALUES
-                    (8, 123, 65, 'Fixture Pathfinder class'), (8, 123, 66, 'Fixture Freight class');
+                INSERT INTO FCT_HullDescription VALUES (2, 'Freighter', 'FT');
+                INSERT INTO FCT_ShipClass (GameID, RaceID, ShipClassID, ClassName, HullDescriptionID) VALUES
+                    (8, 123, 65, 'Fixture Pathfinder class', 1), (8, 123, 66, 'Fixture Freight class', 2);
                 UPDATE FCT_Ship SET ShipClassID = 65 WHERE ShipID = 32;
                 INSERT INTO FCT_Ship (GameID, RaceID, ShipID, ShipName, FleetID, ShipClassID) VALUES
                     (8, 123, 38, 'Same Class Another Fleet', 42, 61), (8, 123, 39, 'Unillustrated Hull', 41, 66);
@@ -133,7 +135,8 @@ class FleetArtworkTest(unittest.TestCase):
             album = self.archive.importRecordArtwork({"targetKind": "ship", "targetId": ship_id, "filePath": str(path)})
             images[ship_id] = (album["artwork"][0]["id"], path.read_bytes())
         saved = self.archive.generateFleetReport({"fleetId": "fleet:41"})["reports"][0]
-        request = self.fleet | {"sourceReportId": saved["id"], "referenceArtworkIds": {"61": images[31][0]}}
+        request = self.fleet | {"sourceReportId": saved["id"], "referenceArtworkIds": {"61": images[31][0]},
+                                "visualStyle": "star-trek"}
         album = self.archive.recordArtwork(request)
         self.assertEqual(album["classReferencesSourceReportId"], saved["id"])
         by_class = {row["classId"]: row for row in album["classReferences"]}
@@ -144,6 +147,12 @@ class FleetArtworkTest(unittest.TestCase):
         self.assertIsNone(by_class[66]["artworkId"])
         with self.assertRaisesRegex(ArchiveError, "exact class"):
             self.archive.recordArtworkPrompt(request | {"referenceArtworkIds": {"61": images[32][0]}})
+        prepared = self.archive.recordArtworkPrompt(request)["prompt"]
+        self.assertIn(ship_geometry("star-trek"), prepared)
+        self.assertIn("Design hulls only for classes without input images", prepared)
+        self.assertIn("cargo volume", prepared)
+        self.assertNotIn("sensor forebody", prepared)
+        self.assertLessEqual(len(prepared), 4000)
 
         transport = FakeTransport({"data": [{"b64_json": b64encode(self.illustration.read_bytes()).decode("ascii")}]})
         with patch("dossier.provider_model", return_value="gpt-image-1.5"), patch("ai_provider._api_key", return_value="fixture"), patch(
@@ -164,6 +173,10 @@ class FleetArtworkTest(unittest.TestCase):
         self.assertEqual([file.get_payload(decode=True) for file in files], [images[row["shipId"]][1] for row in order])
         self.assertEqual(values["input_fidelity"], b"high")
         self.assertIn(b'"class":"Fixture Freight class","vessels":1,"input image":null', values["prompt"])
+        mapping = f'"class":"Fixture Pathfinder class","vessels":1,"input image":{by_class[61]["inputImage"]},"class ID":61'
+        self.assertIn(mapping.encode("ascii"), values["prompt"])
+        self.assertIn(b"takes precedence over any request to redesign a hull", values["prompt"])
+        self.assertIn(prepared.encode("utf-8"), values["prompt"])
 
     def test_legacy_reference_requires_matching_hull_and_unambiguous_class(self):
         [image] = self.archive.importRecordArtwork({"targetKind": "ship", "targetId": 31,
@@ -176,6 +189,9 @@ class FleetArtworkTest(unittest.TestCase):
         [reference] = self.archive.recordArtwork(self.fleet)["classReferences"]
         self.assertEqual(reference["artworkId"], image["id"])
         self.assertTrue(reference["legacy"])
+        prepared = self.archive.recordArtworkPrompt(self.fleet | {"visualStyle": "star-trek"})["prompt"]
+        self.assertNotIn(ship_geometry("star-trek"), prepared)
+        self.assertNotIn("new hull concepts", prepared)
         with closing(sqlite3.connect(self.source)) as db:
             db.executescript("""
                 INSERT INTO FCT_ShipClass (GameID, RaceID, ShipClassID, ClassName) VALUES

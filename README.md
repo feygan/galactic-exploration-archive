@@ -6,19 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.5.2**
+**Current release · v2.5.3**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.2/GalacticExplorationArchive-v2.5.2-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.2/GalacticExplorationArchive-v2.5.2-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.3/GalacticExplorationArchive-v2.5.3-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.3/GalacticExplorationArchive-v2.5.3-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.5.2
+## New in v2.5.3
 
-- Governor portraits use the assigned colony's environmental record and available colony artwork for their surroundings. Commander portraits reflect the age on the selected personnel record or report. [Commander artwork guide](USER-GUIDE.md#create-personnel-reports-and-portraits)
-- Portraits use recognisable given-name cues for fictional casting, with a stable 50/50 choice for unfamiliar or ambiguous names.
+- Ship and ship class artwork uses the recorded role and fittings to shape the hull. **Visual style** guides the silhouette, proportions, and arrangement of major volumes. **Finish theme** controls materials and surface details. [Ship artwork guide](USER-GUIDE.md#ship-reports-and-artwork)
+- Fleet artwork uses the exact saved design for each ship class where available. Other hulls follow their recorded roles and the chosen sci-fi style. [Fleet class references](USER-GUIDE.md#use-ship-class-references-in-fleet-artwork)
 
 ## Explore your campaign
 

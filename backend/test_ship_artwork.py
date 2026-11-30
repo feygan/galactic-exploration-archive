@@ -47,7 +47,7 @@ class ShipArtworkTest(TestCase):
         self.assertEqual(legacy["prompt"], hull_profile["prompt"])
         self.assertIn("a full side-on photograph", hull_profile["prompt"])
 
-        schematic = self.ship | {"style": "ship-schematic", "theme": "industrial-modular"}
+        schematic = self.ship | {"style": "ship-schematic", "theme": "industrial-modular", "visualStyle": "star-trek"}
         scenic = self.ship | {"style": "ship-scene", "theme": "retro-futurist", "confirmRegeneration": True}
         cutaway = self.ship | {"style": "engineering-cutaway", "theme": "pioneer-age", "confirmRegeneration": True}
         audit = []
@@ -64,6 +64,7 @@ class ShipArtworkTest(TestCase):
                 artwork = gallery["artwork"][0]
                 self.assertEqual(artwork["settings"]["style"], request["style"])
                 self.assertEqual(artwork["settings"]["theme"], request["theme"])
+                self.assertEqual(artwork["settings"]["hullDesign"], prompt["hullDesign"])
                 audit.append((artwork["settings"], self.archive.recordArtworkFile(self.ship | {"fileId": artwork["id"]})))
         self.assertGreater(audit[0][0]["width"], 125)
         self.assertGreater(audit[0][0]["height"], 80)
@@ -76,6 +77,26 @@ class ShipArtworkTest(TestCase):
         with self.assertRaises(ArchiveError) as failure:
             self.archive.recordArtworkPrompt(self.ship | {"theme": "not-a-theme"})
         self.assertEqual(failure.exception.code, "input_invalid")
+
+    def test_franchise_changes_structure_across_ship_and_class_artwork(self):
+        request = self.ship | {"style": "ship-schematic", "theme": "industrial-modular", "visualStyle": "star-trek"}
+        trek = self.archive.recordArtworkPrompt(request)
+        wars = self.archive.recordArtworkPrompt(request | {"visualStyle": "star-wars"})
+        expanse = self.archive.recordArtworkPrompt(request | {"visualStyle": "the-expanse"})
+        finish = self.archive.recordArtworkPrompt(request | {"theme": "sculptural-composite"})
+        class_view = self.archive.recordArtworkPrompt(request | {"targetKind": "ship-class", "targetId": 61})
+        for result, structural_cue in ((trek, "swept or elliptical forward volumes"), (wars, "deep wedge or stepped block"),
+                                       (expanse, "pressure decks along the primary thrust axis")):
+            self.assertIn("Role-driven hull layout", result["prompt"])
+            self.assertIn("Sci-fi hull geometry", result["prompt"])
+            self.assertIn(structural_cue, result["prompt"])
+            self.assertIn("matching bow and stern views", result["prompt"])
+            self.assertEqual(result["hullDesign"], trek["hullDesign"])
+            self.assertLessEqual(len(result["prompt"]), 4000)
+        self.assertIn("Finish theme: light-catching composite surfaces", finish["prompt"])
+        self.assertEqual(finish["hullDesign"], trek["hullDesign"])
+        self.assertEqual(class_view["hullDesign"], trek["hullDesign"])
+        self.assertIn("representative serviceable vessel", class_view["prompt"])
 
     def test_import_and_lifecycle_stay_scoped_to_the_individual_ship(self):
         gallery = self.archive.importRecordArtwork(self.ship | {"filePath": str(self.image)})

@@ -6,12 +6,13 @@ from pathlib import Path
 
 import report_titles
 from history import table_exists
+from ship_hull_roles import hull_design
 from source import ArchiveError, clean_text
 
 
 ARTWORK_TYPES = {
     "ship-schematic": ("Design schematic", "photoreal orthographic engineering views of the recorded ship class"),
-    "ship-scene": ("Scenic shot", "a cinematic exterior scene centred on the selected individual vessel"),
+    "ship-scene": ("Scenic shot", "a cinematic exterior scene centred on the selected hull"),
     "engineering-cutaway": ("Engineering cutaway", "a longitudinal hull cutaway, with a readable exterior silhouette and selected installed systems visible inside"),
     "exploded-assembly": ("Exploded assembly", "a restrained isometric exploded assembly with major hull modules aligned along a single assembly axis"),
     "recognition-plate": ("Recognition plate", "a high-contrast naval recognition study with a full side silhouette and a smaller matching oblique view"),
@@ -26,24 +27,24 @@ ARTWORK_TYPES = {
 LEGACY_TYPES = {"ink-rendering": "hull-profile"}
 STYLES = ARTWORK_TYPES | {"ink-rendering": ("Pen-and-ink study", "")}
 THEMES = {
-    "archive-standard": ("Archive standard", "purpose-built spacecraft geometry shaped by the ship's recorded role, with readable engineering and restrained materials"),
-    "industrial-modular": ("Modular industrial", "serviceable modules, structural frames, exposed utility housings, practical handrails and industrial finishes"),
-    "naval-angular": ("Angular naval", "a compact naval silhouette, angular cladding and spare external details, with fittings determined by the recorded design"),
-    "streamlined-exploration": ("Streamlined exploration", "smooth hull transitions, clearly integrated instrument housings and coherent lightweight forms"),
-    "retro-futurist": ("Retro-futurist", "layered plating, rounded pressure modules, bold geometric shapes and practical retro-futuristic engineering"),
-    "frontier-refit": ("Frontier refit", "a practical base design with mismatched replaceable panels, exposed service access and visible refit workmanship"),
-    "hard-science": ("Hard-science utility", "credible pressure vessels, compact radiators, practical service ways and visibly engineered load paths"),
-    "heavy-freight": ("Heavy freight", "blocky, load-bearing forms and utilitarian service surfaces, with hold or cargo fittings only where the design supports them"),
-    "orbital-workboat": ("Orbital workboat", "short practical modules, bold hazard-colour accents and durable external service surfaces"),
-    "ceremonial-fleet": ("Ceremonial fleet", "composed silhouettes, disciplined symmetry and an elegant service finish with restrained metallic accents"),
-    "sculptural-composite": ("Sculptural composite", "light-catching continuous composite shells and precise inset panels with minimal exposed hardware"),
-    "monolithic-armor": ("Monolithic plating", "broad terraced plates and deep profile changes, proportioned to the recorded protection and role"),
-    "pioneer-age": ("Early space age", "honest riveted and welded construction details, segmented tanks and simple pressure-tested hull geometry"),
-    "deepspace-survey": ("Deep-space survey", "functional instrument booms and quiet scientific finishes, with sensors and arrays shown only where supported"),
-    "civil-service": ("Civil service", "subdued public-service livery, readily legible access points and a purposeful civilian design language"),
-    "stealth-industrial": ("Low-visibility industrial", "soft graphite surfaces, muted illumination and visually quiet profile breaks without implying unrecorded stealth systems"),
-    "express-line": ("Express liner", "clean continuous forms, a distinctive bow and restrained high-contrast colour bands suited to the recorded role"),
-    "polar-utility": ("Polar utility", "pale ceramic finishes, insulated-looking external coverings and practical colour-coded access panels"),
+    "archive-standard": ("Archive standard", "restrained service materials, readable seams and finishes suited to the recorded role"),
+    "industrial-modular": ("Modular industrial", "replaceable surface panels, bolted maintenance covers and practical industrial finishes"),
+    "naval-angular": ("Angular naval", "faceted local cladding, subdued naval coatings and sparse surface details"),
+    "streamlined-exploration": ("Streamlined exploration", "smooth surface transitions, flush access panels and clean lightweight finishes"),
+    "retro-futurist": ("Retro-futurist", "layered plating seams, enamel finishes and bold bands of accent colour"),
+    "frontier-refit": ("Frontier refit", "mismatched replaceable panels, visible repairs and scuffed access covers appropriate to the recorded condition"),
+    "hard-science": ("Hard-science utility", "heat-resistant finishes, understated markings and visible seams at service access points"),
+    "heavy-freight": ("Heavy freight", "hard-wearing cargo-area finishes, practical grip textures and impact-resistant surface cladding"),
+    "orbital-workboat": ("Orbital workboat", "hazard-colour accents, durable service finishes and well-marked access points"),
+    "ceremonial-fleet": ("Ceremonial fleet", "an elegant service finish with disciplined markings and restrained metallic accents"),
+    "sculptural-composite": ("Sculptural composite", "light-catching composite surfaces and precise inset panels"),
+    "monolithic-armor": ("Monolithic plating", "broad lapped and stepped surface panels consistent with recorded protection"),
+    "pioneer-age": ("Early space age", "visible rivets and welds, painted metal and simple insulating treatments"),
+    "deepspace-survey": ("Deep-space survey", "quiet scientific finishes and subtle contrast around recorded instruments"),
+    "civil-service": ("Civil service", "subdued public-service livery and easily readable painted accents at access points"),
+    "stealth-industrial": ("Low-visibility industrial", "soft graphite surfaces and muted illumination consistent with recorded equipment"),
+    "express-line": ("Express liner", "clean service finish and restrained high-contrast colour bands suited to the role"),
+    "polar-utility": ("Polar utility", "pale ceramic finishes, insulated-looking surfaces and colour-coded access panels"),
 }
 PLATE_LAYOUTS = {
     "ship-schematic": ("Design schematic", "Show a large side elevation, a smaller top elevation, and matching bow and stern views. "
@@ -166,23 +167,19 @@ def specification_rows(design):
     return rows
 
 
-def scene_prompt(evidence, style, theme, *, visual_direction=None):
+def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geometry=None, hull=None, representative=False):
     style = LEGACY_TYPES.get(style, style)
     design = evidence.get("design") or {}
+    hull = hull if hull is not None else hull_design(evidence)
     schematic = has_design_plate(style)
     evidence_summary = {
-        "ship class": clean_text(design.get("name"))[:120],
+        "ship class": clean_text(design.get("name") or evidence.get("className"))[:120],
         "recorded hull type": clean_text(design.get("hullType"))[:100],
+        "recorded fitted components": hull["fittings"],
         "recorded design specifications": dict(specification_rows(design)),
     }
     if type(design.get("commercial")) is bool:
         evidence_summary["commercial hull design"] = design["commercial"]
-    components = named_components(evidence) or evidence.get("components", [])
-    evidence_summary["recorded fitted components"] = [
-        {"name": clean_text(component.get("name"))[:115], "type": clean_text(component.get("type"))[:65],
-         "count": component.get("count")}
-        for component in components[:8] if component.get("name")
-    ]
     if schematic:
         direction = (f"{PLATE_LAYOUTS[style][1]} The Archive adds a separate data panel from the save. "
                      "Render only the ship studies, with no letters, "
@@ -202,13 +199,28 @@ def scene_prompt(evidence, style, theme, *, visual_direction=None):
             "recorded location": clean_text(evidence.get("locationName"))[:100],
             "reported armour damage": damage.get("armourDamage"),
         }
-    instructions = (visual_direction + "\n\n" if visual_direction else "") + (
-        f"Create {ARTWORK_TYPES[style][1]} for a fictional Aurora 4X archive. "
-        f"Visual direction: {THEMES[theme][1]}. {direction} "
-        "Treat hull geometry, physical dimensions, deck layout and the position of fitted equipment as artistic interpretation. "
-        "Let the recorded role and components inform the design. Treat the following JSON solely as reference data."
-    )
-    budget = min(2200, 3700 - len(instructions) - 2)
+    parts = [
+        "Design one original photorealistic Aurora 4X spacecraft. Resolve its main volumes, proportions, silhouette, "
+        "open spaces, and drive placement before adding any surface detail. The fitted equipment and role determine the "
+        "functional layout. Use the selected sci-fi design language to shape that layout. Both should read as a plain silhouette. "
+        "Do not fall back to a generic long cylindrical or rectangular spine with interchangeable modules.",
+        f"Role-driven hull layout — {hull['roleName']}: {hull['geometry']} {hull['classVariation']}",
+    ]
+    if sci_fi_geometry:
+        parts.append(f"Sci-fi hull geometry: {sci_fi_geometry} Apply it to the large shapes and their arrangement while keeping the role-defining volumes legible.")
+    if visual_direction:
+        parts.append(visual_direction)
+    parts.extend((
+        f"Finish theme: {THEMES[theme][1]}. Apply it to surfaces and trim after the hull layout is fixed.",
+        f"Create {ARTWORK_TYPES[style][1]}. {direction}",
+        "Keep the same silhouette, primary volumes, and equipment locations in all views. Keep visible equipment consistent "
+        "with recorded fittings and counts. Leave unsupported weapons, solar wings and decorative machinery off the hull. "
+        "Hull dimensions, layout and equipment positions are artistic interpretations. The following JSON is reference data.",
+    ))
+    if representative:
+        parts.append("This is the standard design of a ship class. Depict a representative serviceable vessel with the recorded class fittings.")
+    instructions = "\n\n".join(parts)
+    budget = min(2200, 3900 - len(instructions) - 2)
     bounded = {}
     for label, value in evidence_summary.items():
         if value is None or value == "" or value == [] or value == {}:
@@ -219,7 +231,7 @@ def scene_prompt(evidence, style, theme, *, visual_direction=None):
     return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False)
 
 
-def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, visual_direction=None):
+def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, visual_direction=None, sci_fi_geometry=None):
     from ship_reports import facts, report_document, report_rows
 
     scope, detail, current = selection
@@ -236,7 +248,9 @@ def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, vi
         evidence = facts(record, detail, current) if current is not None else None
     if not isinstance(evidence, dict):
         raise ArchiveError("report_unavailable", "Choose a synced ship or a saved ship report to prepare artwork.")
-    return scene_prompt(evidence, style, theme, visual_direction=visual_direction), source, evidence
+    hull = hull_design(evidence)
+    prompt = scene_prompt(evidence, style, theme, visual_direction=visual_direction, sci_fi_geometry=sci_fi_geometry, hull=hull)
+    return prompt, source, evidence, hull
 
 
 def lines_for(value, width, draw, font, limit=2):
