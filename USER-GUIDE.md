@@ -120,3 +120,7 @@ Use **Settings → Civilisation identity** to edit branding, import an emblem, a
 The **Notification Centre** shows application alerts including completed reports, dossiers with newer source data, and sync issues. Use the unread filter, mark alerts as read, or dismiss them. **Customise dashboard** lets you reorder or hide widgets, including the new Archive alerts widget.
 
 Under **Settings → Backups**, create a manual `.gea-backup` or set automatic backups and retention. Export a saved backup or open an existing backup file to inspect its campaign and date before restoring it. Restoring an existing archive makes a safety copy first. Backups contain Archive data only. The setup window can also restore an existing backup.
+
+## Design inspiration
+
+Aurora Electrons inspired the Archive’s layout. It makes Aurora 4X’s detailed game data easy to explore. The Archive focuses on campaign roleplay through in-universe reports, artwork, and a written campaign history. [Aurora Electrons](https://github.com/rubybrowncoat/Aurora-Electrons)
