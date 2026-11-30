@@ -1,5 +1,20 @@
 # Changelog
 
+## [v2.0.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.0.0)
+
+### Naval Organisation
+
+- Open **Naval Organisation** in the sidebar to search and explore administrative commands, fleets, and nested subfleets. Command cards show available headquarters, commanders, and direct subordinates.
+- Fleet cards show location, commander, available totals, and a basic ship roster. Open a known fleet location directly in **System Explorer**.
+- Review movement orders in queue order, standing and conditional orders, and formation orders. Subfleets show movement and standing orders inherited from the parent fleet.
+- Campaign setup and **Sync** read naval records for the selected civilisation. The view stays available offline from the last successful import.
+
+### Updating an existing archive
+
+Close the Archive, extract the **Update** ZIP into the folder containing your existing **Galactic Exploration Archive** folder, and allow Windows to replace the application files. Keep your **ArchiveData** folder. Reopen the Archive, save your game in Aurora, and select **Sync** to populate Naval Organisation.
+
+[Naval Organisation user guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.0.0/USER-GUIDE.md#naval-organisation)
+
 ## [v1.10.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v1.10.0)
 
 ### Planetary survey reports

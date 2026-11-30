@@ -18,7 +18,7 @@ from source import ArchiveError
 
 
 OPERATIONS = (
-    "probe", "setup", "state", "sync", "settings", "galaxy", "system", "route", "mapSettings",
+    "probe", "setup", "state", "sync", "settings", "galaxy", "system", "naval", "route", "mapSettings",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "renameDossier", "renameArtwork", "deleteArtwork",
     "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",

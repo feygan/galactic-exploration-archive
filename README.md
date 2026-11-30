@@ -1,32 +1,33 @@
 # Galactic Exploration Archive
 
-A Windows companion for Aurora 4X that turns your civilisation’s records into an explorable archive. Browse the galaxy, open individual systems, and preserve your campaign in reports and artwork.
+A Windows companion for Aurora 4X that turns your civilisation's records into an explorable archive. Browse the galaxy, inspect your naval commands and fleets, and preserve your campaign in reports and artwork.
 
 Aurora Electrons inspired the Archive’s layout and does an outstanding job of making Aurora 4X’s complex data easy to explore. The Archive is the roleplay side of that pairing, turning the records from your save into in-universe reports, artwork, and a history of your civilisation. [Aurora Electrons](https://github.com/rubybrowncoat/Aurora-Electrons)
 
 ## Download for Windows
 
-**Current release · v1.10.0**
+**Current release · v2.0.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.10.0/GalacticExplorationArchive-v1.10.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v1.10.0/GalacticExplorationArchive-v1.10.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.0.0/GalacticExplorationArchive-v2.0.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.0.0/GalacticExplorationArchive-v2.0.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v1.10.0
+## New in v2.0.0
 
-Planetary surveys read like expedition reports. Each initial survey leads with a scientific question specific to that world and sets out what a crew should measure next. Resurveys explain what has changed since the earlier survey and what those changes mean for fieldwork.
+**Naval Organisation** adds a searchable command structure to the sidebar. Expand administrative commands, follow subordinate fleets and subfleets, and open their cards to see commanders, locations, fleet totals, and ship rosters.
 
-The PDF keeps a grouped **Survey Record** with the measurements and the in-game survey date. Both offline writing and your configured OpenAI narrative model write within the report's scientific sections. Open an existing dossier to generate a new revision.
+Review queued movement orders, standing and conditional orders, and formation orders. Known fleet locations link directly to **System Explorer**.
 
-This release also includes readable stellar types and the new ringed portraits for gas giants and superjovians.
+After updating an existing archive, save your game in Aurora and select **Sync** to import the naval records for your selected civilisation. [Naval Organisation user guide](USER-GUIDE.md#naval-organisation)
 
 ## Explore your campaign
 
 - Map discovered systems and compare routes using distances from your Aurora save.
 - Explore stars, planets, moons, colonies, and geological surveys. Keep notes on systems and bodies.
+- Browse your naval command hierarchy and review fleet assignments and orders from your latest sync.
 - See terrain and atmosphere reflected in body portraits, with real Solar System imagery for worlds close to starting conditions. [Solar System image credits](ui/assets/bodies/sol/README.md)
 - Browse your event history and turn game records into scientific, exploration, military, and colonial reports.
 - Generate planetary surveys and creative accounts of whole systems or individual stars, with PDF and JSON exports.

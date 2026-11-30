@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, campaign history, and in-universe reports and artwork. This guide follows the v1.10.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, a naval command browser, campaign history, and in-universe reports and artwork. This guide follows the v2.0.0 interface.
 
 ## Contents
 
@@ -10,6 +10,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Galaxy map](#galaxy-map)
 - [Route planner](#route-planner)
 - [System Explorer](#system-explorer)
+- [Naval Organisation](#naval-organisation)
 - [Notes and map markers](#notes-and-map-markers)
 - [Reports and dossiers](#reports-and-dossiers)
 - [Artwork](#artwork)
@@ -56,6 +57,9 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Inspect a star](#inspect-a-star)
   - [Inspect a planet, moon, or minor body](#inspect-a-planet-moon-or-minor-body)
   - [Inspect jump points and colonies](#inspect-jump-points-and-colonies)
+- [Naval Organisation](#naval-organisation)
+  - [Browse commands and fleets](#browse-commands-and-fleets)
+  - [Review the fleet and its orders](#review-the-fleet-and-its-orders)
 - [Notes and map markers](#notes-and-map-markers)
   - [Create or edit a system note](#create-or-edit-a-system-note)
   - [Keep a note on a specific world](#keep-a-note-on-a-specific-world)
@@ -137,6 +141,8 @@ The full download includes the Electron and Python runtimes and the PDF viewer. 
 
 For example, if the executable is in `D:\Games\Galactic Exploration Archive`, extract the update into `D:\Games`. The update ZIP already contains a **Galactic Exploration Archive** folder.
 
+After upgrading to v2.0.0, select **Sync** once to populate [Naval Organisation](#naval-organisation).
+
 ### Where your archive lives
 
 Aurora and the Archive use separate databases. Aurora’s `AuroraDB.db` is the source for each import. The Archive opens it read-only and saves its own reports, notes and history separately.
@@ -169,7 +175,7 @@ The portable app uses **ArchiveData** beside the executable when it can write th
 2. In the Archive choose **Sync** in the page header.
 3. Open **Latest sync summary** in the sidebar to review the results.
 
-Sync imports the latest state available to your selected civilisation. It checks newly known systems and routes, geological and colony changes, imported events, milestones, and whether planetary dossiers need attention. The dashboard opens from the last successful import when you start the Archive. You choose when to sync.
+Sync imports the latest state available to your selected civilisation. It checks newly known systems and routes, geological and colony changes, imported events, milestones, and whether planetary dossiers need attention. It also refreshes naval commands, fleets, and orders. The dashboard opens from the last successful import when you start the Archive. You choose when to sync.
 
 The first import provides a baseline for detecting subsequent changes. An unsuccessful sync leaves the previous archive and summary available. The Archive refuses a source save older than its last successful sync so your history does not silently rewind.
 
@@ -205,6 +211,7 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 | **Dashboard** | The current campaign snapshot and widgets that summarise exploration, surveys, events, and work needing attention. |
 | **Galaxy Map** | The explored jump network, system summaries, map notes and markers, and the route planner. |
 | **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
+| **Naval Organisation** | The selected civilisation's command hierarchy, fleets, and orders from the last successful sync. |
 | **Events** | Imported event records and report suggestions. |
 | **Historical Archive** | The campaign timeline, dated archives, and milestones. |
 | **Search** | Search across the archived records and saved reports. |
@@ -352,6 +359,20 @@ The body card shows its host star, orbital parent, distance and period, radius, 
 The **Jump points** panel lists local points and explored outgoing links. Select an **Explored connection** to open the destination system. A **Charted local point** is recorded in the system and is marked **Unexplored** while its outward destination is unknown. A **Known jump point** with **Destination unavailable** or a **Recorded arrival point** with **Outbound connection unavailable** stays visible as a local record. When a point has usable coordinates, the displayed distance is from the system origin.
 
 The system’s **Own colonies** panel lists settlements throughout that system. The equivalent panel in a body’s details narrows the list to that particular world. Missing population figures are marked **Population unavailable**.
+
+## Naval Organisation
+
+### Browse commands and fleets
+
+Save your game in Aurora and select **Sync** in the Archive. Open **Naval Organisation** from the sidebar. If you already have an archive, run **Sync** once to import the naval records.
+
+Expand branches in **Command structure** or use **Find a command or fleet** to filter the list. Select a command to see its headquarters, commander, and direct subordinates where available. Select a fleet to see where it sits in the command structure and open any attached subfleets. Use the path above the card to return to a higher command.
+
+### Review the fleet and its orders
+
+**Overview** shows the fleet's recorded location and available summary figures. **Ship roster** lists its ships. Open **Movement orders**, **Standing orders**, or **Formation orders** to review those assignments. Movement orders appear in queue order. A subfleet can show movement and standing orders inherited from its parent fleet.
+
+The view reads the last successful import for your selected civilisation. Save in Aurora and sync again to see recent changes. Naval records are read-only in the Archive.
 
 ## Notes and map markers
 

@@ -1,0 +1,170 @@
+.naval-snapshot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  border: 1px solid #28475e;
+  border-radius: 12px;
+  background: linear-gradient(112deg, #143044, #122332 61%, #142942);
+}
+.naval-snapshot > div,
+.naval-snapshot > span { display: flex; align-items: center; gap: 10px; }
+.naval-snapshot > div > div { display: grid; gap: 3px; }
+.naval-snapshot strong { font-size: 15px; font-weight: 650; }
+.naval-snapshot span { color: #b9cede; font-size: 12px; }
+.naval-snapshot svg { color: var(--campaign-accent); }
+.naval-layout { display: grid; grid-template-columns: minmax(214px, 1fr) minmax(0, 2fr); align-items: start; gap: 14px; }
+.naval-layout > div { min-width: 0; }
+.naval-tree { padding: 16px 12px 12px; }
+.naval-tree > .widget-header, .naval-search { padding-inline: 4px; }
+.naval-tree-body { max-height: min(620px, 65vh); min-height: 64px; overflow: auto; scrollbar-width: thin; padding: 4px; margin-top: 8px; }
+.naval-hierarchy-list { list-style: none; padding: 0; margin: 0; }
+.naval-tree-row { display: flex; align-items: center; gap: 3px; margin: 1px 0; }
+.naval-tree-row[data-depth="1"] { margin-left: 9px; }
+.naval-tree-row[data-depth="2"] { margin-left: 18px; }
+.naval-tree-row[data-depth="3"] { margin-left: 27px; }
+.naval-tree-row[data-depth="4"] { margin-left: 36px; }
+.naval-tree-row[data-depth="5"] { margin-left: 45px; }
+.naval-tree-row[data-depth="6"] { margin-left: 54px; }
+
+.naval-expand,
+.naval-expand-spacer { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 31px; }
+.naval-expand {
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #91b5d1;
+}
+.naval-expand:hover { background: #193042; border-color: #34546b; color: var(--text); }
+.naval-expand[aria-expanded="true"] svg { transform: rotate(90deg); }
+.naval-tree-button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 7px;
+}
+.naval-tree-button:hover { background: #192c3e; border-color: #304a5e; }
+.naval-tree-button[aria-current] { background: #19374a; border-color: #3b6880; box-shadow: inset 2px 0 0 var(--campaign-accent); }
+
+.naval-branch-icon, .naval-detail-icon { display: grid; flex: none; place-items: center; color: #87dce8; }
+.naval-branch-icon[data-kind="fleet"], .naval-detail-icon[data-kind="fleet"] { color: #eec485; }
+.naval-tree-text, .naval-child > span:nth-child(2) { display: grid; min-width: 0; gap: 3px; }
+.naval-tree-text strong, .naval-child strong { font-size: 13px; line-height: 1.25; font-weight: 640; }
+.naval-tree-text small, .naval-child small { font-size: 11px; line-height: 1.26; color: var(--muted); }
+.naval-tree-text .naval-tree-path { color: #a3d6e8; }
+
+.naval-result-count { color: var(--muted); font-size: 12px; padding: 4px 0 5px; }
+.naval-more { min-height: 33px; font-size: 13px; margin-top: 7px; }
+.naval-detail-card { padding: clamp(14px, 1.5vw, 22px); }
+.naval-detail-card .naval-back { display: none; min-height: 31px; margin-bottom: 8px; font-size: 12px; }
+.naval-detail-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 17px; }
+.naval-detail-heading h2 { font-size: clamp(20px, 2.2vw, 30px); font-weight: 650; line-height: 1.12; margin-top: 2px; }
+.naval-detail-heading h2:focus { outline: none; }
+.naval-detail-kind { font-size: 12px; color: #a8c8da; font-weight: 610; }
+.naval-detail-icon { width: 45px; height: 45px; border-radius: 10px; border: 1px solid #3a586e; background: #183044; }
+
+.naval-breadcrumb ol { display: flex; flex-wrap: wrap; gap: 3px 7px; list-style: none; padding: 0; margin: 0 0 14px; }
+.naval-breadcrumb li { min-width: 0; color: #b4cadb; font-size: 12px; }
+.naval-breadcrumb li:not(:first-child)::before { content: '/'; color: #7c99ae; margin-inline-end: 7px; }
+.naval-breadcrumb button { border: 0; padding: 0; background: transparent; color: #a7deed; text-align: start; font: inherit; }
+.naval-breadcrumb button:hover { text-decoration: underline; }
+.naval-breadcrumb button:focus-visible { border-radius: 2px; }
+
+.naval-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px; margin: 0; }
+.naval-facts > div { min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-inset); }
+.naval-facts dt { color: var(--muted); font-size: 12px; }
+.naval-facts dd { margin: 3px 0 0; font-size: 14px; font-weight: 625; }
+.naval-system-link { min-height: 34px; margin-top: 6px; white-space: normal; text-align: start; }
+.naval-subordinates { margin-top: 17px; }
+.naval-subordinates h3 { margin: 0 0 8px; font-size: 14px; font-weight: 640; }
+.naval-subordinates h3 span { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.naval-subordinates ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.naval-child {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 16px 1fr 15px;
+  align-items: center;
+  gap: 8px;
+  min-height: 45px;
+  padding: 7px 9px;
+  border: 1px solid #30485e;
+  border-radius: 7px;
+  background: #152336;
+  color: var(--text);
+  text-align: left;
+}
+.naval-child > svg { color: #94b5cd; }
+.naval-child:hover { background: #1a3446; border-color: #3b6079; }
+
+.naval-tabs { display: flex; flex-wrap: wrap; gap: 5px; border-bottom: 1px solid #30465a; padding: 0 0 7px; }
+.naval-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 640;
+  text-align: start;
+}
+.naval-tabs button:hover { background: #1b3446; color: var(--text); }
+.naval-tabs button[aria-selected="true"] { border-color: #416b81; background: #19374a; color: #e1fafe; }
+.naval-tabs button span { color: #a6c8dc; font-size: 11px; font-variant-numeric: tabular-nums; }
+.naval-fleet-panel { margin-top: 13px; }
+.naval-fleet-panel:focus-visible { outline: 2px solid var(--cyan-strong); outline-offset: 3px; border-radius: 4px; }
+
+.naval-orders { padding: 0; margin: 0; list-style: none; }
+.naval-orders li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.naval-orders li:last-child { border-bottom: 0; }
+.naval-order-index {
+  display: grid;
+  place-items: center;
+  min-width: 27px;
+  min-height: 25px;
+  padding: 3px 5px;
+  border: 1px solid #315269;
+  border-radius: 6px;
+  background: #182d40;
+  color: #b2d6e9;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.naval-orders strong, .naval-orders p { font-size: 13px; }
+.naval-orders small, .naval-orders p { display: block; color: var(--muted); margin-top: 3px; }
+.naval-orders small { font-size: 12px; }
+
+.naval-table-scroll { overflow: auto; }
+.naval-table { width: 100%; border-collapse: collapse; text-align: start; font-size: 13px; }
+.naval-table th, .naval-table td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.naval-table thead th { color: var(--muted); font-size: 12px; font-weight: 620; }
+.naval-table tbody th { color: var(--text); font-weight: 630; }
+.naval-table td { color: #c2d2e7; }
+.naval-table tr:last-child td, .naval-table tbody tr:last-child th { border-bottom: 0; }
+
+.naval-empty, .naval-message p, .naval-order-notes { color: var(--muted); line-height: 1.45; font-size: 13px; }
+.naval-tree > .naval-empty { margin: 8px 4px 0; }
+.naval-message { min-width: 0; }
+.naval-message .button { margin-top: 8px; }
+.naval-order-notes { margin-bottom: 8px; }
+
+@media (max-width: 740px) {
+  .naval-layout { grid-template-columns: 1fr; }
+  .naval-tree-body { max-height: min(385px, 46vh); }
+  .naval-detail-card .naval-back { display: inline-flex; }
+}

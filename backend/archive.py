@@ -13,6 +13,7 @@ import branding
 import dossier
 import history
 import history_assets
+import naval
 import notes
 import notifications
 import search
@@ -338,6 +339,11 @@ class Archive:
         _revision, record = self.read_previous()
         self.require_record(record)
         return system_detail(record, request.get("systemId"))
+
+    def naval(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return naval.organisation(record, request)
 
     def route(self, request):
         from routing import calculate_route

@@ -14,7 +14,7 @@ const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/bi
 const WORKER = path.join(ROOT, "backend", "main.py");
 const OPERATIONS = new Set([
   "state", "probe", "setup", "sync", "settings",
-  "galaxy", "system", "mapSettings", "route", "dossier", "dossierPrompt",
+  "galaxy", "system", "naval", "mapSettings", "route", "dossier", "dossierPrompt",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "events", "eventAction", "eventPreferences", "history", "historyMap", "createMilestone",
   "eventReport", "generateEventReport", "deleteEventReport", "deleteDossier",

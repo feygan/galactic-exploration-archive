@@ -1,6 +1,7 @@
 import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, restoreDialog, setup, syncSummary } from './views.js';
 import { createGalaxyView } from './galaxy.js';
 import { createSystemView } from './system.js';
+import { createNavalView } from './naval.js';
 import { createDossierView } from './dossier.js';
 import { createEventsView } from './events.js';
 import { createHistoryView } from './history.js';
@@ -124,6 +125,7 @@ const system = createSystemView({
   request, onOpenSystem: openSystem, onOpenDossier: openDossier, onBack: openSystemMap, onOpenArtwork: openArtwork,
   onOpenStellarReport: openStellarReport,
 });
+const naval = createNavalView({ request, onOpenSystem: openSystem });
 const dossier = createDossierView({
   request,
   pickFile: options => window.archive.pickFile(options),
@@ -154,6 +156,7 @@ const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem })
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
 const archiveViews = {
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
+  'naval-view': naval,
   'history-view': history, 'event-report-view': eventReport, 'stellar-report-view': stellarReport,
   'search-view': archiveSearch, 'artwork-view': artwork, 'notifications-view': notifications,
 };
@@ -322,6 +325,7 @@ function renderExploration(previousMount) {
     const reportIds = { dossier: view.dossierReportId, 'event-report': view.eventReportId, 'stellar-report': view.stellarReportId };
     component.mount(target, {
       revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
+      campaignKey: view.page === 'naval' ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
       eventId: view.page === 'history' ? view.historyEventId : view.eventId,
       reportId: reportIds[view.page],
       draftArtworkId: view.page === 'stellar-report' ? view.stellarReportArtworkId :

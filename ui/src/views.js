@@ -3,6 +3,8 @@ const iconPaths = {
   dashboard: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
   map: '<path d="m6 7 6 9m0 0 6-8M6 7l12 1"/><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><circle cx="18.5" cy="7.5" r="2.5"/>',
   system: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v2.5m0 16v2.5M1.5 12H4m16 0h2.5"/>',
+  naval: '<path d="M12 3v12m-3-9h6M4 12c0 5 3 8 8 9 5-1 8-4 8-9m-16 0 3 3m13-3-3 3"/><circle cx="12" cy="3" r="1.5"/>',
+  fleet: '<path d="m12 3 8 14-8-3-8 3 8-14Zm0 11v7M8 20l4 1 4-1"/>',
   events: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
   history: '<path d="M3.5 4.5h17v15h-17zM3.5 9h17M8 2.5v4m8-4v4M8 13h2m4 0h2m-8 3h2m4 0h2"/>',
   search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/>',
@@ -102,6 +104,7 @@ const pages = {
   dashboard: { title: 'Exploration Dashboard', label: 'Dashboard', icon: 'dashboard' },
   map: { title: 'Galaxy Map', label: 'Galaxy Map', icon: 'map' },
   system: { title: 'System Explorer', label: 'System Explorer', icon: 'system' },
+  naval: { title: 'Naval Organisation', label: 'Naval Organisation', icon: 'naval' },
   events: { title: 'Events', label: 'Events', icon: 'events' },
   history: { title: 'Historical Archive', label: 'Historical Archive', icon: 'history' },
   search: { title: 'Archive Search', label: 'Search', icon: 'search' },
@@ -403,6 +406,7 @@ function pageContent(state, view) {
     case 'settings': return settingsPage(state, view);
     case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';
     case 'system': return '<div id="system-view" class="exploration-mount"></div>';
+    case 'naval': return '<div id="naval-view" class="exploration-mount"></div>';
     case 'dossier': return '<div id="dossier-view" class="exploration-mount"></div>';
     case 'events': return '<div id="events-view" class="exploration-mount"></div>';
     case 'history': return '<div id="history-view" class="exploration-mount"></div>';

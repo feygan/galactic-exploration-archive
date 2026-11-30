@@ -1081,6 +1081,7 @@ class AuroraSnapshot:
 
     def read_campaign(self, game_id, race_id):
         from discovery_evidence import build_discovery_evidence
+        from naval import read_naval_snapshot
 
         game, identity = self.selection(game_id, race_id)
         warnings = []
@@ -1106,4 +1107,5 @@ class AuroraSnapshot:
             "warnings": warnings, "events": events,
         }
         campaign["discoveryEvidence"] = build_discovery_evidence(self, campaign, race_id)
+        campaign["naval"] = read_naval_snapshot(self, game_id, race_id, systems, bodies)
         return campaign
