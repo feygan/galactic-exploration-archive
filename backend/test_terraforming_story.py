@@ -43,12 +43,21 @@ class TerraformingStoryTests(unittest.TestCase):
         self.assertEqual(fictional[0]["title"], "From the survey station")
         self.assertIn("Aether-fed radar buoys", str(fictional[1]["paragraphs"]))
         orders = next(part["paragraphs"] for part in sections if part["title"] == "Aurora terraforming orders")
-        for value in ("Add Water vapour", "Maximum Atm 0.01234567 atm", "switch at 28 %", "15.5 game years"):
+        for value in ("Add Water vapour", "Maximum Atm 0.01234567 atm", "switch manually at 28%", "15.5 game years"):
             self.assertIn(value, orders[0])
         self.assertIn("Add Aestusium", orders[1])
         self.assertIn("2118-09-01", orders[1])
         self.assertIn("Population supported by infrastructure — 20 million", str(sections))
         self.assertIn("Forecast assumptions", str(sections))
+
+    def test_manual_water_order_distinguishes_the_limit_quantity_and_air_reading(self):
+        step = {"action": "add", "gas": "Water Vapour", "targetAtm": 0, "switchHydroPercent": 30.171,
+                "switchWaterVapourAtm": 0, "waterTransferAtm": 0.504275}
+        line = story.step_line(1, step)
+        self.assertIn("Maximum Atm 0 atm (no automatic stop)", line)
+        self.assertIn("switch manually at 30.171% water coverage", line)
+        self.assertIn("expected atmospheric water vapour 0 atm", line)
+        self.assertIn("estimated water added 0.504275 atm-equivalent", line)
 
     def test_report_records_which_orbit_point_the_ideal_temperature_describes(self):
         plan = PLAN | {

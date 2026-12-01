@@ -30,6 +30,10 @@ function atm(value) {
   return Number.isFinite(value) ? pressure.format(value) + ' atm' : '—';
 }
 
+function maximumAtm(value) {
+  return value === 0 ? '0 atm (no automatic stop)' : atm(value);
+}
+
 function dateLabel(value, years = 0) {
   if (!value || !Number.isFinite(years)) return '';
   const date = new Date(value);
@@ -157,20 +161,24 @@ function planTable(steps, date, mode) {
   const costLabel = acrossOrbit ? 'Highest colony cost across orbit' : mode ? 'Colony cost at planning point' : 'Expected colony cost';
   return `<div class="terraform-table-wrap"><table class="terraform-table terraform-step-table">
     <caption>Orders to enter in Aurora</caption>
-    <thead><tr><th scope="col">Step</th><th scope="col">Gas and action</th><th scope="col">Maximum Atm or checkpoint</th>
+    <thead><tr><th scope="col">Step</th><th scope="col">Gas and action</th><th scope="col">Maximum Atm and checkpoints</th>
       <th scope="col">Elapsed</th><th scope="col">${costLabel}</th><th scope="col">Water coverage</th></tr></thead>
     <tbody>${steps.map((step, index) => {
       const action = { add: 'Add', remove: 'Remove', wait: 'Wait' }[step.action] || 'Review';
+      const limit = step.action === 'wait' ? '-' : maximumAtm(step.targetAtm);
       const checkpoint = Number.isFinite(step.switchHydroPercent) ?
-        `<small>Switch at ${amount(step.switchHydroPercent, '%')} water${Number.isFinite(step.switchWaterVapourAtm) ?
-          ' and ' + atm(step.switchWaterVapourAtm) + ' water vapour' : ''}.</small>` :
+        `<small>Stop or switch manually at <strong>${amount(step.switchHydroPercent, '%')} water coverage</strong>.</small>${
+          Number.isFinite(step.switchWaterVapourAtm) ?
+            `<small>Expect ${atm(step.switchWaterVapourAtm)} of water vapour in the atmosphere at that point.</small>` : ''}` :
         step.stopCondition ? `<small>${escape(step.stopCondition)}</small>` : '';
+      const transfer = step.waterTransferAtm > 0 && Number.isFinite(step.waterTransferAtm) ?
+        `<small>Estimated water ${step.action === 'remove' ? 'removed' : 'added'} is ${atm(step.waterTransferAtm)} equivalent.</small>` : '';
       const ending = dateLabel(step.finishDate) || dateLabel(date, step.cumulativeYears);
-    const cost = acrossOrbit && Object.hasOwn(step.projected ?? {}, 'wholeOrbitColonyCost') ?
-      step.projected.wholeOrbitColonyCost : step.projected?.colonyCost;
+      const cost = acrossOrbit && Object.hasOwn(step.projected ?? {}, 'wholeOrbitColonyCost') ?
+        step.projected.wholeOrbitColonyCost : step.projected?.colonyCost;
       return `<tr><th scope="row">${index + 1}</th><td><strong>${action}</strong>${step.gas ? ` <span>${escape(step.gas)}</span>` : ''}</td>
-        <td>${atm(step.targetAtm)}${checkpoint}</td><td>${amount(step.years, ' years')}${ending ? `<small>${escape(ending)}</small>` : ''}</td>
-      <td>${amount(cost)}</td><td>${amount(step.projected?.hydroPercent, '%')}</td></tr>`;
+        <td>${limit}${checkpoint}${transfer}</td><td>${amount(step.years, ' years')}${ending ? `<small>${escape(ending)}</small>` : ''}</td>
+        <td>${amount(cost)}</td><td>${amount(step.projected?.hydroPercent, '%')}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
 
@@ -292,7 +300,8 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
     const currentOrder = body?.activeOrder;
     const order = currentOrder?.gas ? `<p class="terraform-form-note">Current order <strong>${escape([
       ({ remove: 'Remove', add: 'Add' })[currentOrder.action], currentOrder.gas,
-      Number.isFinite(currentOrder.targetAtm) && currentOrder.targetAtm > 0 ? 'to ' + atm(currentOrder.targetAtm) : '',
+      currentOrder.targetAtm === 0 ? '· Maximum Atm ' + maximumAtm(currentOrder.targetAtm) :
+        Number.isFinite(currentOrder.targetAtm) && currentOrder.targetAtm > 0 ? 'to ' + atm(currentOrder.targetAtm) : '',
     ].filter(Boolean).join(' '))}</strong></p>` : '';
     const synced = dateLabel(data?.gameDate);
     root.innerHTML = `<div class="terraform-page">

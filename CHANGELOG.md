@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.11.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.11.1)
+
+- The Terraforming Assistant and engineering reports explain that **Maximum Atm 0** disables Aurora's automatic pressure stop. Water orders show their manual checkpoint, expected atmospheric vapour, and the estimated amount of water added or removed.
+
+[Terraforming Assistant guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.11.1/USER-GUIDE.md#calculate-a-terraforming-plan-offline)
+
 ## [v2.11.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.11.0)
 
 - Set an optional ideal surface temperature and plan for the nearest, farthest, or midpoint of a body's orbit. **Best orbital compromise** favours the lowest modelled worst-case colony cost and shows its reference point.

@@ -145,10 +145,16 @@ def action_label(step):
 
 def step_line(index, step, mode=None):
     order = [action_label(step)]
-    if step.get("targetAtm") is not None and step.get("action") != "wait":
-        order.append(f"Maximum Atm {reading(step['targetAtm'], 'atm', 8)}")
+    if (target_atm := step.get("targetAtm")) is not None and step.get("action") != "wait":
+        limit = " (no automatic stop)" if target_atm == 0 else ""
+        order.append(f"Maximum Atm {reading(target_atm, 'atm', 8)}{limit}")
     if step.get("switchHydroPercent") is not None:
-        order.append(f"switch at {reading(step['switchHydroPercent'], '%')} water coverage")
+        order.append(f"switch manually at {reading(step['switchHydroPercent'])}% water coverage")
+        if step.get("switchWaterVapourAtm") is not None:
+            order.append(f"expected atmospheric water vapour {reading(step['switchWaterVapourAtm'], 'atm', 8)} at that point")
+    if step.get("waterTransferAtm") is not None:
+        direction = "removed" if step.get("action") == "remove" else "added"
+        order.append(f"estimated water {direction} {reading(step['waterTransferAtm'], 'atm-equivalent', 6)}")
     if step.get("years") is not None:
         order.append(f"stage estimate {reading(step['years'], 'game years')}")
     if step.get("cumulativeYears") is not None:

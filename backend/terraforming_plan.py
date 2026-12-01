@@ -675,15 +675,18 @@ def simulate(climate, start, proposed, route, day):
         })
 
     def work_water(target):
-        change = target - climate.water_mass(state)
+        water_before = climate.water_mass(state)
+        change = target - water_before
         if climate.water is None or abs(change) <= 0.00001:
             return
         years = climate.work_water(state, target)
         if years > EPSILON:
+            # A zero Maximum Atm leaves Aurora's automatic pressure stop disabled.
             record(climate.water, "add" if change > 0 else "remove", 0, years,
+                   waterTransferAtm=round(abs(climate.water_mass(state) - water_before), 8),
                    switchHydroPercent=round(state.hydro, 4),
                    switchWaterVapourAtm=round(state.gases.get(climate.water, 0), 8),
-                   stopCondition="Switch at the projected combination of water coverage and atmospheric water vapour.")
+                   stopCondition="Switch manually at the projected water coverage and atmospheric vapour readings.")
 
     if route == "Water first":
         work_water(desired_water)
@@ -889,7 +892,8 @@ def plan(body, inputs, request):
         current=current, projected=current_projection, effectiveRateAtmPerYear=round(rate, 10),
         assumptions=[
             "Estimates compare modelled routes at constant tech and output. Gas work is continuous in the estimate; Aurora applies whole production increments.",
-            "Water can condense or evaporate during other work. Water orders have a monitored switch point because Maximum Atm controls vapour pressure.",
+            "Water can condense or evaporate during other work. Maximum Atm of 0 disables Aurora's automatic stop. "
+            "Switch water orders manually at their checkpoint. The estimated water moved counts surface water and vapour together.",
             "Future thermal and phase changes are estimates. Check the next sync before switching orders.",
         ],
         capacity={key: climate.capacity[key] for key in

@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.11.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.11.1 interface.
 
 ## Contents
 
@@ -424,6 +424,8 @@ Choose from 30 **Biosphere treatment** options separately. **Follow planetary su
 3. Enter the highest colony cost you want to accept. Supply a water coverage target and an ideal final temperature in Celsius if desired. A blank water target uses the world's present coverage and the species' requirements. A blank temperature leaves the planner free to choose a suitable temperature. You can also enter hypothetical installation or orbital module counts.
 4. Choose the orbital planning basis. **Whole orbit** checks the colony cost against the extremes. **Nearest point**, **Farthest point**, and **Midpoint in orbital distance** use the selected distance as the reference. **Best orbital compromise** prioritises reducing the highest colony cost along the orbit and reports the reference point it found. A low cost at one point can still leave an infrastructure requirement during the rest of the orbit.
 5. Calculate and review the order table. Each operation gives the gas, direction, target pressure for **Maximum Atm**, or a condition for changing stages. If a target is out of reach, review the limiting factors and the closest modelled result before entering orders in Aurora. With lore enabled, **Atmosphere preference** offers **Preserve native mix** and **Distinctive mix**.
+
+**Maximum Atm 0** disables Aurora's automatic pressure stop. For a water order, set the listed direction and check the world's coverage and atmospheric water vapour as you approach the manual checkpoint. Replace or stop the order there. The estimate of water added or removed is given in atm-equivalent and includes the change in surface water as well as vapour. Added water can accumulate as ice while the atmospheric reading stays near zero, then melt when the surface warms. On a hot body, water can build up as vapour and condense gradually as the surface cools.
 
 Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses existing infrastructure and the colony cost for the chosen basis. The whole-orbit and best-compromise modes use the worst cost across the orbit. Bodies below the species' minimum gravity need twice as much ordinary infrastructure at the same cost. **Colony cost in save** shows Aurora's recorded figure for a matching colony. The calculation runs offline. For a project already in progress, sync the new save and recalculate using its latest conditions.
 
