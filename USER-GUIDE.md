@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.5.4 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.6.0 interface.
 
 ## Contents
 
@@ -550,7 +550,9 @@ Open **Fleet artwork** to import an image or prepare a prompt for your configure
 
 From the ship record, open its reports and choose offline writing or the configured OpenAI model. Ships and ship classes have independent **Report theme** and **Report style** selectors. Ship reports use the class design and the vessel's condition from the date of the last sync. **Report history** holds the saved revisions. Use the usual rename, delete, preview, print, and export controls for each revision.
 
-In **Ship artwork** or **Class artwork**, choose an **Artwork type** such as **Design schematic** for technical views or **Scenic shot** for a full scene. **Visual style** shapes the hull's silhouette, proportions, and main volumes. **Finish theme** controls materials, seams, and accents. For example, **Star Trek** can use swept curves and separated drive structures where they fit the design, while **Star Wars** uses deeper wedges or stepped blocks.
+Use the **Military**, **Logistics**, and **Science** selectors in the ship and class report or artwork form. Each starts at **N/A** and offers 20 ship types. For a freighter, for example, choose its type under **Logistics** and leave the other two at **N/A**. You can use more than one selector for a ship with several roles. Reports use the selections to focus the writing, and artwork uses them to emphasise relevant features of the hull. The save's equipment and figures remain authoritative. New reports and generated pictures keep their selected roles.
+
+In **Ship artwork** or **Class artwork**, choose an **Artwork type** such as **Design schematic** for technical views or **Scenic shot** for a full scene. **Visual style** shapes the hull's silhouette, proportions, and main volumes. **Star Trek** can use swept curves and separated drive structures where they fit the design. **Star Wars** can use deeper wedges or stepped blocks.
 
 The class role and fitted equipment guide the layout. A fuel harvester emphasises collector banks, a survey ship gives its instruments clear sightlines, and a freighter gives most of its volume to holds. The same hull shape carries across the views of one schematic. The Archive adds verified specifications and campaign-designed fittings beside the artistic interpretation. You can also import your own artwork and select it for a report.
 
@@ -627,9 +629,9 @@ The dedicated galleries provide a **Back** button to return to the record or rep
 
 ### Prepare an illustration prompt
 
-Open **Prepare artwork** and choose the settings for the subject. In colony, commander, event, ship, ship class, and fleet galleries, **Artwork type** sets the composition and **Visual style** adds a sci-fi influence to a photorealistic image. Choose **Archive realism** for a look drawn from the saved record or pick one of 24 influences such as **Star Trek** for polished exploratory design, **Star Wars** for lived-in hardware, or **The Expanse** for utilitarian engineering. The prompts use these design cues for original campaign subjects.
+Open **Prepare artwork** and choose the settings for the subject. In colony, commander, event, ship, ship class, and fleet galleries, **Artwork type** sets the composition and **Visual style** adds a sci-fi influence to a photorealistic image. Choose **Archive realism** for a look drawn from the saved record or pick one of the available influences such as **Star Trek** for polished exploratory design, **Star Wars** for lived-in hardware, or **The Expanse** for utilitarian engineering. Naval galleries have 34 influences. The prompts use these design cues for original campaign subjects.
 
-Themes set the subject or setting independently, and colony galleries also offer a separate **Biosphere treatment**. For ships and classes, **Finish theme** sets the surfaces and **Visual style** shapes the hull. An **Engineering cutaway** in **The Expanse** visual style, for example, can use pressure decks along the thrust axis, with the Archive's verified class figures alongside. Select **Load prepared prompt** to fill the editable **Image prompt** field. In a body dossier, click **Prepare artwork** to expand its form.
+Themes set the subject or setting independently, and colony galleries also offer a separate **Biosphere treatment**. Ships and ship classes use **Military**, **Logistics**, and **Science** roles to guide hull details within the selected **Visual style**. An **Engineering cutaway** in **The Expanse** style, for example, can use pressure decks along the thrust axis, with the Archive's verified class figures alongside. Select **Load prepared prompt** to fill the editable **Image prompt** field. In a body dossier, click **Prepare artwork** to expand its form.
 
 | Gallery | Types or compositions |
 | --- | --- |

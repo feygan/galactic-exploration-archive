@@ -78,17 +78,49 @@ class ShipReportTest(unittest.TestCase):
         self.assertEqual(second["sections"][1]["title"], "Damage and repair queue")
         self.assertNotEqual(first["sections"][0]["paragraphs"], second["sections"][0]["paragraphs"])
 
+    def test_ship_role_choices_frame_review_and_preserve_recorded_evidence(self):
+        target = {"shipId": 31}
+        groups = self.archive.shipReport(target)["navalRoleGroups"]
+        self.assertEqual([group["id"] for group in groups], ["military", "logistics", "science"])
+        for group in groups:
+            self.assertEqual(len(group["options"]), 21)
+            self.assertEqual(group["options"][0], {"id": "none", "label": "N/A"})
+        with self.assertRaises(ArchiveError) as invalid:
+            self.archive.generateShipReport(target | {"navalRoles": {"military": "freighter"}})
+        self.assertEqual(invalid.exception.code, "input_invalid")
+        initial = self.archive.generateShipReport(target)["reports"][0]
+        selected_roles = {"military": "none", "logistics": "freighter", "science": "geological-survey"}
+        revised = self.archive.generateShipReport(target | {
+            "navalRoles": selected_roles, "confirmRegeneration": True,
+        })["reports"][0]
+        original = json.loads(self.exported(initial, "json").read_text(encoding="utf-8"))
+        document = json.loads(self.exported(revised, "json").read_text(encoding="utf-8"))
+        self.assertEqual(document["evidence"], original["evidence"])
+        self.assertEqual(revised["navalRoles"], selected_roles)
+        self.assertEqual(document["navalRoleLabels"], revised["navalRoleLabels"])
+        self.assertEqual(set(revised["navalRoleLabels"]), {"logistics", "science"})
+        review = next(part for part in document["sections"] if part["title"].startswith("Logistics review"))
+        self.assertTrue(any("Cargo capacity" in line for line in review["paragraphs"]))
+        readable_pdf = "\n".join(page.extract_text() for page in PdfReader(self.exported(revised, "pdf")).pages)
+        self.assertIn("Logistics review", readable_pdf)
+        self.assertIn("Science review", readable_pdf)
+
     def test_archived_ship_accepts_illustration_and_preserves_historical_evidence(self):
         request = {"shipId": 31}
         reply = {"text": "The vessel has three named engine units.\n\nThe report records damage to one unit.",
                  "model": "gpt-5-mini", "request_id": "request", "response_id": "response"}
         with patch("ship_reports.dossier.provider_model", return_value="gpt-5-mini"), \
                 patch("ship_story._text_response", return_value=reply) as service:
-            initial = self.archive.generateShipReport(request | {"provider": "openai"})["reports"][0]
+            initial = self.archive.generateShipReport(request | {
+                "provider": "openai", "navalRoles": {"military": "fleet-carrier"},
+            })["reports"][0]
         prompt = service.call_args.args[0]
         self.assertEqual(prompt["name"], "Fixture Explorer")
         self.assertEqual(prompt["majorComponents"][0]["count"], 3)
         self.assertNotIn("components", prompt)
+        self.assertEqual(prompt["fittedSystems"][0]["name"], "Fixture Survey Drive")
+        self.assertIn(initial["navalRoleLabels"]["military"], service.call_args.args[1])
+        self.assertIn("recorded design and hull evidence", service.call_args.args[1])
         original = json.loads(self.exported(initial, "json").read_text(encoding="utf-8"))
         self.assertEqual(initial["model"], "gpt-5-mini")
         with self.assertRaises(ArchiveError) as wrong_scope:
@@ -106,11 +138,14 @@ class ShipReportTest(unittest.TestCase):
         with patch("ship_story._text_response") as service:
             illustrated = self.archive.generateShipReport(request | {
                 "sourceReportId": initial["id"], "artworkId": picture_id, "confirmRegeneration": True,
+                "navalRoles": {"science": "gravitational-survey"},
             })["reports"][0]
         service.assert_not_called()
         revision = json.loads(self.exported(illustrated, "json").read_text(encoding="utf-8"))
         self.assertEqual(revision["evidence"], original["evidence"])
         self.assertEqual(revision["sections"], original["sections"])
+        self.assertEqual(revision["navalRoles"], original["navalRoles"])
+        self.assertEqual(revision["navalRoleLabels"], original["navalRoleLabels"])
         self.assertEqual(revision["artworkSourceReportId"], initial["id"])
         self.assertEqual(revision["artworkId"], picture_id)
         self.assertGreater(len(PdfReader(self.exported(illustrated, "pdf")).pages),

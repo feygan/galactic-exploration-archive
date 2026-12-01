@@ -1,10 +1,12 @@
 """Exercise design catalogue, scoped visual standards, and class report revisions."""
 
 from contextlib import closing
+import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from archive import Archive
 from source import ArchiveError
@@ -151,6 +153,25 @@ class ShipClassTest(unittest.TestCase):
         renamed = self.archive.renameShipClassReport(request | {"title": "Historic design"})
         self.assertEqual(renamed["reports"][0]["title"], "Historic design")
         self.assertEqual(self.archive.deleteShipClassReport(request | {"confirmDeletion": True})["reports"], [])
+
+    def test_class_role_choices_are_report_focus_instead_of_recorded_design(self):
+        target = {"classId": 63}
+        manifest = self.archive.shipClassReport(target)
+        self.assertEqual([group["id"] for group in manifest["navalRoleGroups"]], ["military", "logistics", "science"])
+        response = {"text": "The class records one campaign-designed engine.", "model": "gpt-5-mini"}
+        request = {"provider": "openai", "navalRoles": {"logistics": "jump-point-stabiliser"}}
+        with patch("ship_class_reports.dossier.provider_model", return_value="gpt-5-mini"), \
+                patch("ship_class_story._text_response", return_value=response) as service:
+            [report] = self.archive.generateShipClassReport(target | request)["reports"]
+        self.assertEqual(report["navalRoles"]["logistics"], "jump-point-stabiliser")
+        focus_label = report["navalRoleLabels"]["logistics"]
+        self.assertIn(focus_label, service.call_args.args[1])
+        self.assertEqual([fitting["name"] for fitting in service.call_args.args[0]["fittedSystems"]], ["Fixture Survey Drive"])
+        json_id = next(asset["id"] for asset in report["files"] if asset["kind"] == "json")
+        exported = self.archive.shipClassReportFile(target | {"fileId": json_id})
+        document = json.loads(Path(exported["path"]).read_text(encoding="utf-8"))
+        self.assertEqual(document["navalRoleLabels"], {"logistics": focus_label})
+        self.assertEqual([fitting["name"] for fitting in document["evidence"]["components"]], ["Fixture Survey Drive"])
 
 
 if __name__ == '__main__':

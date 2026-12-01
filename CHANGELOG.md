@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.6.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.6.0)
+
+### Naval artwork and ship roles
+
+- The **Visual style** menu for ship, class, and fleet artwork adds ten spacecraft design influences and keeps the earlier choices. The menu now offers 34 influences plus **Archive realism**. Exact fleet class references still take priority.
+- Ship and class artwork replace **Finish theme** in the generation form with independent **Military**, **Logistics**, and **Science** selectors. Each offers **N/A** and 20 ship types. The choices guide original hull designs within the recorded role and fittings.
+- Ship and class report forms use the same selectors alongside **Report theme** and **Report style**. Selected roles guide the written analysis and are recorded in new reports and generated artwork.
+
+[Ship reports and artwork](https://github.com/feygan/galactic-exploration-archive/blob/v2.6.0/USER-GUIDE.md#ship-reports-and-artwork)
+
 ## [v2.5.4](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.5.4)
 
 ### Event inbox and directory cleanup

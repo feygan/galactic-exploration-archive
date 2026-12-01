@@ -46,7 +46,8 @@ def report_options(conn, scope):
             for row in report_rows(conn, scope)]
 
 
-def prepared_prompt(conn, record, selection, style, theme, source_id=None, *, visual_direction=None, sci_fi_geometry=None):
+def prepared_prompt(conn, record, selection, style, theme, source_id=None, *, visual_direction=None,
+                    sci_fi_geometry=None, role_direction=None):
     from ship_class_reports import facts, report_document, report_rows
 
     scope, detail, current = selection
@@ -64,7 +65,8 @@ def prepared_prompt(conn, record, selection, style, theme, source_id=None, *, vi
         raise ArchiveError("report_unavailable", "Choose a synced ship class or a saved class report for artwork.")
     hull = hull_design(evidence)
     prompt = ship_artwork.scene_prompt(evidence, style, theme, visual_direction=visual_direction,
-                                       sci_fi_geometry=sci_fi_geometry, hull=hull, representative=True)
+                                       sci_fi_geometry=sci_fi_geometry, role_direction=role_direction,
+                                       hull=hull, representative=True)
     return prompt, source, evidence, hull
 
 

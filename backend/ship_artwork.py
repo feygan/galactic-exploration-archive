@@ -167,7 +167,8 @@ def specification_rows(design):
     return rows
 
 
-def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geometry=None, hull=None, representative=False):
+def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geometry=None, role_direction=None,
+                 hull=None, representative=False):
     style = LEGACY_TYPES.get(style, style)
     design = evidence.get("design") or {}
     hull = hull if hull is not None else hull_design(evidence)
@@ -206,12 +207,15 @@ def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geomet
         "Do not fall back to a generic long cylindrical or rectangular spine with interchangeable modules.",
         f"Role-driven hull layout — {hull['roleName']}: {hull['geometry']} {hull['classVariation']}",
     ]
+    if role_direction:
+        parts.append(f"Selected ship types for the artwork brief. Combine compatible emphases on one hull.\n{role_direction}")
     if sci_fi_geometry:
         parts.append(f"Sci-fi hull geometry: {sci_fi_geometry} Apply it to the large shapes and their arrangement while keeping the role-defining volumes legible.")
     if visual_direction:
         parts.append(visual_direction)
+    if theme is not None:
+        parts.append(f"Finish theme: {THEMES[theme][1]}. Apply it to surfaces and trim after the hull layout is fixed.")
     parts.extend((
-        f"Finish theme: {THEMES[theme][1]}. Apply it to surfaces and trim after the hull layout is fixed.",
         f"Create {ARTWORK_TYPES[style][1]}. {direction}",
         "Keep the same silhouette, primary volumes, and equipment locations in all views. Keep visible equipment consistent "
         "with recorded fittings and counts. Leave unsupported weapons, solar wings and decorative machinery off the hull. "
@@ -231,7 +235,8 @@ def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geomet
     return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False)
 
 
-def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, visual_direction=None, sci_fi_geometry=None):
+def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, visual_direction=None,
+                    sci_fi_geometry=None, role_direction=None):
     from ship_reports import facts, report_document, report_rows
 
     scope, detail, current = selection
@@ -249,7 +254,8 @@ def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, vi
     if not isinstance(evidence, dict):
         raise ArchiveError("report_unavailable", "Choose a synced ship or a saved ship report to prepare artwork.")
     hull = hull_design(evidence)
-    prompt = scene_prompt(evidence, style, theme, visual_direction=visual_direction, sci_fi_geometry=sci_fi_geometry, hull=hull)
+    prompt = scene_prompt(evidence, style, theme, visual_direction=visual_direction, sci_fi_geometry=sci_fi_geometry,
+                          role_direction=role_direction, hull=hull)
     return prompt, source, evidence, hull
 
 

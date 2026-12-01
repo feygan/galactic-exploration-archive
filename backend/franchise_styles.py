@@ -9,13 +9,13 @@ class VisualStyle(NamedTuple):
     label: str
     ships: str
     ship_geometry: str
-    colony: str
-    commander: str
-    event: str
+    colony: str = ""
+    commander: str = ""
+    event: str = ""
 
 
 DEFAULT = "archive-realism"
-STYLES = {
+SHARED_STYLES = {
     DEFAULT: VisualStyle(
         "Archive realism",
         "Use plausible materials and service details suited to the recorded design and role.",
@@ -219,30 +219,90 @@ STYLES = {
 }
 
 
+NAVAL_STYLES = {
+    "space-1999": VisualStyle(
+        "Space: 1999",
+        "Use mineral-white pressure panels, dark isolation joints, exposed fasteners and hard lunar-style light.",
+        "Build an open lattice bridge between rounded pressure nodes. Nest the main working body low within the truss and leave service clearances around it.",
+    ),
+    "space-battleship-yamato": VisualStyle(
+        "Space Battleship Yamato",
+        "Use painted plate steel, broad deck surfaces and real shipyard fabrication detail under directional light.",
+        "Give the ship a deep oceanic keel, a high flared prow and terraced dorsal decks. Draw a continuous swept lower line towards the recessed aft drive assembly.",
+    ),
+    "mobile-suit-gundam": VisualStyle(
+        "Mobile Suit Gundam",
+        "Use practical painted aerospace panels, dark structural joints, contrasting access covers and believable service wear.",
+        "Build a compact faceted core with broad, angular outrigger shoulders. Step their ends back at different depths and leave clear vertical and horizontal offsets between main volumes.",
+    ),
+    "legend-of-the-galactic-heroes": VisualStyle(
+        "Legend of the Galactic Heroes",
+        "Use disciplined panel seams and a refined satin fleet finish, with controlled highlights along long fairings.",
+        "Build an elongated tapered hull with a low continuous crest and closely paired longitudinal cheeks. Taper the forward outline and gather rearward mass into a broad, compact propulsion base.",
+    ),
+    "cowboy-bebop": VisualStyle(
+        "Cowboy Bebop",
+        "Use faded maritime coatings, oxidised seams, practical work lights and carefully repaired access panels.",
+        "Use the silhouette of a converted commercial trawler. Balance a deep blunt prow against an off-centre deckhouse and a wide, low aft working surface.",
+    ),
+    "starship-troopers": VisualStyle(
+        "Starship Troopers",
+        "Use dry utilitarian paint, heavy industrial fasteners, tight light pools and subtle miniature-photography texture at convincing scale.",
+        "Build a heavy ventral slab under spaced upright dorsal masses. Carve deep transverse setbacks between blocks, keeping the tall sections visibly supported by the lower hull.",
+    ),
+    "macross": VisualStyle(
+        "Macross",
+        "Use broad painted armour, recessed inspection seams and dark interior cavity surfaces with restrained aviation-style accents.",
+        "Build a fixed fortress-like spine with staggered flank bodies and pronounced gaps. Set back the central forebody so the outer working masses define the profile.",
+    ),
+    "titan-ae": VisualStyle(
+        "Titan A.E.",
+        "Use abrasion on salvaged alloy, layered heat shielding and warm reflected light over substantial physical structures.",
+        "Join unequal curved hull shells at oblique angles to a short central keel. Leave a pronounced diagonal seam between the large working section and a low, tucked propulsion assembly.",
+    ),
+    "treasure-planet": VisualStyle(
+        "Treasure Planet",
+        "Use warm laminated materials, brushed metal bands and fine hand-finished joinery at realistic spacecraft scale.",
+        "Give the hull a raked prow, deep curved keel and high fore and aft volumes separated by a low waist. Express the tall nautical silhouette through fairings and existing structural supports.",
+    ),
+    "space-above-and-beyond": VisualStyle(
+        "Space: Above and Beyond",
+        "Use muted aerospace coatings and prominent service joints, with low-lit machinery apertures and practical manoeuvring light.",
+        "Put a slab-sided upper block high over a narrow lower keel. Run long inset side channels between stepped load-bearing ribs and keep the underside open around the working volume.",
+    ),
+}
+
+
+STYLES = SHARED_STYLES | NAVAL_STYLES
+NAVAL_TARGETS = frozenset(("ship", "ship-class", "fleet"))
 SUBJECTS = {
     "ship": "ships", "ship-class": "ships", "fleet": "ships",
     "colony": "colony", "commander": "commander", "event": "event",
 }
 
 
-def manifest():
-    return {"visualStyles": [{"id": key, "label": style.label} for key, style in STYLES.items()],
+def available_styles(target_kind):
+    return STYLES if target_kind in NAVAL_TARGETS else SHARED_STYLES
+
+
+def manifest(target_kind=None):
+    return {"visualStyles": [{"id": key, "label": style.label} for key, style in available_styles(target_kind).items()],
             "defaultVisualStyle": DEFAULT}
 
 
-def selected(value=None):
-    return choose(STYLES, value, "sci-fi visual style")
+def selected(value=None, target_kind=None):
+    return choose(available_styles(target_kind), value, "sci-fi visual style")
 
 
 def ship_geometry(style_id=None):
     """Describe the franchise's structural influence on an original hull."""
-    return STYLES[selected(style_id)].ship_geometry
+    return STYLES[selected(style_id, "ship")].ship_geometry
 
 
 def direction(style_id, target_kind, *, include_geometry=True):
-    style = STYLES[selected(style_id)]
+    style = STYLES[selected(style_id, target_kind)]
     cues = getattr(style, SUBJECTS.get(target_kind, "event"))
-    if target_kind in ("ship", "ship-class", "fleet") and include_geometry:
+    if target_kind in NAVAL_TARGETS and include_geometry:
         cues = ("Use the following geometry for hulls designed from the recorded role and fittings, "
                 "where no exact class image is supplied. " + style.ship_geometry + " " + cues)
     return (

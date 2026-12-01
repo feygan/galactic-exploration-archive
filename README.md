@@ -6,19 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.5.4**
+**Current release · v2.6.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.4/GalacticExplorationArchive-v2.5.4-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.5.4/GalacticExplorationArchive-v2.5.4-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.6.0/GalacticExplorationArchive-v2.6.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.6.0/GalacticExplorationArchive-v2.6.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.5.4
+## New in v2.6.0
 
-- Check individual events or use **Select all in Inbox** to dismiss suggestions together. The selection follows any active filters. Dismissed items remain in **Reviewed**. [Events guide](USER-GUIDE.md#dismiss-restore-and-ignore-suggestions)
-- Remove unwanted **Ship Classes** and **Colonies** entries from their directories. The Archive remembers the removals after Sync and preserves saved reports and artwork. Retired and deceased commanders leave the active directory when Sync imports their new status. [Ship Classes guide](USER-GUIDE.md#browse-ship-classes) · [Colonies guide](USER-GUIDE.md#browse-settlements-and-outposts) · [Commanders guide](USER-GUIDE.md#browse-personnel-and-assignments)
+- Naval artwork adds ten hull-design influences, including **Space: 1999**, **Mobile Suit Gundam**, **Cowboy Bebop**, and **Space Battleship Yamato**. The **Visual style** menu has 34 sci-fi influences plus **Archive realism**. [Artwork guide](USER-GUIDE.md#prepare-an-illustration-prompt)
+- Ship and ship class artwork and reports offer independent **Military**, **Logistics**, and **Science** selectors. Each starts with **N/A** and offers 20 roles. The role selections guide the illustration or report's emphasis while the recorded fittings and specifications remain the source of facts. [Ship reports and artwork](USER-GUIDE.md#ship-reports-and-artwork)
 
 ## Explore your campaign
 

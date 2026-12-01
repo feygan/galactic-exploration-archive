@@ -8,6 +8,7 @@ from uuid import uuid4
 import artwork
 import branding
 import dossier
+import naval_art_roles
 import naval_report_choices as presets
 import report_titles
 import ship_story
@@ -104,6 +105,7 @@ def report_manifest(conn, record, scope, label, current):
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
             "reportTheme": document.get("reportTheme"), "reportStyle": document.get("reportStyle"),
             "reportThemeLabel": document.get("reportThemeLabel"), "reportStyleLabel": document.get("reportStyleLabel"),
+            "navalRoles": document.get("navalRoles"), "navalRoleLabels": document.get("navalRoleLabels"),
             "provider": document["provider"], "model": document.get("model"), "canIllustrateRevision": True,
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
             "files": [dossier.asset_manifest(file) for file in files],
@@ -112,7 +114,7 @@ def report_manifest(conn, record, scope, label, current):
     pictures = gallery.get("artwork", [])
     if standard := gallery.get("classStandard"):
         pictures = [*pictures, standard | {"title": f"Class standard · {standard.get('title') or standard['name']}"}]
-    return label | report_options(presets.SHIP_THEMES, presets.REPORT_STYLES) | {
+    return label | report_options(presets.SHIP_THEMES, presets.REPORT_STYLES) | naval_art_roles.manifest() | {
         "target": label, "reportKind": "ship", "canGenerate": current is not None,
         "latestReportId": reports[0]["id"] if reports else None, "reports": reports, "artwork": pictures,
         "reportClassification": branding.settings_profile(record)["classifications"]["military"],
@@ -148,9 +150,11 @@ def prepare(conn, record, request):
         if template != ship_story.TEMPLATE or provider not in ("local", "openai"):
             raise ArchiveError("input_invalid", "Choose a supported ship report template and writing method.")
         choices = report_selection(request, presets.SHIP_THEMES, presets.REPORT_STYLES)
+        naval_roles = naval_art_roles.selection(request)
         model = dossier.provider_model(record, "textModel") if provider == "openai" else None
         imprint = branding.allocate_report(record, "military", request.get("classification"))
-        document = ship_story.compose(facts(record, label, current), imprint, provider, model, dossier.timestamp(), choices=choices)
+        document = ship_story.compose(facts(record, label, current), imprint, provider, model, dossier.timestamp(),
+                                      choices=choices, naval_roles=naval_roles)
     document["archiveIdentity"] = {"gameId": scope[0], "raceId": scope[1], "shipId": scope[2]}
     document["targetId"] = document["shipId"] = scope[2]
     if picture:

@@ -1,4 +1,5 @@
 import { showArtworkManagementDialog } from './artwork-management.js';
+import { navalRoleFields, navalRoleLabels, normaliseNavalRoles } from './naval-role-fields.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -133,6 +134,7 @@ function artworkDisplay(record, entry, canUseInReport) {
     record.legacyArtworkTypeLabels?.[settings.style];
   const visualStyle = settings.visualStyleLabel ?? record.visualStyles?.find(item => item.id === settings.visualStyle)?.label;
   const theme = settings.themeLabel ?? record.themes?.find(item => item.id === settings.theme)?.label;
+  const navalRoles = navalRoleLabels(settings.navalRoles, record.navalRoleGroups, settings.navalRoleLabels).join(' · ');
   const biosphere = settings.biosphereLabel ?? record.biospheres?.find(item => item.id === settings.biosphere)?.label;
   const portrait = record.targetKind === 'commander' ? settings.portrait : null;
   const age = Number.isFinite(portrait?.ageYears) ? portrait.ageYears + ' years' : '';
@@ -141,7 +143,7 @@ function artworkDisplay(record, entry, canUseInReport) {
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
     [styleLabel(record), style], ['Hull role', settings.hullDesign?.roleName], ['Visual style', visualStyle],
-    [themeLabel(record), theme], ['Biosphere treatment', biosphere],
+    ['Ship roles', navalRoles], [themeLabel(record), theme], ['Biosphere treatment', biosphere],
     ['Portrait age', age], ['Fictional presentation', fictionalPresentation(portrait)],
     ['Colony setting', governorLocation(portrait)], ['Colony artwork reference', portrait?.colonyReference?.artworkName],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
@@ -241,7 +243,8 @@ function studio(record, draft) {
   const style = selectField('style', styleLabel(record), record.styles.map(item => [item.id, item.label]), draft.style);
   const visualStyle = record.visualStyles?.length ? selectField('visualStyle', 'Visual style',
     record.visualStyles.map(item => [item.id, item.label]), draft.visualStyle) : '';
-  const theme = record.themes?.length ? selectField('theme', themeLabel(record),
+  const navalRoles = navalRoleFields(record.navalRoleGroups, draft.navalRoles);
+  const theme = !navalRoles && record.themes?.length ? selectField('theme', themeLabel(record),
     record.themes.map(item => [item.id, item.label]), draft.theme) : '';
   const biosphere = record.biospheres?.length ? selectField('biosphere', 'Biosphere treatment',
     record.biospheres.map(item => [item.id, item.label]), draft.biosphere) : '';
@@ -253,13 +256,16 @@ function studio(record, draft) {
   return '<section class="dossier-artwork-studio record-artwork-studio" aria-labelledby="record-artwork-studio-title">' +
     '<h3 id="record-artwork-studio-title">' + icon('generate') + ' Prepare artwork</h3>' +
     '<form class="dossier-artwork-form" data-record-artwork-form>' +
-    fields + '<div class="dossier-artwork-fields">' + (hasPresets ? '' : style) + imageSettings + '</div>' + source +
+    fields + (navalRoles ? '<div class="dossier-artwork-fields record-artwork-presets">' + navalRoles + '</div>' : '') +
+    '<div class="dossier-artwork-fields">' + (hasPresets ? '' : style) + imageSettings + '</div>' + source +
     (record.targetKind === 'commander' ? '<p class="dossier-muted" role="status" data-governor-artwork-context' +
       (governorContext ? '' : ' hidden') + '>' + escape(governorContext) + '</p>' : '') +
     (record.targetKind === 'fleet' ? '<section data-fleet-class-references>' + classReferencesMarkup(record, draft) + '</section>' : '') +
     (record.targetKind === 'colony' ? '<p class="dossier-muted" data-survey-biosphere-summary' +
       (record.surveyBiosphereSummary ? '' : ' hidden') + '>' + escape(record.surveyBiosphereSummary) + '</p>' : '') +
-    (shipGalleries.has(record.targetKind) ? '<p class="dossier-muted">Visual style shapes the hull. Finish theme sets the surface details.</p>' +
+    (shipGalleries.has(record.targetKind) ? '<p class="dossier-muted">' +
+      (navalRoles ? 'Visual style shapes the hull. Ship roles guide which parts of the design to emphasise.' :
+        'Visual style shapes the hull. Finish theme sets the surface details.') + '</p>' +
       '<p class="dossier-muted" data-ship-schematic-note' + (usesDesignPlate(record, draft.style) ? '' : ' hidden') +
       '>The Archive adds recorded class figures and component names to the generated drawing.</p>' : '') +
     '<label>Image prompt<textarea name="prompt" rows="7" maxlength="4000" required>' + escape(draft.prompt) + '</textarea></label>' +
@@ -302,7 +308,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   const find = selector => container?.querySelector(selector);
   const selected = () => album?.artwork.find(item => item.id === selectedId);
   const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
-  const freshDraft = () => ({ style: '', visualStyle: null, theme: null, biosphere: null,
+  const freshDraft = () => ({ style: '', visualStyle: null, theme: null, biosphere: null, navalRoles: null,
     size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
     sourceReportId: undefined, preparedPrompt: null, portrait: null,
     referenceArtworkIds: {}, explicitTheme: false, explicitBiosphere: false });
@@ -406,7 +412,9 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     }
     if (!album.styles.some(style => style.id === draft.style)) draft.style = album.defaultStyle;
     if (!album.visualStyles?.some(style => style.id === draft.visualStyle)) draft.visualStyle = album.defaultVisualStyle ?? null;
-    if (!album.themes?.some(theme => theme.id === draft.theme)) draft.theme = album.defaultTheme ?? null;
+    draft.navalRoles = album.navalRoleGroups?.length ? normaliseNavalRoles(album.navalRoleGroups, draft.navalRoles) : null;
+    if (draft.navalRoles) draft.theme = null;
+    else if (!album.themes?.some(theme => theme.id === draft.theme)) draft.theme = album.defaultTheme ?? null;
     if (!album.biospheres?.some(option => option.id === draft.biosphere)) draft.biosphere = album.defaultBiosphere ?? null;
     if (newest || !selected()) selectedId = album.artwork[0]?.id ?? null;
   }
@@ -512,7 +520,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const attempt = scopeVersion;
     const version = ++promptVersion;
     const portraitRequest = scope.targetKind === 'commander' ? ++portraitVersion : null;
-    const { style, visualStyle, theme, biosphere, sourceReportId } = draft;
+    const { style, visualStyle, theme, biosphere, navalRoles, sourceReportId } = draft;
     const references = referenceOptions();
     const referenceVersion = classReferenceVersion;
     const field = find('[name="prompt"]');
@@ -523,10 +531,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const prior = draft.prompt;
     const current = () => attempt === scopeVersion && version === promptVersion &&
       draft.prompt === prior && draft.style === style && draft.visualStyle === visualStyle &&
-      draft.theme === theme && draft.biosphere === biosphere && draft.sourceReportId === sourceReportId;
+      draft.theme === theme && draft.biosphere === biosphere && draft.navalRoles === navalRoles && draft.sourceReportId === sourceReportId;
     async function prepare() {
       const result = await request('recordArtworkPrompt', { ...target(), style, ...(visualStyle ? { visualStyle } : {}), ...(theme ? { theme } : {}),
-        ...(biosphere ? { biosphere } : {}), sourceReportId, ...references });
+        ...(biosphere ? { biosphere } : {}), ...(navalRoles ? { navalRoles } : {}), sourceReportId, ...references });
       if (attempt === scopeVersion && referenceVersion === classReferenceVersion) adoptClassReferences(result);
       if (portraitRequest === portraitVersion && attempt === scopeVersion && draft.sourceReportId === sourceReportId) {
         setPortraitContext(result.portrait);
@@ -629,10 +637,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       case 'cancel': find('[data-record-artwork-confirm]').close(); break;
       case 'confirm': {
         find('[data-record-artwork-confirm]').close();
-        const { style, visualStyle, theme, biosphere, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
+        const { style, visualStyle, theme, biosphere, navalRoles, size, quality, prompt: value, previousArtworkId, sourceReportId } = draft;
         update('generateRecordArtwork', {
           style, ...(visualStyle ? { visualStyle } : {}), ...(theme ? { theme } : {}),
-          ...(biosphere ? { biosphere } : {}), size, quality,
+          ...(biosphere ? { biosphere } : {}), ...(navalRoles ? { navalRoles } : {}), size, quality,
           prompt: value, previousArtworkId, sourceReportId, ...referenceOptions(),
           confirmRegeneration: album.artwork.length > 0,
         }, 'Generating image.', 'Image generated and linked.');
@@ -678,7 +686,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         const savedVisualStyle = entry.settings?.visualStyle;
         draft.visualStyle = album.visualStyles?.some(item => item.id === savedVisualStyle) ?
           savedVisualStyle : album.defaultVisualStyle ?? null;
-        if (album.themes?.some(item => item.id === entry.settings?.theme)) draft.theme = entry.settings.theme;
+        if (draft.navalRoles) draft.navalRoles = normaliseNavalRoles(album.navalRoleGroups, entry.settings?.navalRoles);
+        else if (album.themes?.some(item => item.id === entry.settings?.theme)) draft.theme = entry.settings.theme;
         if (album.biospheres?.some(item => item.id === entry.settings?.biosphere)) draft.biosphere = entry.settings.biosphere;
         if (album.targetKind === 'colony') {
           draft.explicitTheme = entry.settings?.theme != null;
@@ -728,6 +737,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       return;
     }
     if (!field.closest('[data-record-artwork-form]')) return;
+    const navalRole = field.dataset.navalRole;
+    if (navalRole && draft.navalRoles && event.type === 'change') draft.navalRoles = { ...draft.navalRoles, [navalRole]: field.value };
     if (field.name === 'prompt') promptVersion += 1;
     if (['style', 'visualStyle', 'theme', 'biosphere', 'size', 'quality', 'prompt'].includes(field.name)) draft[field.name] = field.value;
     if (album.targetKind === 'colony' && event.type === 'change') {
@@ -759,7 +770,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       classReferenceVersion += 1;
     }
     if (event.type === 'change' && Object.hasOwn(reportSourceLabels, album.targetKind) &&
-        ['sourceReportId', 'style', 'visualStyle', 'theme', 'biosphere', 'referenceArtworkId'].includes(field.name) &&
+        (navalRole || ['sourceReportId', 'style', 'visualStyle', 'theme', 'biosphere', 'referenceArtworkId'].includes(field.name)) &&
         (!draft.prompt || draft.prompt === draft.preparedPrompt)) prompt({ focus: false });
   }
 

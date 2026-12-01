@@ -98,6 +98,58 @@ class ShipArtworkTest(TestCase):
         self.assertEqual(class_view["hullDesign"], trek["hullDesign"])
         self.assertIn("representative serviceable vessel", class_view["prompt"])
 
+    def test_optional_ship_types_guide_and_are_saved_for_both_galleries(self):
+        chosen_roles = {"military": "fleet-carrier", "logistics": "freighter", "science": "geological-survey"}
+        defaults = dict.fromkeys(chosen_roles, "none")
+        targets = (self.ship, {"targetKind": "ship-class", "targetId": 61})
+        response = {"image_bytes": self.image.read_bytes(), "provider": "openai", "model": "fixture-image"}
+        with patch("dossier.provider_model", return_value="fixture-image"), patch(
+            "ai_provider.generate_artwork", return_value=response,
+        ) as provider:
+            for target in targets:
+                with self.subTest(target=target):
+                    gallery = self.archive.recordArtwork(target)
+                    groups = {group["id"]: group["options"] for group in gallery["navalRoleGroups"]}
+                    self.assertEqual(tuple(groups), tuple(chosen_roles))
+                    for choices in groups.values():
+                        self.assertEqual(len(choices), 21)
+                        self.assertEqual(choices[0], {"id": "none", "label": "N/A"})
+                    labels = {group: next(option["label"] for option in groups[group] if option["id"] == choice)
+                              for group, choice in chosen_roles.items()}
+                    self.assertIn("space-1999", {style["id"] for style in gallery["visualStyles"]})
+                    request = target | {"style": "ship-scene", "visualStyle": "space-1999"}
+                    basic = self.archive.recordArtworkPrompt(request)
+                    self.assertEqual(basic["navalRoles"], defaults)
+                    self.assertEqual(basic["navalRoleLabels"], {})
+                    self.assertNotIn("Selected ship types", basic["prompt"])
+                    self.assertNotIn("Finish theme", basic["prompt"])
+
+                    request["navalRoles"] = chosen_roles
+                    prepared = self.archive.recordArtworkPrompt(request)
+                    self.assertEqual(prepared["navalRoles"], chosen_roles)
+                    self.assertEqual(prepared["navalRoleLabels"], labels)
+                    self.assertIn("Selected ship types", prepared["prompt"])
+                    for label in labels.values():
+                        self.assertIn(label, prepared["prompt"])
+                    self.assertIn("Keep visible equipment consistent with recorded fittings and counts", prepared["prompt"])
+                    self.assertEqual(prepared["hullDesign"], basic["hullDesign"])
+                    self.assertLessEqual(len(prepared["prompt"]), 4000)
+                    self.assertLess(prepared["prompt"].index("Role-driven hull layout"),
+                                    prepared["prompt"].index("Selected ship types"))
+                    self.assertLess(prepared["prompt"].index("Selected ship types"),
+                                    prepared["prompt"].index("Create a cinematic exterior"))
+
+                    generated = self.archive.generateRecordArtwork(request | {"prompt": prepared["prompt"]})
+                    self.assertEqual(provider.call_args.args[0], prepared["prompt"])
+                    artwork = generated["artwork"][0]
+                    self.assertEqual(artwork["settings"]["navalRoles"], chosen_roles)
+                    self.assertEqual(artwork["settings"]["navalRoleLabels"], labels)
+                    self.assertEqual(artwork["settings"]["visualStyle"], "space-1999")
+                    self.assertNotIn("theme", artwork["settings"])
+                    with self.assertRaises(ArchiveError) as invalid:
+                        self.archive.recordArtworkPrompt(request | {"navalRoles": {"science": "fleet-carrier"}})
+                    self.assertEqual(invalid.exception.code, "input_invalid")
+
     def test_import_and_lifecycle_stay_scoped_to_the_individual_ship(self):
         gallery = self.archive.importRecordArtwork(self.ship | {"filePath": str(self.image)})
         [image] = gallery["artwork"]

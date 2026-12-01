@@ -6,6 +6,7 @@ from ai_provider import AIProviderError, _model_id, _text_response
 from creative_choices import report_selection
 from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
+import naval_art_roles
 import naval_report_choices as presets
 from source import ArchiveError, finite_number
 from survey_report import calendar, display_date, section
@@ -36,6 +37,12 @@ DESIGN_GROUPS = {
         "emSensorStrength": ("Electromagnetic sensor strength", ""), "thermalSensorStrength": ("Thermal sensor strength", ""),
         "surveyGeological": ("Geological survey capacity", ""), "surveyGravitational": ("Gravitational survey capacity", ""),
     },
+}
+DESIGN_METRICS = {key: metric for group in DESIGN_GROUPS.values() for key, metric in group.items()}
+ROLE_EVIDENCE_FIELDS = {
+    "military": ("armourThickness", "shields", "damageControlRating", "controlRating", "hangarCapacityTons"),
+    "logistics": ("cargoCapacityTons", "colonistCapacity", "troopCapacity", "fuelCapacityLitres", "maintenanceCapacity"),
+    "science": ("surveyGeological", "surveyGravitational", "activeSensorStrength", "emSensorStrength", "thermalSensorStrength"),
 }
 CONDITION_METRICS = {
     "hullNumber": ("Hull number", ""), "currentCrew": ("Current crew", ""), "fuelLitres": ("Fuel on hand", "L"),
@@ -185,16 +192,40 @@ def offline_assessment(evidence):
     return paragraphs
 
 
-def hosted_assessment(evidence, model, choices):
+def role_prompt(prompt, evidence, instructions, naval_roles):
+    focus = naval_art_roles.direction(naval_roles, "report")
+    if not focus:
+        return instructions
+    prompt["fittedSystems"] = [{key: item[key] for key in ("name", "type", "count") if key in item}
+                              for item in evidence["components"][:24]]
+    return (f"{instructions} Use this requested operational focus to guide the assessment. "
+            f"Ground each capability or service claim in the recorded design and hull evidence. {focus}")
+
+
+def role_sections(sections, evidence, naval_roles, role_labels):
+    focus = naval_art_roles.report_focus(naval_roles)
+    roles = []
+    for group, label in role_labels.items():
+        paragraphs = [f"Review scope includes {', '.join(focus[group])}."]
+        fields = {key: DESIGN_METRICS[key] for key in ROLE_EVIDENCE_FIELDS[group]}
+        if readings := metric_lines(evidence["design"], fields):
+            paragraphs.extend(["Recorded design measurements available for this review", *readings])
+        else:
+            paragraphs.append("The design snapshot leaves the relevant measurements open.")
+        roles.append(section(f"{group.capitalize()} review · {label}", "account", *paragraphs))
+    return [sections[0], *roles, *sections[1:]]
+
+
+def hosted_assessment(evidence, model, choices, naval_roles):
     prompt = {key: value for key, value in evidence.items() if key not in ("classId", "components", "coverage")}
     prompt["majorComponents"] = prompt["majorComponents"][:12]
     damage = prompt["condition"]["damage"]
     prompt["condition"] = prompt["condition"] | {
         "damage": damage | {key: damage[key][:10] for key in ("components", "repairQueue", "armourDamageByColumn")},
     }
+    instructions = role_prompt(prompt, evidence, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices), naval_roles)
     try:
-        reply = _text_response(prompt, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices),
-                               model=_model_id(model), timeout=60, transport=None)
+        reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
     paragraphs = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
@@ -239,18 +270,23 @@ def evidence_sections(evidence):
     return sections
 
 
-def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
+def compose(evidence, imprint, provider, model, generated_at, *, choices=None, naval_roles=None):
     if choices is None:
         choices = report_selection({}, presets.SHIP_THEMES, presets.REPORT_STYLES)
+    if naval_roles is None:
+        naval_roles = naval_art_roles.selection({})
+    role_labels = naval_art_roles.labels(naval_roles)
     brand = imprint["branding"]
     identity = imprint["civilisationIdentity"]
     provenance = {"observations": "Synced Aurora ship design and hull records", "composition": "Offline template"}
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model, choices)
+        assessment, ai = hosted_assessment(evidence, model, choices, naval_roles)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted assessment", "ai": ai})
     else:
         assessment = offline_assessment(evidence)
+    sections = presets.arranged_sections("Technical and service assessment", assessment, evidence_sections(evidence),
+                                         evidence, choices, offline=provider == "local")
     return imprint | choices | {
         "schemaVersion": 1, "kind": "ship", "targetKind": "ship", "gameDate": evidence["snapshotDate"],
         "shipName": evidence["name"], "template": TEMPLATE, "reportType": REPORT_TYPE,
@@ -260,9 +296,9 @@ def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
         "directorate": brand.get("department") or brand.get("organisation") or "Naval Operations",
         "generatedAtUtc": generated_at, "evidence": evidence, "briefing": briefing(evidence),
         "provenance": provenance, "provider": provider, "model": model,
+        "navalRoles": naval_roles, "navalRoleLabels": role_labels,
         "artworkTitle": "Ship artwork", "artworkCaption": "Illustration from the ship's artwork collection.",
-        "sections": presets.arranged_sections("Technical and service assessment", assessment, evidence_sections(evidence),
-                                              evidence, choices, offline=provider == "local"),
+        "sections": role_sections(sections, evidence, naval_roles, role_labels),
     }
 
 

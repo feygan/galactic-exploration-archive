@@ -14,6 +14,7 @@ import fleet_artwork
 import franchise_styles
 from exploration import ensure_visible
 from history import event_context, table_exists
+import naval_art_roles
 import ship_artwork
 import ship_class_artwork
 from source import ArchiveError
@@ -36,6 +37,7 @@ REPORT_GALLERIES = {"fleet": fleet_artwork, "ship": ship_artwork, "ship-class": 
 FRANCHISE_GALLERIES = REPORT_GALLERIES | {"event": event_artwork}
 THEME_GALLERIES = {"event": event_artwork, "fleet": fleet_artwork, "commander": commander_artwork,
                    "ship": ship_artwork, "ship-class": ship_artwork}
+SHIP_GALLERIES = ("ship", "ship-class")
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
 
@@ -47,6 +49,7 @@ class ImageBrief(NamedTuple):
     creative: dict | None = None
     portrait: commander_artwork.PortraitContext | None = None
     hull_design: dict | None = None
+    naval_role_settings: dict | None = None
 
 
 def context(conn, record, target_kind, target_id):
@@ -91,6 +94,8 @@ def style_value(target_kind, value=None):
 
 
 def theme_value(target_kind, value=None):
+    if target_kind in SHIP_GALLERIES and value is None:
+        return None
     gallery = THEME_GALLERIES.get(target_kind)
     return gallery.theme_value(value) if gallery else None
 
@@ -109,7 +114,7 @@ def manifest(conn, record, request, *, resolved=None):
     settings = dossier.preferences(record["settings"])
     styles = artwork_types(target_kind)
     if gallery := FRANCHISE_GALLERIES.get(target_kind):
-        detail.update(franchise_styles.manifest())
+        detail.update(franchise_styles.manifest(target_kind))
         detail["legacyArtworkTypes"] = gallery.LEGACY_TYPES
         detail["legacyArtworkTypeLabels"] = {key: gallery.STYLES[key][0] for key in gallery.LEGACY_TYPES}
     if target_kind == "event" or target_kind in REPORT_GALLERIES:
@@ -130,9 +135,11 @@ def manifest(conn, record, request, *, resolved=None):
         if target_kind in REPORT_GALLERIES:
             detail["canPrepareArtwork"] = detail["currentSnapshot"] or bool(sources)
     if target_kind in THEME_GALLERIES:
-        detail["themes"] = options(THEME_GALLERIES[target_kind].THEMES)
-        detail["defaultTheme"] = theme_value(target_kind)
-    if target_kind in ("ship", "ship-class"):
+        theme_gallery = THEME_GALLERIES[target_kind]
+        detail["themes"] = options(theme_gallery.THEMES)
+        detail["defaultTheme"] = theme_gallery.theme_value(None)
+    if target_kind in SHIP_GALLERIES:
+        detail.update(naval_art_roles.manifest())
         detail["designPlateStyles"] = [key for key in styles if ship_artwork.has_design_plate(key)]
         detail.update(ship_class_artwork.standard_metadata(conn, identity, detail))
     if target_kind == "colony" and detail["canPrepareArtwork"]:
@@ -193,12 +200,17 @@ def gallery_brief(conn, record, request, style, theme, visual_style, selection=N
             conn, record, selection, style, source_id, theme=theme, visual_direction=direction, include_inputs=include_inputs,
         )
         return ImageBrief(prepared, source, portrait=portrait)
-    if target_kind in ("ship", "ship-class"):
+    if target_kind in SHIP_GALLERIES:
+        roles = naval_art_roles.selection(request)
         prepared, source, evidence, hull = gallery.prepared_prompt(
             conn, record, selection, style, theme, source_id, visual_direction=direction,
             sci_fi_geometry=franchise_styles.ship_geometry(visual_style),
+            role_direction=naval_art_roles.direction(roles, "artwork"),
         )
-        return ImageBrief(prepared, source, ship_evidence=evidence, hull_design=hull)
+        return ImageBrief(
+            prepared, source, ship_evidence=evidence, hull_design=hull,
+            naval_role_settings={"navalRoles": roles, "navalRoleLabels": naval_art_roles.labels(roles)},
+        )
     if target_kind == "fleet":
         prepared, source, references = gallery.prepared_prompt(
             conn, record, selection, style, source_id, request.get("referenceArtworkIds"),
@@ -217,7 +229,7 @@ def prompt(conn, record, request):
     if isinstance(target_kind, str) and target_kind in FRANCHISE_GALLERIES:
         style = style_value(target_kind, request.get("style"))
         theme = theme_value(target_kind, request.get("theme"))
-        visual_style = franchise_styles.selected(request.get("visualStyle"))
+        visual_style = franchise_styles.selected(request.get("visualStyle"), target_kind)
         brief = gallery_brief(conn, record, request, style, theme, visual_style)
         result = {"style": style, "prompt": brief.prompt, "visualStyle": visual_style, "theme": theme}
         if brief.creative is not None:
@@ -226,6 +238,8 @@ def prompt(conn, record, request):
             result["portrait"] = brief.portrait.manifest()
         if brief.hull_design is not None:
             result["hullDesign"] = brief.hull_design
+        if brief.naval_role_settings is not None:
+            result.update(brief.naval_role_settings)
         if brief.class_references is not None:
             result.update(classReferences=brief.class_references,
                           classReferencesSourceReportId=brief.source_report["id"] if brief.source_report else None,
@@ -315,7 +329,7 @@ def prepare_generation(conn, record, request):
     visual_style = None
     brief = ImageBrief(artwork_prompt)
     if target_kind in FRANCHISE_GALLERIES:
-        visual_style = franchise_styles.selected(request.get("visualStyle"))
+        visual_style = franchise_styles.selected(request.get("visualStyle"), target_kind)
         brief = gallery_brief(conn, record, request, style, theme, visual_style, report_selection, include_inputs=True)
         provider_prompt = brief.prompt
         if artwork_prompt != brief.prompt:
@@ -325,7 +339,7 @@ def prepare_generation(conn, record, request):
                 provider_prompt += "\n\nKeep the portrait's specified age, casting, and any colony setting from the brief."
             if brief.hull_design is not None:
                 provider_prompt += ("\n\nUse any reused prompt only for compatible scene, camera and lighting notes. "
-                                    "Keep the current role-driven hull layout and selected sci-fi hull geometry.")
+                                    "Keep the current role-driven hull layout, selected ship types and sci-fi hull geometry.")
         if brief.class_references:
             references = fleet_artwork.reference_inputs(conn, report_selection[0], brief.class_references)
             if references:
@@ -344,7 +358,7 @@ def prepare_generation(conn, record, request):
         raise ArchiveError(exc.code, str(exc)) from exc
     content = generated["image_bytes"]
     suffix, mime, width, height = dossier.verify_art(content)
-    if target_kind in ("ship", "ship-class") and ship_artwork.has_design_plate(style):
+    if target_kind in SHIP_GALLERIES and ship_artwork.has_design_plate(style):
         content = ship_artwork.design_plate(content, brief.ship_evidence, style=style)
         suffix, mime, width, height = dossier.verify_art(content)
     style_label = artwork_types(target_kind)[style][0]
@@ -363,6 +377,8 @@ def prepare_generation(conn, record, request):
         settings["portrait"] = brief.portrait.manifest()
     if brief.hull_design is not None:
         settings["hullDesign"] = brief.hull_design
+    if brief.naval_role_settings is not None:
+        settings.update(brief.naval_role_settings)
     if brief.creative is not None:
         settings.update({key: brief.creative[key] for key in ("theme", "themeLabel", "biosphere", "biosphereLabel")})
     if brief.class_references:

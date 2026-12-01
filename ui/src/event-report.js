@@ -1,4 +1,5 @@
 import { connectReportRename, reportRenameForm } from './report-rename.js';
+import { navalRoleFields, navalRoleLabels, navalRolesFromForm } from './naval-role-fields.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -96,6 +97,7 @@ function presetLabels(record, report) {
     report.themeLabel || record.themes?.find(choice => choice.id === report.theme)?.label,
     report.reportStyleLabel || record.reportStyles?.find(choice => choice.id === report.reportStyle)?.label,
     report.biosphereLabel || record.biospheres?.find(choice => choice.id === report.biosphere)?.label,
+    ...navalRoleLabels(report.navalRoles, record.navalRoleGroups, report.navalRoleLabels),
   ].filter(Boolean);
 }
 
@@ -176,6 +178,7 @@ function creativeFields(record, draft) {
     presetField(draft, record.reportThemes, record.defaultReportTheme, 'reportTheme', 'Report theme'),
     presetField(draft, record.reportStyles, record.defaultReportStyle, 'reportStyle', 'Report style'),
     presetField(draft, record.biospheres, record.defaultBiosphere, 'biosphere', 'Biosphere treatment'),
+    navalRoleFields(record.navalRoleGroups, draft.navalRoles),
   ].join('');
   if (!fields) return '';
   return '<div class="event-report-presets">' + fields + '</div>' +
@@ -674,7 +677,8 @@ function createReportView({
     const { template, provider, artworkId, classification, overrideClassification, sourceReportId,
       theme, biosphere, reportTheme, reportStyle } = form;
     if (busy || (!mayGenerate() && !(sourceReportId && configuration.illustrateArchived))) return;
-    if (!sourceReportId) generationDraft = form;
+    const navalRoles = !sourceReportId && record.navalRoleGroups?.length ? navalRolesFromForm(record.navalRoleGroups, form) : null;
+    if (!sourceReportId) generationDraft = navalRoles ? { ...form, navalRoles } : form;
     const identity = scope.identity;
     const writing = sourceReportId ? { sourceReportId } : { template, provider };
     const options = { ...identity, ...writing, confirmRegeneration: record.reports.length > 0 };
@@ -682,6 +686,7 @@ function createReportView({
     if (biosphere) options.biosphere = biosphere;
     if (reportTheme) options.reportTheme = reportTheme;
     if (reportStyle) options.reportStyle = reportStyle;
+    if (navalRoles) options.navalRoles = navalRoles;
     if (artworkId) options.artworkId = artworkId;
     if (overrideClassification) options.classification = classification.trim();
     const attempt = scopeVersion;

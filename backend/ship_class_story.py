@@ -6,6 +6,7 @@ from ai_provider import AIProviderError, _model_id, _text_response
 from creative_choices import report_selection
 from event_reports import text
 from fleet_story import limited
+import naval_art_roles
 import naval_report_choices as presets
 import ship_story
 from source import ArchiveError
@@ -87,16 +88,20 @@ def evidence_sections(evidence):
     return sections
 
 
-def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
+def compose(evidence, imprint, provider, model, generated_at, *, choices=None, naval_roles=None):
     if choices is None:
         choices = report_selection({}, presets.SHIP_THEMES, presets.REPORT_STYLES)
+    if naval_roles is None:
+        naval_roles = naval_art_roles.selection({})
+    role_labels = naval_art_roles.labels(naval_roles)
     provenance = {"observations": "Synced Aurora class design and naval roster", "composition": "Offline template"}
     if provider == "openai":
         prompt = {key: evidence[key] for key in ("name", "snapshotDate", "design")}
         prompt["majorComponents"] = evidence["majorComponents"][:12]
+        instructions = ship_story.role_prompt(prompt, evidence, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices),
+                                             naval_roles)
         try:
-            reply = _text_response(prompt, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices),
-                                   model=_model_id(model), timeout=60, transport=None)
+            reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None)
         except AIProviderError as exc:
             raise ArchiveError(exc.code, str(exc)) from exc
         summary = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
@@ -113,6 +118,8 @@ def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
     briefing = [("Snapshot", display_date(day)), ("Hull type", evidence["design"].get("hullType"))]
     if evidence["coverage"].get("hulls"):
         briefing.append(("Rostered hulls", str(len(evidence["hulls"]))))
+    sections = presets.arranged_sections("Technical assessment", summary, evidence_sections(evidence),
+                                         evidence, choices, offline=provider == "local")
     return imprint | choices | {
         "schemaVersion": 1, "kind": "ship-class", "targetKind": "ship-class", "gameDate": day,
         "className": name, "template": TEMPLATE, "reportType": REPORT_TYPE,
@@ -123,7 +130,7 @@ def compose(evidence, imprint, provider, model, generated_at, *, choices=None):
         "generatedAtUtc": generated_at, "evidence": evidence, "provenance": provenance,
         "briefing": [{"label": label, "value": value} for label, value in briefing if value],
         "provider": provider, "model": model, "artworkTitle": "Class artwork",
+        "navalRoles": naval_roles, "navalRoleLabels": role_labels,
         "artworkCaption": "Illustration from the ship class artwork collection.",
-        "sections": presets.arranged_sections("Technical assessment", summary, evidence_sections(evidence),
-                                              evidence, choices, offline=provider == "local"),
+        "sections": ship_story.role_sections(sections, evidence, naval_roles, role_labels),
     }
