@@ -219,62 +219,83 @@ SHARED_STYLES = {
 }
 
 
-NAVAL_STYLES = {
+ADDITIONAL_STYLES = {
     "space-1999": VisualStyle(
         "Space: 1999",
         "Use mineral-white pressure panels, dark isolation joints, exposed fasteners and hard lunar-style light.",
         "Build an open lattice bridge between rounded pressure nodes. Nest the main working body low within the truss and leave service clearances around it.",
+        "Use rounded, pale pressure modules, raised lattice walkways and amber instrument strips in a modular base shaped by the site.",
+        "Use fitted retro aerospace layers, contrasting collars and restrained fabric accents with hard light softened for the face.",
     ),
     "space-battleship-yamato": VisualStyle(
         "Space Battleship Yamato",
         "Use painted plate steel, broad deck surfaces and real shipyard fabrication detail under directional light.",
         "Give the ship a deep oceanic keel, a high flared prow and terraced dorsal decks. Draw a continuous swept lower line towards the recessed aft drive assembly.",
+        "Use stepped terraces that suggest ship decks, sealed metal façades and tall observation levels where the facility inventory supports them.",
+        "Use crisp naval-inspired tailoring, a clean silhouette and strong side light, with civilian layers when the posting calls for them.",
     ),
     "mobile-suit-gundam": VisualStyle(
         "Mobile Suit Gundam",
         "Use practical painted aerospace panels, dark structural joints, contrasting access covers and believable service wear.",
         "Build a compact faceted core with broad, angular outrigger shoulders. Step their ends back at different depths and leave clear vertical and horizontal offsets between main volumes.",
+        "Use angular structural bays, high-contrast access panels and clear service lanes scaled to the recorded settlement.",
+        "Use angular quilting, modular closures and a small bright fabric accent on practical clothing suited to the recorded role.",
     ),
     "legend-of-the-galactic-heroes": VisualStyle(
         "Legend of the Galactic Heroes",
         "Use disciplined panel seams and a refined satin fleet finish, with controlled highlights along long fairings.",
         "Build an elongated tapered hull with a low continuous crest and closely paired longitudinal cheeks. Taper the forward outline and gather rearward mass into a broad, compact propulsion base.",
+        "Use long axial approaches, formal symmetry and layered stone or satin-metal façades suited to the settlement's scale.",
+        "Use restrained formal fabrics, precise vertical seams and a composed pose in balanced, understated light.",
     ),
     "cowboy-bebop": VisualStyle(
         "Cowboy Bebop",
         "Use faded maritime coatings, oxidised seams, practical work lights and carefully repaired access panels.",
         "Use the silhouette of a converted commercial trawler. Balance a deep blunt prow against an off-centre deckhouse and a wide, low aft working surface.",
+        "Use maritime salvage textures, converted service sheds and warm practical fixtures where the inventory supports buildings.",
+        "Use individually worn layers, relaxed tailoring and warm, off-axis practical light for a candid portrait.",
     ),
     "starship-troopers": VisualStyle(
         "Starship Troopers",
         "Use dry utilitarian paint, heavy industrial fasteners, tight light pools and subtle miniature-photography texture at convincing scale.",
         "Build a heavy ventral slab under spaced upright dorsal masses. Carve deep transverse setbacks between blocks, keeping the tall sections visibly supported by the lower hull.",
+        "Use straight circulation routes, blunt prefabricated structures and overhead work lights adapted to the recorded site.",
+        "Use squared shoulders, matte practical fabrics and crisp directional light, with formality appropriate to the actual branch.",
     ),
     "macross": VisualStyle(
         "Macross",
         "Use broad painted armour, recessed inspection seams and dark interior cavity surfaces with restrained aviation-style accents.",
         "Build a fixed fortress-like spine with staggered flank bodies and pronounced gaps. Set back the central forebody so the outer working masses define the profile.",
+        "Use layered aviation-inspired construction, deep structural openings and bright inhabited passages where the colony scale supports them.",
+        "Use aviation-inspired layer cuts, clean fastening lines and warm reflected light, adapting the wardrobe to the actual role.",
     ),
     "titan-ae": VisualStyle(
         "Titan A.E.",
         "Use abrasion on salvaged alloy, layered heat shielding and warm reflected light over substantial physical structures.",
         "Join unequal curved hull shells at oblique angles to a short central keel. Leave a pronounced diagonal seam between the large working section and a low, tucked propulsion assembly.",
+        "Use curved reclaimed-alloy shelters fitted together at oblique angles, with repaired seams and warm reflected light.",
+        "Use repaired work layers, contrasting warm cloth and cool fasteners, and reflected light with a natural skin finish.",
     ),
     "treasure-planet": VisualStyle(
         "Treasure Planet",
         "Use warm laminated materials, brushed metal bands and fine hand-finished joinery at realistic spacecraft scale.",
         "Give the hull a raked prow, deep curved keel and high fore and aft volumes separated by a low waist. Express the tall nautical silhouette through fairings and existing structural supports.",
+        "Use curved structural ribs, terraced walkways and brass-toned joinery in weatherproof materials suited to the recorded atmosphere.",
+        "Use nautical coat lines, layered natural-looking fabrics and subtle metal fastenings, adapted to the recorded duties.",
     ),
     "space-above-and-beyond": VisualStyle(
         "Space: Above and Beyond",
         "Use muted aerospace coatings and prominent service joints, with low-lit machinery apertures and practical manoeuvring light.",
         "Put a slab-sided upper block high over a narrow lower keel. Run long inset side channels between stepped load-bearing ribs and keep the underside open around the working volume.",
+        "Use low-profile working structures, enclosed service corridors and recessed maintenance lighting suited to the site's actual facilities.",
+        "Use matte service clothing with simple fastenings and low practical light, matching the recorded posting and rank.",
     ),
 }
 
 
-STYLES = SHARED_STYLES | NAVAL_STYLES
+STYLES = SHARED_STYLES | ADDITIONAL_STYLES
 NAVAL_TARGETS = frozenset(("ship", "ship-class", "fleet"))
+FULL_STYLE_TARGETS = NAVAL_TARGETS | {"colony", "commander"}
 SUBJECTS = {
     "ship": "ships", "ship-class": "ships", "fleet": "ships",
     "colony": "colony", "commander": "commander", "event": "event",
@@ -282,7 +303,7 @@ SUBJECTS = {
 
 
 def available_styles(target_kind):
-    return STYLES if target_kind in NAVAL_TARGETS else SHARED_STYLES
+    return STYLES if target_kind in FULL_STYLE_TARGETS else SHARED_STYLES
 
 
 def manifest(target_kind=None):

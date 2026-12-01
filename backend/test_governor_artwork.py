@@ -11,7 +11,10 @@ from unittest.mock import patch
 from PIL import Image
 
 from archive import Archive
+import commander_artwork
 import dossier
+import franchise_styles
+import governor_artwork
 from test_archive import make_game_file
 
 
@@ -86,7 +89,8 @@ class GovernorArtworkTest(unittest.TestCase):
         self.sterile_survey("different-race", "2050-01-02", raceId=456)
         self.sterile_survey("different-star", "2050-01-02", starId=502)
         self.sterile_survey("future", "2050-01-05")
-        result = self.archive.recordArtworkPrompt(self.portrait)
+        request = self.portrait | {"theme": "habitat-atrium"}
+        result = self.archive.recordArtworkPrompt(request)
         setting = result["portrait"]["governorSetting"]
         self.assertEqual((setting["colonyId"], setting["bodyName"]), (21, "Cinder"))
         self.assertEqual(setting["environment"]["terrain"], "Basalt plain")
@@ -94,7 +98,8 @@ class GovernorArtworkTest(unittest.TestCase):
         self.assertEqual(setting["environment"]["surfaceTemperatureC"], -97)
         self.assertEqual(setting["surveyBiosphere"]["gameDate"], "2050-01-01")
         self.assertEqual(result["portrait"]["colonyReference"]["artworkId"], wanted)
-        for phrase in ("sealed, pressurised room", "black sky", "background reference only", "atmospherePressureAtm"):
+        for phrase in ("sealed, pressurised room", "black sky", "background reference only", "atmospherePressureAtm",
+                       "sheltered public interior"):
             self.assertIn(phrase, result["prompt"])
         self.assertNotIn("Clover", result["prompt"])
         self.assertLessEqual(len(result["prompt"]), 4000)
@@ -106,8 +111,11 @@ class GovernorArtworkTest(unittest.TestCase):
         reply = {"image_bytes": picture, "provider": "openai", "model": "fixture-model"}
         with patch("dossier.provider_model", return_value="fixture-model"), \
              patch("ai_provider.generate_artwork", return_value=reply) as provider:
-            [item] = self.archive.generateRecordArtwork(self.portrait | {"prompt": result["prompt"]})["artwork"]
+            [item] = self.archive.generateRecordArtwork(request | {"prompt": result["prompt"]})["artwork"]
         self.assertEqual(provider.call_args.kwargs["references"], ((picture, "image/png"),))
+        self.assertIn("sheltered public interior", provider.call_args.args[0])
+        self.assertEqual(item["settings"]["theme"], "habitat-atrium")
+        self.assertEqual(item["settings"]["themeLabel"], "Habitat atrium")
         self.assertEqual(item["settings"]["portrait"]["colonyReference"]["artworkId"], wanted)
         self.assertEqual(self.source.read_bytes(), self.original)
 
@@ -149,3 +157,34 @@ class GovernorArtworkTest(unittest.TestCase):
         self.assertEqual(known["portrait"]["governorSetting"]["colonyId"], 21)
         self.assertIsNone(unknown["portrait"]["colonyReference"])
         self.assertIn("frosted glass", unknown["prompt"])
+
+    def test_oversized_portrait_brief_preserves_readings_and_reference_direction(self):
+        environment = {
+            "terrain": "t" * 120, "bodyType": "Gas giant", "gravityG": 2.8, "surfaceTemperatureC": -97,
+            "atmospherePressureAtm": 0, "hydrospherePercent": 0,
+            "atmosphericGases": [{"name": "g" * 50, "percentage": number} for number in range(1, 7)],
+        }
+        setting = {
+            "role": "Planetary governor", "colonyId": 21, "colonyName": "c" * 110, "systemId": 1,
+            "systemName": "s" * 110, "bodyId": 100, "bodyName": "b" * 110, "gameDate": "2050-01-01",
+            "environment": environment,
+            "surveyBiosphere": {"gameDate": "2050-01-01", "nativeStatus": "sterile", "assessment": "sterile"},
+        }
+        reference = {"artworkId": "colony-reference"}
+        governor = governor_artwork.GovernorContext(setting, governor_artwork.setting_direction(setting, reference), reference)
+        portrait = commander_artwork.PortraitContext(65, {"presentation": "female", "basis": "name"}, governor)
+        evidence = {
+            "name": "n" * 140, "branch": "administrator", "ageYears": 65, "rank": "r" * 100,
+            "specialty": "p" * 140, "assignment": "Planetary Governor: " + "a" * 180, "snapshotDate": "2050-01-01",
+        }
+        prompt = commander_artwork.portrait_prompt(
+            evidence, "working-portrait", theme="habitat-atrium", portrait=portrait,
+            visual_direction=franchise_styles.direction("space-battleship-yamato", "commander"),
+        )
+        self.assertEqual(dossier.prompt_text(prompt, required=True), prompt)
+        self.assertIn("recorded age of 65 years", prompt)
+        self.assertIn("background reference only", prompt)
+        self.assertIn("sheltered public interior", prompt)
+        prompt_setting = json.loads(prompt.rsplit("\n\n", 1)[-1])["governed colony"]
+        self.assertEqual(prompt_setting, {"environment": environment})
+        self.assertEqual(portrait.manifest()["governorSetting"], setting)

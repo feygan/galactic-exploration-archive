@@ -177,3 +177,14 @@ class CommanderReportTest(unittest.TestCase):
         self.assertEqual(dossier.prompt_text(prompt, required=True), prompt)
         self.assertIn("Étoile 雲", prompt)
         self.assertLess(len(prompt), 1500)
+
+    def test_commander_gallery_exposes_thirty_themes_including_the_original_default(self):
+        gallery = self.archive.recordArtwork(self.gallery)
+        themes = gallery["themes"]
+        self.assertEqual(gallery["defaultTheme"], "as-recorded")
+        self.assertEqual(themes[0], {"id": "as-recorded", "label": "As recorded"})
+        self.assertEqual(len(themes), 30)
+        self.assertEqual(len({theme["id"] for theme in themes}), 30)
+        self.assertEqual(len({theme["label"] for theme in themes}), 30)
+        self.assertIn({"id": "bridge-watch", "label": "Bridge watch"}, themes)
+        self.assertIn({"id": "habitat-atrium", "label": "Habitat atrium"}, themes)

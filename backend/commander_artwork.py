@@ -51,6 +51,78 @@ THEMES = {
     "ceremonial": ("Ceremonial", "Use dignified formality and an understated ceremonial palette. Omit specific decorations and milestones absent from the record."),
     "retro-orbital": ("Retro orbital era", "Imagine workwear and surroundings influenced by analogue orbital engineering, tactile controls and simple materials."),
     "quiet-off-duty": ("Quiet off-duty moment", "Use unguarded body language and a quiet neutral setting, with no invented private or family history."),
+    "bridge-watch": (
+        "Bridge watch",
+        "Use recessed consoles and a steady watch posture in a watch station suited to the recorded assignment.",
+    ),
+    "dockside-arrival": (
+        "Dockside arrival",
+        "Frame the subject at an enclosed docking passage or arrival concourse, with practical travel clothing if suitable.",
+    ),
+    "crew-briefing": (
+        "Crew briefing",
+        "Frame the subject preparing to brief colleagues at a compact table with an inactive display. Keep the subject alone.",
+    ),
+    "hangar-inspection": (
+        "Hangar inspection",
+        "Use an observation gantry above a maintenance bay where the posting supports it. Leave background craft indistinct.",
+    ),
+    "engineering-rounds": (
+        "Engineering rounds",
+        "Use access panels, work lights and a service passage suited to an engineering setting compatible with the assignment.",
+    ),
+    "survey-fieldwork": (
+        "Survey fieldwork",
+        "Use compact observation instruments and clothing suited to the recorded site. Work from shelter if conditions require it.",
+    ),
+    "observatory-shift": (
+        "Observatory shift",
+        "Use dim instrument light and a recessed observing station where appropriate. Keep any external view consistent with the site.",
+    ),
+    "chart-room": (
+        "Chart room",
+        "Use an abstract route display and a posture of study. Leave destinations, movements and missions unspecified.",
+    ),
+    "supply-coordination": (
+        "Supply coordination",
+        "Suggest loading schedules and stock oversight with blank inventory panels and distant storage racks if the assignment fits.",
+    ),
+    "civic-walkabout": (
+        "Civic walkabout",
+        "Use an approachable pose and the accessible public spaces of the recorded settlement, with the commander alone in frame.",
+    ),
+    "council-session": (
+        "Council chamber",
+        "Use the orderly seating and restrained architecture of a civic meeting room. Keep the occasion and political role unspecified.",
+    ),
+    "public-address": (
+        "Public address",
+        "Frame a poised subject by a simple lectern in a venue compatible with their role. Leave the audience and occasion out of frame.",
+    ),
+    "emergency-readiness": (
+        "Emergency readiness",
+        "Use a tidy readiness station and relevant safety equipment. Present a routine preparation with no invented emergency.",
+    ),
+    "academy-visit": (
+        "Academy setting",
+        "Use a quiet instruction room or academy corridor where suitable. Leave any teaching duties and career milestones unspecified.",
+    ),
+    "archive-research": (
+        "Archive research",
+        "Use unmarked record cases, an abstract document viewer and close task lighting to suggest careful review.",
+    ),
+    "night-duty": (
+        "Late shift",
+        "Use a small pool of practical light, quiet surroundings and a composed working posture at the end of a routine shift.",
+    ),
+    "training-deck": (
+        "Training deck",
+        "Use a simulator bay or exercise space only if it suits the recorded branch. Keep the exercise and outcome unspecified.",
+    ),
+    "habitat-atrium": (
+        "Habitat atrium",
+        "Use a sheltered public interior with clear circulation and the recorded colony's design cues. Preserve the surveyed environment.",
+    ),
 }
 
 
@@ -146,7 +218,13 @@ def portrait_prompt(evidence, style, *, theme=None, visual_direction=None, portr
             if portrait.governor.setting:
                 approved["governed colony"] = portrait.governor.setting
     parts.append(json.dumps(approved, ensure_ascii=False))
-    return "\n\n".join(parts)
+    prompt = "\n\n".join(parts)
+    if len(prompt) > 4000 and (colony := approved.get("governed colony")):
+        # Keep the environmental readings in the brief. The full posting remains in the portrait metadata.
+        approved["governed colony"] = {"environment": colony.get("environment")}
+        parts[-1] = json.dumps(approved, ensure_ascii=False, separators=(",", ":"))
+        prompt = "\n\n".join(parts)
+    return prompt
 
 
 def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, visual_direction=None, include_inputs=False):

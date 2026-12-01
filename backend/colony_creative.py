@@ -31,6 +31,15 @@ THEMES = {
     "civic-monumental": ("Monumental capital", "Use axial plans, broad civic approaches and substantial materials where the record supports that scale. Express the style through a single focal building at small sites."),
     "adaptive-ecotech": ("Adaptive eco-tech", "Use responsive shading, material reuse and architecture fitted to terrain. Treat visible greenery according to the selected biosphere."),
     "frontier-fort": ("Fortified frontier", "Use protected courtyards, recessed openings and compact defensive architecture. Include specific documented installations where available."),
+    "cliffside-galleries": ("Cliffside galleries", "Fit stacked galleries and protected walkways to recorded steep terrain. Keep the structures compact on gentler ground."),
+    "expedition-camp": ("Expedition camp", "Arrange documented facilities in a compact cluster of low, detachable field modules with sheltered connections."),
+    "geodesic-habitats": ("Geodesic habitats", "Cluster faceted shells and short enclosed corridors around the recorded site functions. Keep the structures at the documented scale."),
+    "ring-plan": ("Ring-plan settlement", "Use curved building bands around a central sheltered court, with radial walkways where the site scale supports them."),
+    "elevated-platforms": ("Elevated platforms", "Group documented structures on raised platforms with clear space underneath. Base supports and elevation on the terrain and site scale."),
+    "arcaded-district": ("Arcaded district", "Use continuous covered walkways, narrow passages and layered overhangs around the recorded facilities."),
+    "cloistered-settlement": ("Cloistered settlement", "Use inward-facing courtyards, recessed entrances and quiet passageways. Adapt the layout to the recorded facilities."),
+    "neon-district": ("Neon street district", "Use close-set facades, deep overhangs and practical coloured lighting. Keep the density and visible activity appropriate to the site."),
+    "solar-modernist": ("Solar modernism", "Use broad sunshades, low profiles and repeated angled fins. Include power installations only where the record supports them."),
 }
 BIOSPHERES = {
     "survey": ("Follow planetary survey", "Follow the archived ecological assessment where available."),
@@ -53,6 +62,16 @@ BIOSPHERES = {
     "rewilded-enclosures": ("Rewilded enclosures", "Imagine complex introduced ecosystems growing in managed reserves or contained habitat where the site can support them."),
     "terraforming-trials": ("Terraforming trials", "Imagine carefully bounded experimental plots. Include infrastructure only where the recorded facilities support it, and keep original conditions legible outside the plots."),
     "restoration-mosaic": ("Ecological restoration mosaic", "Imagine a patchwork of protected and recovering habitats, visually separating managed restoration from existing terrain."),
+    "glacial-edge": ("Glacial edge blooms", "Imagine thin coloured growth in compatible ice margins or sheltered cold exhibits. Preserve the documented distribution of ice."),
+    "kelp-forest": ("Kelp forests", "Imagine tall anchored fronds in compatible waters. Use a contained aquatic habitat where such waters are unsupported."),
+    "dryland-rosettes": ("Dryland rosettes", "Imagine scattered rosettes with thick leaves in sheltered dry ground or contained displays. Keep surrounding terrain sparse."),
+    "floating-wetland": ("Floating wetland mats", "Imagine low floating vegetation with root curtains in compatible still water or a contained basin. Follow the recorded hydrosphere."),
+    "geothermal-oasis": ("Geothermal oasis", "Imagine compact growth around known warm springs, or use a sheltered exhibit. Keep undocumented vents and springs out of the landscape."),
+    "cloud-forest": ("Cloud forest", "Imagine close layers of mossy growth and drip-catching foliage in compatible humid terrain or a misted enclosure."),
+    "highland-meadow": ("Highland meadow", "Imagine low wind-shaped grasses and flowers in compatible uplands. Use enclosed beds if the exterior is unsuitable."),
+    "glasshouse-orchards": ("Glasshouse orchards", "Imagine ordered rows of introduced trees under shelter. Keep their scale appropriate to the recorded colony."),
+    "giant-frond-groves": ("Giant frond groves", "Imagine spaced groves of broad fronds raised on branching stems in compatible habitat or a sheltered display."),
+    "salt-flat-halos": ("Salt-flat halos", "Imagine thin rings of vividly coloured growth around documented briny margins, or evoke them in a small contained exhibit."),
 }
 DEFAULT_THEME = "record-led"
 DEFAULT_BIOSPHERE = "survey"

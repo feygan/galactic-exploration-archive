@@ -32,24 +32,33 @@ class FranchiseGeometryTests(unittest.TestCase):
                              franchise_styles.direction(style, target, include_geometry=False))
             self.assertNotIn(geometry, franchise_styles.direction(style, target))
 
-    def test_naval_styles_extend_only_ship_catalogues(self):
+    def test_colony_and_commander_catalogues_match_naval_styles(self):
         shared = franchise_styles.manifest()
+        full = franchise_styles.manifest("ship")
         self.assertEqual(len(shared["visualStyles"]), 25)
-        for target in ("ship", "ship-class", "fleet"):
-            manifest = franchise_styles.manifest(target)
-            self.assertEqual(manifest["defaultVisualStyle"], shared["defaultVisualStyle"])
-            self.assertEqual(manifest["visualStyles"][:25], shared["visualStyles"])
-            naval_options = manifest["visualStyles"][25:]
-            self.assertEqual(len(naval_options), 10)
-            for option in naval_options:
-                style_id = option["id"]
-                self.assertEqual(franchise_styles.selected(style_id, target), style_id)
-                geometry = franchise_styles.ship_geometry(style_id)
-                self.assertIn(geometry, franchise_styles.direction(style_id, target))
-                self.assertNotIn(geometry, franchise_styles.direction(style_id, target, include_geometry=False))
-        for target in ("colony", "commander", "event"):
-            self.assertEqual(franchise_styles.manifest(target), shared)
-            with self.assertRaises(ArchiveError):
-                franchise_styles.selected("space-1999", target)
-            with self.assertRaises(ArchiveError):
-                franchise_styles.direction("space-1999", target)
+        self.assertEqual(len(full["visualStyles"]), 35)
+        self.assertEqual(full["defaultVisualStyle"], shared["defaultVisualStyle"])
+        self.assertEqual(full["visualStyles"][:25], shared["visualStyles"])
+        for target in ("ship-class", "fleet", "colony", "commander"):
+            self.assertEqual(franchise_styles.manifest(target), full)
+
+        for target in ("colony", "commander"):
+            cues_seen = set()
+            for style_id, preset in franchise_styles.STYLES.items():
+                with self.subTest(target=target, style=style_id):
+                    self.assertEqual(franchise_styles.selected(style_id, target), style_id)
+                    cues = getattr(preset, target)
+                    self.assertTrue(cues)
+                    self.assertNotIn(cues, cues_seen)
+                    cues_seen.add(cues)
+                    brief = franchise_styles.direction(style_id, target)
+                    self.assertIn(cues, brief)
+                    self.assertIn("Photorealistic cinematic image", brief)
+                    self.assertNotIn(preset.ship_geometry, brief)
+
+    def test_event_catalogue_keeps_its_existing_choices(self):
+        self.assertEqual(franchise_styles.manifest("event"), franchise_styles.manifest())
+        with self.assertRaises(ArchiveError):
+            franchise_styles.selected("space-1999", "event")
+        with self.assertRaises(ArchiveError):
+            franchise_styles.direction("space-1999", "event")

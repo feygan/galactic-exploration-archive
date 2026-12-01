@@ -157,6 +157,30 @@ class ColonyReportTest(unittest.TestCase):
         for expected in ("an eye-level view", "Subsurface refuge", "Subsurface ecology"):
             self.assertIn(expected, prompt)
 
+    def test_expanded_colony_catalogues_keep_defaults_and_inherit_report_choices(self):
+        art_options = self.archive.recordArtwork(self.gallery)
+        report_options = self.archive.colonyReport(self.request)
+        for field, default in (("themes", "record-led"), ("biospheres", "survey")):
+            with self.subTest(field=field):
+                entries = art_options[field]
+                self.assertEqual(entries, report_options[field])
+                self.assertEqual(len(entries), 30)
+                self.assertEqual(len({entry["id"] for entry in entries}), 30)
+                self.assertEqual(len({entry["label"] for entry in entries}), 30)
+                self.assertEqual(entries[0]["id"], default)
+
+        self.add_survey("sterile", "2050-01-01", "No native ecology was observed.", native_status="sterile")
+        choices = {"theme": "neon-district", "biosphere": "salt-flat-halos"}
+        report = self.archive.generateColonyReport(self.request | choices)["reports"][0]
+        artwork = self.gallery | {"sourceReportId": report["id"]}
+        inherited = self.archive.recordArtwork(artwork)
+        self.assertEqual(inherited["defaultTheme"], choices["theme"])
+        self.assertEqual(inherited["defaultBiosphere"], choices["biosphere"])
+        prompt = self.archive.recordArtworkPrompt(artwork)["prompt"]
+        for expected in ("Neon street district", "Salt-flat halos", "alternate artistic interpretation", "recorded environment"):
+            self.assertIn(expected, prompt)
+        self.assertNotIn("No native ecology was observed.", prompt)
+
     def test_report_and_artwork_use_active_colony_type(self):
         detail = self.archive.colony(self.request)["colony"]
         self.assertEqual(self.archive.colonyReport(self.request)["target"]["colonyType"], detail["type"])

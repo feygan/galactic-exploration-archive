@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.7.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.7.0)
+
+### Colony and commander artwork
+
+- Colony and commander **Visual style** menus now match naval artwork with 34 sci-fi influences plus **Archive realism**. The ten added styles guide colony architecture, portrait wardrobe and lighting with cues suited to each subject.
+- **Settlement theme** and **Biosphere treatment** each have 30 choices in colony artwork and reports. **As recorded** and **Follow planetary survey** remain the defaults.
+- Commander artwork has 30 **Visual theme** choices, including **As recorded**. Portraits still use recorded age and the governed colony's environmental and visual references where available.
+
+[Artwork guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.7.0/USER-GUIDE.md#prepare-an-illustration-prompt)
+
 ## [v2.6.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.6.0)
 
 ### Naval artwork and ship roles
