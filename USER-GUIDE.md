@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.10.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.10.1 interface.
 
 ## Contents
 
@@ -431,6 +431,8 @@ Population capacity estimates the body's surface ceiling for your main species. 
 Turn on **Enable lore, reports and artwork** after selecting a body. The report controls let you choose a scientist or planetary engineer voice, theme, style, and writing method. Offline writing includes an in-universe recommendation alongside the planned orders, timings, population figures, and forecast assumptions. Choose your configured hosted model when you want AI-assisted prose. Open the saved report in the body's dossier to edit, rename, print, export, or delete a revision.
 
 Open **Terraforming artwork** to illustrate the plan. Choose an artwork type, theme, sci-fi visual style, and the usual image settings. Prepared prompts use the selected body and forecast and can be edited before generation. You can also import your own image and manage the results in the gallery. Turn the checkbox off to return to the calculator.
+
+To revisit illustrations from any plan, open the relevant body's dossier and choose **Artwork**. Look for **Terraforming artwork** in the list, with the original targets and dates where available. Saved illustrations from earlier versions appear automatically after updating. Starting another plan keeps those illustrations on the same body. The dossier and the Terraforming gallery share the saved image, so a rename or deletion applies in both places. You can also select an image as **Cover artwork** for a dossier report.
 
 ## Naval Organisation
 

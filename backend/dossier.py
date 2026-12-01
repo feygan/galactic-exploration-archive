@@ -193,6 +193,10 @@ def asset_rows(conn, body_id, selection):
     return [row for row in rows if json.loads(row["identity"]) == selection]
 
 
+def terraforming_identity(selection):
+    return (selection["gameId"], selection["raceId"], "terraforming", str(selection["bodyId"]))
+
+
 def observation_state(body, star, system, campaign):
     atmosphere = body.get("atmosphere") or {}
     gas_rows = atmosphere.get("gases")
@@ -272,6 +276,8 @@ def stale_reports(conn, record):
 
 
 def read_dossier(conn, record, body_id):
+    from artwork import artwork_items
+
     campaign, body, star, system, selection, ready = context(record, body_id)
     observations = observation_state(body, star, system, campaign)
     assets = asset_rows(conn, body_id, selection)
@@ -296,6 +302,8 @@ def read_dossier(conn, record, body_id):
         })
     report_latest = reports[0] if reports else None
     artwork = [asset_manifest(row) | json.loads(row["details"] or "{}") for row in assets if row["kind"] == "artwork"]
+    artwork.extend(item | {"sourceKind": "terraforming"} for item in artwork_items(conn, terraforming_identity(selection)))
+    artwork.sort(key=lambda item: item["createdAt"], reverse=True)
     return {
         "bodyId": body_id, "bodyName": body["name"] or f"Body #{body_id}",
         "systemId": system["systemId"], "systemName": system["name"],
@@ -361,12 +369,18 @@ def timestamp():
 
 
 def file_row(conn, selection, file_id):
+    from artwork import scoped_file
+
     if not isinstance(file_id, str) or re.fullmatch("[0-9a-f]{32}", file_id) is None:
         raise ArchiveError("file_unavailable", "Select a file linked to the requested body.")
     row = conn.execute("SELECT * FROM survey_assets WHERE id = ? AND body_id = ?", (file_id, selection["bodyId"])).fetchone() if installed(conn) else None
-    if row is None or json.loads(row["identity"]) != selection:
-        raise ArchiveError("file_unavailable", "Select a file linked to the requested body.")
-    return row
+    if row is not None and json.loads(row["identity"]) == selection:
+        return row
+    return scoped_file(conn, terraforming_identity(selection), file_id)
+
+
+def is_terraforming_artwork(row):
+    return "target_kind" in row.keys() and row["target_kind"] == "terraforming"
 
 
 def renamed_artwork(request, row):
@@ -398,14 +412,16 @@ def scoped_artwork(conn, record, request):
 def rename_artwork(conn, record, request):
     body_id, row = scoped_artwork(conn, record, request)
     name, details = renamed_artwork(request, row)
-    conn.execute("UPDATE survey_assets SET name = ?, details = ? WHERE id = ?", (name, details, row["id"]))
+    table = "record_artwork" if is_terraforming_artwork(row) else "survey_assets"
+    conn.execute(f"UPDATE {table} SET name = ?, details = ? WHERE id = ?", (name, details, row["id"]))
     return read_dossier(conn, record, body_id)
 
 
 def delete_artwork(conn, record, request):
     confirm_artwork_deletion(request)
     body_id, row = scoped_artwork(conn, record, request)
-    conn.execute("DELETE FROM survey_assets WHERE id = ?", (row["id"],))
+    table = "record_artwork" if is_terraforming_artwork(row) else "survey_assets"
+    conn.execute(f"DELETE FROM {table} WHERE id = ?", (row["id"],))
     return read_dossier(conn, record, body_id), [{"id": row["id"], "suffix": row["suffix"]}]
 
 
@@ -569,13 +585,19 @@ def generated_report(conn, record, request):
         raise ArchiveError("baseline_required", "Generate an initial survey or import a verified survey baseline before requesting a resurvey.")
 
     artwork = None
+    artwork_scope = None
     if request.get("artworkId") is not None:
         asset = file_row(conn, selection, request["artworkId"])
         if asset["kind"] != "artwork":
             raise ArchiveError("file_format", "Choose an artwork file linked to this body.")
+        if sha256(asset["payload"]).hexdigest() != asset["sha256"]:
+            raise ArchiveError("file_unavailable", "The stored artwork failed its integrity check.")
+        if is_terraforming_artwork(asset):
+            artwork_scope = "terraforming"
         artwork = [{
             "bytes": asset["payload"], "title": "Planetary plate",
-            "caption": "Interpretive artwork from this body's archive.", "kind": "planet",
+            "caption": ("Terraforming illustration from this body's archive." if artwork_scope
+                        else "Interpretive artwork from this body's archive."), "kind": "planet",
         }]
     conn.rollback()
     imprint = branding.allocate_report(record, "dossier", request.get("classification"))
@@ -617,6 +639,8 @@ def generated_report(conn, record, request):
     document["archiveObservations"] = observations
     if artwork is not None:
         document["artworkId"] = request["artworkId"]
+        if artwork_scope:
+            document["artworkScope"] = artwork_scope
     try:
         pdf = render_survey_pdf(document, artwork=artwork, emblem=branding.emblem_bytes(record))
     except (OSError, ImportError, ValueError) as exc:
@@ -713,15 +737,7 @@ def prepare_manual_report(conn, record, request, *, fields, imported=None, repor
     created_at = timestamp()
     artwork_id = fields.get("artworkId") or previous.get("artworkId")
     artwork_scope = fields.get("artworkScope") or previous.get("artworkScope")
-    if artwork_id and picture is None and artwork_scope == "terraforming":
-        from artwork import selected_image
-
-        try:
-            picture = selected_image(conn, record, "terraforming", selection["bodyId"], artwork_id)
-        except ArchiveError as error:
-            if error.code != "file_unavailable":
-                raise
-    elif artwork_id and picture is None:
+    if artwork_id and picture is None:
         try:
             asset = file_row(conn, selection, artwork_id)
         except ArchiveError as error:
@@ -730,6 +746,7 @@ def prepare_manual_report(conn, record, request, *, fields, imported=None, repor
         else:
             if asset["kind"] == "artwork" and sha256(asset["payload"]).hexdigest() == asset["sha256"]:
                 picture = asset["payload"]
+                artwork_scope = "terraforming" if is_terraforming_artwork(asset) else None
     conn.rollback()
     imprint = branding.allocate_report(record, "dossier", previous.get("classification"))
     brand = imprint["branding"]

@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.10.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.10.1)
+
+- The body's dossier now shows generated and imported terraforming images in its **Artwork** tab. Existing images appear automatically, and new plans leave earlier images and their saved targets in the archive.
+- View, rename, export, or delete the same image from either gallery. You can also select it as cover artwork for a dossier report.
+
+[Terraforming artwork guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.10.1/USER-GUIDE.md#write-a-report-and-illustrate-the-plan)
+
 ## [v2.10.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.10.0)
 
 ### Terraforming events

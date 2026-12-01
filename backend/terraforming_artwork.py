@@ -59,6 +59,19 @@ def has_scenario(record, request):
     )
 
 
+def import_context(record, request, game_date):
+    settings = {"terraformingGameDate": game_date}
+    if has_scenario(record, request):
+        from terraforming_plan import approval
+
+        targets = approval(request["scenario"])
+        settings["terraformingScenario"] = {
+            "bodyId": request["targetId"], "targetCost": targets["colonyCost"],
+            "targetHydro": targets["hydroPercent"], "atmospherePreference": targets["preference"],
+        }
+    return settings
+
+
 def state_summary(state):
     if not isinstance(state, dict):
         return None

@@ -1,7 +1,10 @@
 """Verify calculated artwork, album ownership and the hosted artwork boundary."""
 
+from contextlib import closing
 from io import BytesIO
+import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -21,6 +24,13 @@ class TerraformingArtworkTest(unittest.TestCase):
         workspace = Path(temporary.name)
         self.source = workspace / "fixture.db"
         make_game_file(self.source)
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                CREATE TABLE FCT_Star (GameID, SystemID, StarID, ComponentNumber, Luminosity);
+                INSERT INTO FCT_Star VALUES (8, 1, 501, 1, 1.0);
+                ALTER TABLE FCT_SystemBody ADD COLUMN StarID INTEGER;
+                UPDATE FCT_SystemBody SET StarID = 501 WHERE SystemID = 1;
+            """)
         self.save_bytes = self.source.read_bytes()
         self.archive = Archive(workspace / "archive")
         self.archive.setup({"databasePath": str(self.source), "gameId": 8, "raceId": 123})
@@ -93,6 +103,7 @@ class TerraformingArtworkTest(unittest.TestCase):
             self.assertEqual(provider.call_args.kwargs["references"], ((self.picture.read_bytes(), "image/png"),))
         [saved] = album["artwork"]
         self.assertEqual(saved["settings"]["terraformingScenario"], self.scenario)
+        self.assertEqual(saved["settings"]["terraformingGameDate"], album["gameDate"])
         self.assertEqual(saved["settings"]["bodyArtworkReference"]["artworkId"], reference["id"])
         self.assertEqual(saved["settings"]["visualStyleLabel"], "The Expanse")
         self.assertEqual(saved["settings"]["themeLabel"], "Working frontier")
@@ -106,4 +117,46 @@ class TerraformingArtworkTest(unittest.TestCase):
         self.assertEqual(renamed["artwork"][0]["title"], "First thaw")
         removed = self.archive.deleteRecordArtwork(self.target | {"fileId": saved["id"], "confirm": True})
         self.assertEqual(removed["artwork"], [])
+        self.assertEqual(self.source.read_bytes(), self.save_bytes)
+
+    def test_dossier_keeps_each_plan_image_and_its_shared_artwork_controls(self):
+        body = {"bodyId": 100}
+        [survey] = self.archive.importArtwork(body | {"filePath": str(self.picture)})["artwork"]
+        [first] = self.archive.importRecordArtwork(self.target | {"filePath": str(self.picture)})["artwork"]
+        next_target = self.target | {"scenario": self.scenario | {"targetHydro": 65}}
+        next_album = self.archive.importRecordArtwork(next_target | {"filePath": str(self.picture)})
+        second = next(row for row in next_album["artwork"] if row["id"] != first["id"])
+        self.archive.sync({})
+        manifest = self.archive.dossier(body)
+        images = {item["id"]: item for item in manifest["artwork"]}
+        self.assertEqual(set(images), {first["id"], second["id"], survey["id"]})
+        self.assertNotIn("sourceKind", images[survey["id"]])
+        for image, water in ((first, 35), (second, 65)):
+            archived = images[image["id"]]
+            self.assertEqual(archived["sourceKind"], "terraforming")
+            self.assertEqual(archived["settings"]["terraformingGameDate"], next_album["gameDate"])
+            self.assertEqual(archived["settings"]["terraformingScenario"]["targetHydro"], water)
+        self.assertEqual(self.archive.dossier({"bodyId": 101})["artwork"], [])
+
+        file = {"fileId": first["id"]}
+        with self.assertRaises(ArchiveError) as cross_body:
+            self.archive.dossierFile(file | {"bodyId": 101})
+        self.assertEqual(cross_body.exception.code, "file_unavailable")
+        self.assertEqual(Path(self.archive.dossierFile(body | file)["path"]).read_bytes(), self.picture.read_bytes())
+        self.archive.renameArtwork(body | file | {"title": "First plan"})
+        archived_gallery = self.archive.recordArtwork({"targetKind": "terraforming", "targetId": 100})
+        self.assertFalse(archived_gallery["canPrepareArtwork"])
+        self.assertEqual(next(item["title"] for item in archived_gallery["artwork"] if item["id"] == first["id"]),
+                         "First plan")
+
+        report = self.archive.generateDossier(body | {"artworkId": first["id"]})["reports"][0]
+        json_id = next(item["id"] for item in report["files"] if item["kind"] == "json")
+        report_file = self.archive.dossierFile(body | {"fileId": json_id})
+        document = json.loads(Path(report_file["path"]).read_bytes())
+        self.assertEqual(document["artworkId"], first["id"])
+        self.assertEqual(document["artworkScope"], "terraforming")
+
+        remaining = self.archive.deleteArtwork(body | file | {"confirm": True})
+        self.assertEqual({item["id"] for item in remaining["artwork"]}, {survey["id"], second["id"]})
+        self.assertEqual([item["id"] for item in self.archive.recordArtwork(self.target)["artwork"]], [second["id"]])
         self.assertEqual(self.source.read_bytes(), self.save_bytes)

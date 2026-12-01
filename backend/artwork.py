@@ -108,17 +108,21 @@ def theme_value(target_kind, value=None):
     return gallery.theme_value(value) if gallery else None
 
 
+def artwork_items(conn, identity):
+    if not table_exists(conn, "record_artwork"):
+        return []
+    rows = conn.execute(
+        """SELECT id, kind, name, mime_type, created_at, details FROM record_artwork
+           WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ? AND kind = 'artwork'
+           ORDER BY created_at DESC, rowid DESC""", identity,
+    )
+    return [dossier.asset_manifest(row) | json.loads(row["details"]) for row in rows]
+
+
 def manifest(conn, record, request, *, resolved=None):
     target_kind, target_id = request.get("targetKind"), request.get("targetId")
     identity, detail = resolved if resolved is not None else context(conn, record, target_kind, target_id)
-    items = []
-    if table_exists(conn, "record_artwork"):
-        rows = conn.execute(
-            """SELECT id, kind, name, mime_type, created_at, details FROM record_artwork
-               WHERE game_id = ? AND race_id = ? AND target_kind = ? AND target_id = ?
-               ORDER BY created_at DESC, rowid DESC""", identity,
-        )
-        items = [dossier.asset_manifest(row) | json.loads(row["details"]) for row in rows]
+    items = artwork_items(conn, identity)
     settings = dossier.preferences(record["settings"])
     styles = artwork_types(target_kind)
     if gallery := FRANCHISE_GALLERIES.get(target_kind):
@@ -309,6 +313,8 @@ def prepare_import(conn, record, request):
         asset["details"]["colonyArtworkTarget"] = colony_artwork.summary_label(detail)
     elif identity[2] == "commander":
         asset["details"]["commanderArtworkTarget"] = commander_artwork.summary_label(detail)
+    elif identity[2] == "terraforming":
+        asset["details"]["settings"].update(terraforming_artwork.import_context(record, request, detail["gameDate"]))
     return identity, asset
 
 
@@ -402,6 +408,7 @@ def prepare_generation(conn, record, request):
         settings.update({key: brief.creative[key] for key in ("theme", "themeLabel", "biosphere", "biosphereLabel")})
     if brief.terraforming:
         settings["terraformingScenario"] = brief.terraforming.scenario
+        settings["terraformingGameDate"] = detail["gameDate"]
         settings["bodyArtworkReference"] = brief.terraforming.reference
     if brief.class_references:
         settings["classReferences"] = [{key: value for key, value in item.items() if key != "candidates"}

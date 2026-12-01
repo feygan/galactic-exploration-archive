@@ -177,17 +177,36 @@ function formatSetting(value) {
 }
 
 
+function terraformingArtworkLabel(item) {
+  if (item.sourceKind !== 'terraforming') return '';
+  const settings = item.settings ?? {};
+  const scenario = settings.terraformingScenario;
+  const date = isoDate(settings.terraformingGameDate, true) || isoDate(item.createdAt);
+  return ['Terraforming artwork', date,
+    Number.isFinite(scenario?.targetCost) ? 'Target CC ' + scenario.targetCost : '',
+    Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '% water' : ''].filter(Boolean).join(' · ');
+}
+
 function artworkList(record, activeId) {
   if (!record.artwork.length) return '<p class="dossier-muted">No artwork is linked to this body.</p>';
   return '<div class="dossier-artwork-list">' + record.artwork.map(item =>
     '<button type="button" data-dossier-artwork="' + escape(item.id) + '" aria-pressed="' + (item.id === activeId) + '">' +
       icon('image') + '<span><strong>' + escape(item.title ?? item.name) + '</strong><small>' +
-      escape(item.model || isoDate(item.createdAt) || 'Artwork') + '</small></span></button>').join('') + '</div>';
+      escape(terraformingArtworkLabel(item) || item.model || isoDate(item.createdAt) || 'Artwork') + '</small></span></button>').join('') + '</div>';
 }
 
 function artworkMarkup(record, item, draft) {
   const provider = record.providers?.openai;
   const available = provider?.available === true && Boolean(provider.imageModel);
+  const terraforming = item?.sourceKind === 'terraforming';
+  const scenario = terraforming ? item.settings?.terraformingScenario : null;
+  const gameDate = terraforming ? isoDate(item.settings?.terraformingGameDate, true) : '';
+  const provenance = terraforming ? [
+    ['Source', 'Terraforming artwork'], ['Archived in-game date', gameDate],
+    ['Target colony cost', Number.isFinite(scenario?.targetCost) ? String(scenario.targetCost) : ''],
+    ['Target water coverage', Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '%' : ''],
+  ].filter(([, value]) => value).map(([label, value]) =>
+    '<div><dt>' + label + '</dt><dd>' + escape(value) + '</dd></div>').join('') : '';
   const settings = item?.settings && typeof item.settings === 'object' ? Object.entries(item.settings)
     .filter(([key, value]) => ['size', 'quality', 'style'].includes(key) && formatSetting(value))
     .map(([key, value]) => '<div><dt>' + escape(key[0].toUpperCase() + key.slice(1)) + '</dt><dd>' + escape(formatSetting(value)) + '</dd></div>') : [];
@@ -195,7 +214,7 @@ function artworkMarkup(record, item, draft) {
     '<section class="dossier-artwork-preview" aria-label="Selected artwork">' +
       (item ? '<div class="dossier-artwork-stage" data-dossier-artwork-stage><p role="status">Loading artwork…</p></div>' :
         '<div class="dossier-empty">' + icon('image', 30) + '<h3>No artwork linked</h3><p>Import an image or prepare a survey illustration prompt.</p></div>') +
-      (item ? '<div class="dossier-artwork-meta"><h3>' + escape(item.title ?? item.name) + '</h3><dl>' +
+      (item ? '<div class="dossier-artwork-meta"><h3>' + escape(item.title ?? item.name) + '</h3><dl>' + provenance +
         '<div><dt>Method</dt><dd>' + escape(item.model || 'Imported image') + '</dd></div>' +
         (item.createdAt ? '<div><dt>Created</dt><dd>' + escape(isoDate(item.createdAt)) + '</dd></div>' : '') + settings.join('') +
         '</dl>' +
@@ -204,7 +223,7 @@ function artworkMarkup(record, item, draft) {
           command('external-artwork', 'Open externally', 'external') +
           command('rename-artwork', 'Rename artwork', 'rename') +
           command('delete-artwork', 'Delete artwork', 'trash', 'dossier-quiet') +
-          (item.prompt ? command('reuse-prompt', 'Reuse prompt', 'spark') : '') + '</div></div>' : '') +
+          (item.prompt && !terraforming ? command('reuse-prompt', 'Reuse prompt', 'spark') : '') + '</div></div>' : '') +
     '</section>' +
     '<aside class="dossier-artwork-side"><header><h3>Linked artwork</h3>' + command('import-artwork', 'Import', 'upload') + '</header>' +
     artworkList(record, item?.id) + '</aside></div>';
@@ -242,7 +261,8 @@ function generationMarkup(record, previous = {}) {
   const modeOptions = option(mode, baseline ? 'Resurvey' : 'Initial survey', mode);
   const artworkId = previous.artworkId || '';
   const artworkOptions = option('', 'No artwork', artworkId) +
-    record.artwork.map(item => option(item.id, item.title ?? item.name, artworkId)).join('');
+    record.artwork.map(item => option(item.id,
+      [item.title ?? item.name, terraformingArtworkLabel(item)].filter(Boolean).join(' · '), artworkId)).join('');
   const presetField = (name, label, choices, fallback) => {
     if (!choices?.length) return '';
     const selected = choices.some(item => item.id === previous[name]) ? previous[name] : fallback;
@@ -913,7 +933,7 @@ export function createDossierView({
         break;
       case 'reuse-prompt': {
         const artwork = activeArtwork();
-        if (!artwork?.prompt) break;
+        if (!artwork?.prompt || artwork.sourceKind === 'terraforming') break;
         if (styles.includes(artwork.settings?.style)) draft.style = artwork.settings.style;
         if (['1536x1024', '1024x1024', '1024x1536', 'auto'].includes(artwork.settings?.size)) draft.size = artwork.settings.size;
         if (['auto', 'low', 'medium', 'high'].includes(artwork.settings?.quality)) draft.quality = artwork.settings.quality;
