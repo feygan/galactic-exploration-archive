@@ -16,6 +16,7 @@ const OPERATIONS = new Set([
   "state", "probe", "setup", "sync", "settings",
   "galaxy", "system", "naval", "shipDetail", "mapSettings", "route", "dossier", "dossierPrompt",
   "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
+  "terraforming", "calculateTerraforming", "createTerraformingReport",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",
@@ -37,7 +38,7 @@ const OPERATIONS = new Set([
 const LONG_OPERATIONS = new Set([
   "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport",
   "generateShipReport", "generateColonyReport", "generateShipClassReport", "generateCommanderReport", "suggestColonyType", "generateRecordArtwork",
-  "saveManualReport", "importManualReport",
+  "saveManualReport", "importManualReport", "createTerraformingReport",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
@@ -261,7 +262,7 @@ async function artifact(dataDirectory, query) {
   if (Object.hasOwn(query, "targetKind")) {
     const validTarget = (["system", "star"].includes(query.targetKind) && Number.isSafeInteger(query.targetId)) ||
       (query.targetKind === "event" && id(query.targetId)) || (query.targetKind === "fleet" && fleetId(query.targetId)) ||
-      (["ship", "colony", "ship-class", "commander"].includes(query.targetKind) && recordId(query.targetId));
+      (["ship", "colony", "ship-class", "commander", "terraforming"].includes(query.targetKind) && recordId(query.targetId));
     if (!validTarget) {
       throw new Error("Choose a file belonging to this archive record.");
     }

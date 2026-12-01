@@ -142,7 +142,7 @@ function shipyardsCard(colony) {
   return card('Shipyards', 'fleet', `<ul class="colony-shipyards">${list}</ul>`, 'shipyards');
 }
 
-function detailMarkup(colony, editor, canSuggest) {
+function detailMarkup(colony, editor, canSuggest, canTerraform) {
   const subtitle = [location(colony), colony.removed ? 'Removed from directory' : null].filter(Boolean).join(' · ');
   return `<section class="widget colony-detail-banner" aria-labelledby="colony-name"><div class="colony-detail-title">
     <div class="colony-title-icon">${icon(colony.capital ? 'stars' : 'colonies', 24)}</div>
@@ -151,13 +151,16 @@ function detailMarkup(colony, editor, canSuggest) {
     ${action('report', 'Colony reports', 'reports', 'button button-primary')}${action('artwork', 'Colony artwork', 'image')}
     ${Number.isSafeInteger(colony.systemId) ? action('system', 'Open system', 'system', 'button button-text') : ''}
     ${Number.isSafeInteger(colony.systemId) && Number.isSafeInteger(colony.bodyId) ? action('body', 'Open host body', 'planet', 'button button-text') : ''}
+    ${canTerraform && Number.isSafeInteger(colony.bodyId) ? action('terraforming', 'Plan terraforming', 'terraforming') : ''}
     ${colony.removed ? action('restore', 'Restore colony', 'refresh', 'button button-text')
       : action('delete', 'Delete colony', 'close', 'button button-text')}
     </div></section><div class="colony-detail-grid">${overview(colony)}${typeCard(colony, editor, canSuggest)}</div>
     ${facilitiesCard(colony)}<div class="colony-detail-grid colony-extra">${stockpilesCard(colony)}${shipyardsCard(colony)}</div>`;
 }
 
-export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect, onOpenCommander }) {
+export function createColoniesView({
+  request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect, onOpenCommander, onOpenTerraforming,
+}) {
   let root, list, detailPanel, key, data, colony, selected, selectedInput, canSuggest, campaign;
   let directoryRequest = 0, recordRequest = 0;
   let query = '', systemFilter = '';
@@ -179,7 +182,7 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
   }
 
   function drawDetail() {
-    detailPanel.innerHTML = detailMarkup(colony, editor, canSuggest);
+    detailPanel.innerHTML = detailMarkup(colony, editor, canSuggest, typeof onOpenTerraforming === 'function');
   }
 
   function showDirectoryNotice(text, failed = false) {
@@ -340,6 +343,7 @@ export function createColoniesView({ request, onOpenSystem, onOpenReport, onOpen
     if (actionName === 'body') onOpenSystem?.(colony.systemId, colony.bodyId);
     if (actionName === 'report') onOpenReport?.(colony.colonyId);
     if (actionName === 'artwork') onOpenArtwork?.('colony', colony.colonyId);
+    if (actionName === 'terraforming') onOpenTerraforming?.(colony.systemId, colony.bodyId, colony.starId);
     if (actionName === 'delete' && !removalPending) {
       const item = colony;
       confirmDirectoryRemoval(root.querySelector('[data-colony-removal-dialog]'), {

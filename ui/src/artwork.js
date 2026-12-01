@@ -12,7 +12,7 @@ const sizes = [
 ];
 const qualities = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['auto', 'Automatic']];
 const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot', ship: 'Ship snapshot', colony: 'Colony snapshot',
-  'ship-class': 'Class design', commander: 'Commander record' };
+  'ship-class': 'Class design', commander: 'Commander record', terraforming: 'Terraforming plan' };
 const snapshotSources = new Set(['fleet', 'ship', 'colony', 'ship-class', 'commander']);
 const shipGalleries = new Set(['ship', 'ship-class']);
 const galleryLabels = { 'ship-class': 'ship class', commander: 'commander' };
@@ -74,7 +74,8 @@ function errorText(error) {
 
 function overview(record) {
   const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork', fleet: 'Fleet artwork',
-    ship: 'Ship artwork', 'ship-class': 'Class artwork', colony: 'Colony artwork', commander: 'Commander artwork' }[record.targetKind];
+    ship: 'Ship artwork', 'ship-class': 'Class artwork', colony: 'Colony artwork', commander: 'Commander artwork',
+    terraforming: 'Terraforming artwork' }[record.targetKind];
   const when = date(record.gameDate, true);
   const location = record.targetKind === 'colony' ? record.bodyName || record.systemName : record.systemName;
   const summary = record.summary || (record.targetKind === 'colony' ? record.colonyType : '');
@@ -140,12 +141,16 @@ function artworkDisplay(record, entry, canUseInReport) {
   const age = Number.isFinite(portrait?.ageYears) ? portrait.ageYears + ' years' : '';
   const dimensions = Number.isFinite(settings.width) && Number.isFinite(settings.height) ?
     settings.width + ' × ' + settings.height : '';
+  const scenario = settings.terraformingScenario;
   const metadata = [
     ['Method', entry.model ? 'OpenAI' : 'Imported image'], ['Model', entry.model], ['Created', date(entry.createdAt)],
     [styleLabel(record), style], ['Hull role', settings.hullDesign?.roleName], ['Visual style', visualStyle],
     ['Ship roles', navalRoles], [themeLabel(record), theme], ['Biosphere treatment', biosphere],
     ['Portrait age', age], ['Fictional presentation', fictionalPresentation(portrait)],
     ['Colony setting', governorLocation(portrait)], ['Colony artwork reference', portrait?.colonyReference?.artworkName],
+    ['World artwork reference', settings.bodyArtworkReference?.title],
+    ['Target colony cost', Number.isFinite(scenario?.targetCost) ? String(scenario.targetCost) : ''],
+    ['Target water coverage', Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '%' : ''],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
   ].filter(([, value]) => value).map(([key, value]) =>
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
@@ -229,8 +234,11 @@ function classReferencesMarkup(record, draft) {
 
 function studio(record, draft) {
   if (record.canPrepareArtwork === false) {
+    const message = record.targetKind === 'terraforming' ?
+      'Return to Terraforming and calculate a plan to prepare a new illustration.' :
+      'A new illustration needs a current snapshot or a saved report.';
     return '<section class="dossier-artwork-studio record-artwork-studio">' +
-      '<h3>Artwork source unavailable</h3><p class="dossier-muted">A new illustration needs a current snapshot or a saved report.</p></section>';
+      '<h3>Artwork source unavailable</h3><p class="dossier-muted">' + message + '</p></section>';
   }
   const model = record.providers?.openai;
   const ready = model?.available && model.imageModel;
@@ -286,6 +294,7 @@ function generationContext(kind, reportId) {
   if (kind === 'ship-class') return ' with the class design evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'commander') return ' with the selected career evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'colony') return ' with the selected colony type and facility evidence' + (reportId ? ' and report passage' : '');
+  if (kind === 'terraforming') return ' with the calculated plan and recorded world conditions';
   return kind === 'star' ? ' with the selected star’s catalogue details' : '';
 }
 
@@ -308,6 +317,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   const find = selector => container?.querySelector(selector);
   const selected = () => album?.artwork.find(item => item.id === selectedId);
   const target = () => ({ targetKind: scope.targetKind, targetId: scope.targetId });
+  const requestTarget = () => scope.targetKind === 'terraforming' ? { ...target(), scenario: scope.scenario } : target();
   const freshDraft = () => ({ style: '', visualStyle: null, theme: null, biosphere: null, navalRoles: null,
     size: '1536x1024', quality: 'medium', prompt: '', previousArtworkId: null,
     sourceReportId: undefined, preparedPrompt: null, portrait: null,
@@ -480,7 +490,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   async function load() {
     const attempt = scopeVersion;
     try {
-      const result = await request('recordArtwork', { ...target(), sourceReportId: scope.sourceReportId });
+      const result = await request('recordArtwork', { ...requestTarget(), sourceReportId: scope.sourceReportId });
       if (attempt !== scopeVersion) return;
       adopt(result);
     } catch (error) {
@@ -533,7 +543,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       draft.prompt === prior && draft.style === style && draft.visualStyle === visualStyle &&
       draft.theme === theme && draft.biosphere === biosphere && draft.navalRoles === navalRoles && draft.sourceReportId === sourceReportId;
     async function prepare() {
-      const result = await request('recordArtworkPrompt', { ...target(), style, ...(visualStyle ? { visualStyle } : {}), ...(theme ? { theme } : {}),
+      const result = await request('recordArtworkPrompt', { ...requestTarget(), style, ...(visualStyle ? { visualStyle } : {}), ...(theme ? { theme } : {}),
         ...(biosphere ? { biosphere } : {}), ...(navalRoles ? { navalRoles } : {}), sourceReportId, ...references });
       if (attempt === scopeVersion && referenceVersion === classReferenceVersion) adoptClassReferences(result);
       if (portraitRequest === portraitVersion && attempt === scopeVersion && draft.sourceReportId === sourceReportId) {
@@ -556,7 +566,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
   function update(operation, data, message, success) {
     const attempt = scopeVersion;
     void act(message, async () => {
-      const result = await request(operation, { ...target(), ...data });
+      const result = await request(operation, { ...requestTarget(), ...data });
       if (attempt === scopeVersion) {
         adopt(result, true);
         draw();
@@ -585,8 +595,10 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     const referenceText = referenceCount ? ' Include ' + referenceCount + ' saved ship class ' +
       (referenceCount === 1 ? 'image' : 'images') + ' as visual references.' : '';
     const portraitReference = scope.targetKind === 'commander' ? commanderReferenceText(draft.portrait) : '';
+    const worldReference = scope.targetKind === 'terraforming' ?
+      ' Include the latest usable artwork saved for this world as a reference when available.' : '';
     dialog.innerHTML = '<header><h3 id="record-artwork-confirm-title">' + (old ? 'Generate another image' : 'Generate image') + '</h3></header>' +
-      '<div class="dossier-dialog-form"><p>Send the current prompt' + context + ' to OpenAI?' + referenceText + portraitReference +
+      '<div class="dossier-dialog-form"><p>Send the current prompt' + context + ' to OpenAI?' + referenceText + portraitReference + worldReference +
       (old ? ' Earlier artwork stays linked to this record.' : '') + '</p>' +
       '<footer class="dossier-dialog-actions">' + action('cancel', 'Cancel', '') +
       action('confirm', 'Generate image', 'generate', 'dossier-primary') + '</footer></div>';
@@ -602,7 +614,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       const operation = deleting ? 'deleteRecordArtwork' : 'renameRecordArtwork';
       const data = deleting ? { fileId: item.id, confirm: true } : { fileId: item.id, title };
       void act(deleting ? 'Deleting artwork.' : 'Renaming artwork.', async () => {
-        const result = await request(operation, { ...target(), ...data });
+        const result = await request(operation, { ...requestTarget(), ...data });
         if (attempt !== scopeVersion) return;
         if (deleting && draft.previousArtworkId === item.id) draft.previousArtworkId = null;
         adopt(result);
@@ -627,7 +639,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     switch (name) {
       case 'retry': feedback(); draw(); void load(); break;
       case 'system':
-        if (scope.targetKind === 'colony') onOpenSystem?.(album.systemId, album.bodyId);
+        if (scope.targetKind === 'colony' || scope.targetKind === 'terraforming') onOpenSystem?.(album.systemId, album.bodyId);
         else onOpenSystem?.(album.systemId);
         break;
       case 'import': void importImage(); break;
@@ -666,6 +678,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
           onUseInReport?.({ classId: scope.targetId, artworkId: item.id, reportId: scope.sourceReportId ?? draft.sourceReportId });
         } else if (scope.targetKind === 'commander' && item) {
           onUseInReport?.({ commanderId: scope.targetId, artworkId: item.id, reportId: scope.sourceReportId ?? draft.sourceReportId });
+        } else if (scope.targetKind === 'terraforming' && item) {
+          onUseInReport?.({ terraformingBodyId: scope.targetId, artworkId: item.id });
         }
         break;
       }
@@ -774,12 +788,13 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
         (!draft.prompt || draft.prompt === draft.preparedPrompt)) prompt({ focus: false });
   }
 
-  function mount(element, { targetKind, targetId, revision = null, returnPage, sourceReportId = null }) {
-    const same = scope?.targetKind === targetKind && scope?.targetId === targetId && scope.sourceReportId === sourceReportId;
+  function mount(element, { targetKind, targetId, revision = null, returnPage, sourceReportId = null, scenario = null }) {
+    const same = scope?.targetKind === targetKind && scope?.targetId === targetId && scope.sourceReportId === sourceReportId &&
+      (targetKind !== 'terraforming' || JSON.stringify(scope.scenario) === JSON.stringify(scenario));
     if (element === container && same && scope.revision === revision && scope.returnPage === returnPage) return;
     const previous = { draft, selectedId };
     unmount();
-    scope = { targetKind, targetId, revision, returnPage, sourceReportId };
+    scope = { targetKind, targetId, revision, returnPage, sourceReportId, scenario };
     container = element;
     draft = same ? previous.draft : freshDraft();
     if (targetKind === 'commander') draft.portrait = null;

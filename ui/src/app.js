@@ -3,6 +3,7 @@ import { createGalaxyView } from './galaxy.js';
 import { createSystemView } from './system.js';
 import { createNavalView } from './naval.js';
 import { createColoniesView } from './colonies.js';
+import { createTerraformingView } from './terraforming.js';
 import { createShipView } from './ship.js';
 import { createShipClassesView } from './ship-classes.js';
 import { createCommandersView } from './commanders.js';
@@ -28,6 +29,7 @@ const generationOperations = new Set([
   'generateDossier', 'generateEventReport', 'generateFleetReport', 'generateShipReport', 'generateStellarReport',
   'generateArtwork', 'generateRecordArtwork',
   'generateColonyReport', 'suggestColonyType', 'generateCommanderReport', 'generateShipClassReport',
+  'createTerraformingReport',
 ]);
 const alertOperations = new Set([
   ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteFleetReport', 'deleteShipReport', 'deleteStellarReport',
@@ -50,6 +52,7 @@ const view = {
   eventReportId: null,
   eventReportArtworkId: null,
   dossierReportId: null,
+  dossierReturn: 'system',
   eventReportReturn: 'events',
   stellarReportId: null,
   stellarReportArtworkId: null,
@@ -83,6 +86,8 @@ const view = {
   artworkKind: null,
   artworkId: null,
   artworkReturn: null,
+  artworkScenario: null,
+  terraformingScope: null,
   backups: null,
   backupSelection: null,
   backupReview: null,
@@ -161,7 +166,7 @@ const reportFiles = {
 const galaxy = createGalaxyView({ request, onOpenSystem: openSystem });
 const system = createSystemView({
   request, onOpenSystem: openSystem, onOpenDossier: openDossier, onBack: openSystemMap, onOpenArtwork: openArtwork,
-  onOpenStellarReport: openStellarReport, onOpenColony: openColony,
+  onOpenStellarReport: openStellarReport, onOpenColony: openColony, onOpenTerraforming: openTerraforming,
 });
 const naval = createNavalView({
   request, onOpenSystem: openSystem, onOpenReport: openFleetReport, onOpenArtwork: openArtwork, onOpenShip: openShip,
@@ -181,12 +186,16 @@ const commanders = createCommandersView({
 });
 const colonies = createColoniesView({
   request, onOpenSystem: openSystem, onOpenReport: openColonyReport, onOpenArtwork: openArtwork,
-  onOpenCommander: openCommander, onSelect: colonyId => { view.colonyId = colonyId; },
+  onOpenCommander: openCommander, onOpenTerraforming: openTerraforming, onSelect: colonyId => { view.colonyId = colonyId; },
 });
+const terraforming = createTerraformingView({ request, onOpenReport: openDossier, onOpenArtwork: openArtwork });
 const dossier = createDossierView({
   request,
   ...reportFiles,
-  onClose: ({ systemId = view.systemId, bodyId = view.bodyId } = {}) => openSystem(systemId, bodyId),
+  onClose: ({ systemId = view.systemId, bodyId = view.bodyId } = {}) => {
+    if (view.dossierReturn === 'terraforming') navigate('terraforming');
+    else openSystem(systemId, bodyId);
+  },
 });
 const events = createEventsView({
   request, onOpenSystem: openSystem, onOpenEventReport: openEventReport,
@@ -236,6 +245,7 @@ const archiveViews = {
   'ship-class-view': shipClasses, 'ship-class-report-view': shipClassReport,
   'commanders-view': commanders, 'commander-report-view': commanderReport,
   'colonies-view': colonies, 'colony-report-view': colonyReport,
+  'terraforming-view': terraforming,
   'history-view': history, 'event-report-view': eventReport, 'stellar-report-view': stellarReport,
   'search-view': archiveSearch, 'artwork-view': artwork, 'notifications-view': notifications,
 };
@@ -279,10 +289,16 @@ function openSystemMap() {
 }
 
 function openDossier(systemId, bodyId, reportId = null) {
+  view.dossierReturn = view.page === 'terraforming' ? 'terraforming' : 'system';
   view.systemId = systemId;
   view.bodyId = bodyId;
   view.dossierReportId = reportId;
   navigate('dossier');
+}
+
+function openTerraforming(systemId, bodyId, starId = null) {
+  view.terraformingScope = { systemId, bodyId, starId };
+  navigate('terraforming');
 }
 
 function openEvent(eventId = null, focusNote = false) {
@@ -418,10 +434,11 @@ function openColonyReport(colonyId, reportId = null, artworkId = null) {
   navigate('colony-report');
 }
 
-function openArtwork(kind, id, { reportId = null } = {}) {
+function openArtwork(kind, id, { reportId = null, scenario = null } = {}) {
   view.artworkReturn = { page: view.page, reportId };
   view.artworkKind = kind;
   view.artworkId = id;
+  view.artworkScenario = kind === 'terraforming' ? scenario : null;
   navigate('artwork');
 }
 
@@ -441,7 +458,13 @@ function backFromArtwork() {
   navigate(origin.page);
 }
 
-function useArtworkInReport({ eventId, fleetId, shipId, colonyId, commanderId, classId, reportId, systemId, starId, artworkId }) {
+function useArtworkInReport({ eventId, fleetId, shipId, colonyId, commanderId, classId, reportId, systemId, starId,
+  artworkId, terraformingBodyId }) {
+  if (Number.isSafeInteger(terraformingBodyId) && view.artworkReturn?.page === 'terraforming') {
+    terraforming.useArtwork(terraformingBodyId, artworkId);
+    backFromArtwork();
+    return;
+  }
   if (Number.isSafeInteger(commanderId)) {
     openCommanderReport(commanderId, reportId ?? view.artworkReturn?.reportId, artworkId);
     return;
@@ -540,7 +563,7 @@ function renderExploration(previousMount) {
     const narrative = state.settings.dossier;
     component.mount(target, {
       revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
-      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class'].includes(view.page)
+      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming'].includes(view.page)
         ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
       showCivilianShipping: state.settings.naval?.showCivilianShipping === true,
       showEmptyColonies: state.settings.colonies?.showEmptyColonies === true,
@@ -549,7 +572,8 @@ function renderExploration(previousMount) {
       fleetId: view.fleetReportFleetId,
       targetKey: view.navalTargetKey,
       shipId: view.shipId,
-      backLabel: view.page === 'ship' ? shipBackLabels[view.shipReturn] : undefined,
+      backLabel: view.page === 'ship' ? shipBackLabels[view.shipReturn]
+        : view.page === 'dossier' && view.dossierReturn === 'terraforming' ? 'Back to terraforming' : undefined,
       classId: view.classId,
       revealClass: view.revealClass,
       commanderId: view.commanderId,
@@ -561,6 +585,8 @@ function renderExploration(previousMount) {
       milestoneId: view.milestoneId,
       focusSystemId: view.focusMapSystemId,
       targetKind: view.artworkKind, targetId: view.artworkId,
+      scenario: view.page === 'artwork' ? view.artworkScenario : null,
+      start: view.page === 'terraforming' ? view.terraformingScope : null,
       sourceReportId: ['event-report', 'fleet-report', 'ship-report', 'colony-report', 'commander-report', 'ship-class-report']
         .includes(view.artworkReturn?.page) ? view.artworkReturn.reportId : null,
       returnPage: view.artworkReturn?.page,
@@ -577,6 +603,7 @@ function renderExploration(previousMount) {
     if (view.page === 'commander-report') view.commanderReportArtworkId = null;
     if (view.page === 'ship-class-report') view.shipClassReportArtworkId = null;
     if (view.page === 'colonies') view.revealColony = false;
+    if (view.page === 'terraforming') view.terraformingScope = null;
     if (view.page === 'commanders') view.revealCommander = false;
     if (view.page === 'ship-class') view.revealClass = false;
     if (view.page === 'naval') view.navalTargetKey = null;

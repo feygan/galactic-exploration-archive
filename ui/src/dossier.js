@@ -358,7 +358,7 @@ export function createDossierView({
     clearPreview();
     if (!record) {
       root.innerHTML = '<div class="dossier-page"><header class="dossier-shell-top">' +
-        command('back', 'Back to body', 'arrow', 'dossier-quiet') + '</header>' +
+        command('back', scope.backLabel, 'arrow', 'dossier-quiet') + '</header>' +
         '<div class="dossier-empty dossier-load"><p role="status">' +
         (feedback ? escape(feedback) : 'Loading the planetary dossier…') + '</p>' +
         (feedback ? command('retry', 'Try again', '') : '') + '</div></div>';
@@ -380,7 +380,7 @@ export function createDossierView({
         '<p>' + (unavailable ? 'Write or import a report here. Sync to generate one when survey evidence is available.' :
           'Write a report, import one from a file, or generate one from visible Aurora data.') + '</p></section>');
     root.innerHTML = '<div class="dossier-page">' +
-      '<header class="dossier-shell-top">' + command('back', 'Back to body', 'arrow', 'dossier-quiet') + '</header>' +
+      '<header class="dossier-shell-top">' + command('back', scope.backLabel, 'arrow', 'dossier-quiet') + '</header>' +
       overviewMarkup(record) + statusMarkup(record) +
       '<p class="dossier-feedback' + (feedbackType === 'error' ? ' is-error' : '') + '" data-dossier-feedback role="status"' +
         (feedback ? '' : ' hidden') + '>' + escape(feedback) + '</p>' +
@@ -1031,10 +1031,10 @@ export function createDossierView({
     }
   }
 
-  function mount(element, { bodyId, systemId = null, revision = null, reportId = null } = {}) {
+  function mount(element, { bodyId, systemId = null, revision = null, reportId = null, backLabel = 'Back to body' } = {}) {
     if (!element || !Number.isInteger(bodyId)) return;
     const requestedReport = typeof reportId === 'string' ? reportId : null;
-    if (root === element && scope?.bodyId === bodyId) {
+    if (root === element && scope?.bodyId === bodyId && scope.backLabel === backLabel) {
       if (requestedReport && scope.reportId !== requestedReport) {
         selectedReportId = requestedReport;
         selectedFileId = null;
@@ -1055,7 +1055,7 @@ export function createDossierView({
     }
     unmount();
     root = element;
-    scope = { bodyId, systemId, revision, reportId: requestedReport };
+    scope = { bodyId, systemId, revision, reportId: requestedReport, backLabel };
     record = null;
     tab = 'reports';
     selectedReportId = requestedReport;

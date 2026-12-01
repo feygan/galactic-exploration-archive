@@ -30,6 +30,7 @@ import ship_data
 import ship_reports
 import stellar_reports
 import subject_authoring
+import terraforming
 from exploration import galaxy, map_settings, needs_sync, system_detail, update_map_settings
 from source import ArchiveError, open_snapshot
 
@@ -418,6 +419,55 @@ class Archive:
         _revision, record = self.read_previous()
         self.require_record(record)
         return colony_data.colony(record, request)
+
+    def terraforming(self, request):
+        _, record = self.read_previous()
+        self.require_record(record)
+        return terraforming.manifest(record, request)
+
+    def calculateTerraforming(self, request):
+        _, record = self.read_previous()
+        self.require_record(record)
+        return terraforming.calculate(record, request)
+
+    def createTerraformingReport(self, request):
+        from terraforming_story import REPORT_TYPE, compose, creative_settings
+
+        if request.get("loreEnabled") is not True:
+            raise ArchiveError("input_invalid", "Enable lore, reports and artwork to write a terraforming report.")
+        provider = request.get("provider", "local")
+        if provider not in ("local", "openai"):
+            raise ArchiveError("input_invalid", "Choose offline writing or the configured hosted model.")
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            forecast = terraforming.calculate(record, request)
+            plan = forecast["plan"]
+            if plan.get("status") == "unavailable":
+                raise ArchiveError("report_unavailable", "Calculate a terraforming forecast before writing a report.")
+            body_id = forecast["bodyId"]
+            _campaign, body, system, _star, _data = terraforming.context(record, body_id)
+            body = body | {"systemName": system["name"], "speciesName": forecast["speciesName"],
+                           "gameDate": forecast["gameDate"]}
+            artwork_id = request.get("artworkId")
+            picture = artwork.selected_image(conn, record, "terraforming", body_id, artwork_id)
+            conn.rollback()
+            model = dossier.provider_model(record, "textModel") if provider == "openai" else None
+            writing = compose(body, plan, request, model=model)
+            presentation = creative_settings(request)
+            fields = report_authoring.write_fields(writing) | {
+                key: presentation[key]
+                for key in ("reportTheme", "reportThemeLabel", "reportStyle", "reportStyleLabel", "voice", "voiceLabel")
+            }
+            fields |= {"terraformingPlan": plan, "terraformingScenario": forecast["scenario"]}
+            if picture is not None:
+                fields |= {"artworkId": artwork_id, "artworkScope": "terraforming"}
+            selection, report = dossier.prepare_manual_report(
+                conn, record, {"bodyId": body_id}, fields=fields, provider=provider, model=model,
+                report_type=REPORT_TYPE, picture=picture,
+            )
+        manifest = self.save_dossier_result(revision, record, selection, report, is_report=True)
+        return {key: manifest[key] for key in ("bodyId", "systemId")} | {"savedReportId": report["id"]}
 
     def setColonyRemoved(self, request):
         with self.connect(write=True) as conn:

@@ -1,7 +1,7 @@
 {
   "name": "galactic-exploration-archive",
   "productName": "Galactic Exploration Archive",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "private": true,
   "description": "A read-only desktop exploration archive for Aurora 4X.",
   "main": "desktop/main.cjs"

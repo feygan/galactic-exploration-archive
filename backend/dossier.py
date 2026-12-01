@@ -697,7 +697,8 @@ def report_editor(conn, record, request):
     return editor_draft(document, default_title=default_title, display_title=title)
 
 
-def prepare_manual_report(conn, record, request, *, fields, imported=None):
+def prepare_manual_report(conn, record, request, *, fields, imported=None, report_type=None,
+                          provider=None, model=None, picture=None):
     from report_authoring import pdf_and_json
 
     campaign, body, _star, system, selection, _ready = context(record, request.get("bodyId"))
@@ -710,9 +711,17 @@ def prepare_manual_report(conn, record, request, *, fields, imported=None):
     body_name = body["name"] or f"Body #{body['bodyId']}"
     game_date = source["game_date"] if source else campaign["gameDate"]
     created_at = timestamp()
-    picture = None
-    artwork_id = previous.get("artworkId")
-    if artwork_id:
+    artwork_id = fields.get("artworkId") or previous.get("artworkId")
+    artwork_scope = fields.get("artworkScope") or previous.get("artworkScope")
+    if artwork_id and picture is None and artwork_scope == "terraforming":
+        from artwork import selected_image
+
+        try:
+            picture = selected_image(conn, record, "terraforming", selection["bodyId"], artwork_id)
+        except ArchiveError as error:
+            if error.code != "file_unavailable":
+                raise
+    elif artwork_id and picture is None:
         try:
             asset = file_row(conn, selection, artwork_id)
         except ArchiveError as error:
@@ -726,16 +735,23 @@ def prepare_manual_report(conn, record, request, *, fields, imported=None):
     brand = imprint["branding"]
     evidence = selection | {"bodyName": body_name, "systemName": system["name"], "gameDate": game_date}
     evidence.update(previous.get("evidence") or {})
+    terraforming_fields = {key: previous[key] for key in ("terraformingPlan", "terraformingScenario")
+                           if key in previous}
     document = {
-        **imprint, **fields, "schemaVersion": 1, "mode": kind, "provider": kind,
-        "reportType": "Planetary dossier", "bodyId": selection["bodyId"],
+        **imprint, **terraforming_fields, **fields, "schemaVersion": 1, "mode": kind, "provider": provider or kind,
+        "reportType": report_type or (previous.get("reportType") if terraforming_fields else None) or "Planetary dossier",
+        "bodyId": selection["bodyId"],
         "systemId": selection["systemId"], "starId": selection["starId"],
         "subtitle": f"{body_name} · {system['name']}", "gameDate": game_date,
         "issuer": brand["name"] or "Galactic Exploration Archive",
         "directorate": brand["department"] or brand["organisation"] or "Planetary Survey Directorate",
         "archiveIdentity": selection, "generatedAtUtc": created_at,
         "evidence": evidence,
-        "provenance": {"composition": "Imported report" if imported is not None else "Manually authored report"},
+        "provenance": {"composition": (
+            "Hosted terraforming narrative" if provider == "openai" else
+            "Offline terraforming narrative" if provider == "local" else
+            "Imported report" if imported is not None else "Manually authored report"
+        )},
     }
     if previous.get("baseline"):
         document["baseline"] = previous["baseline"]
@@ -745,12 +761,14 @@ def prepare_manual_report(conn, record, request, *, fields, imported=None):
         document["sourceReportId"] = source_id
     if picture is not None:
         document["artworkId"] = artwork_id
+        if artwork_scope:
+            document["artworkScope"] = artwork_scope
     if imported is not None and imported.notice:
         document["manualImportNotice"] = imported.notice
     assets = pdf_and_json(document, picture=picture, emblem=branding.emblem_bytes(record), imported=imported)
     return selection, {
         "id": uuid4().hex, "kind": kind, "createdAt": created_at, "gameDate": game_date, "title": fields["title"],
-        "provider": kind, "model": None, "document": document, "evidence": observations, "assets": assets,
+        "provider": provider or kind, "model": model, "document": document, "evidence": observations, "assets": assets,
     }
 
 

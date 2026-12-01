@@ -522,7 +522,7 @@ class AuroraSnapshot:
             "StarID PlanetNumber OrbitNumber ParentBodyID BodyTypeID Xcor Ycor Radius Gravity SurfaceTemp AtmosPress "
             "HydroExt HydroID OrbitalDistance Eccentricity Year DayValue Mass Density TidalLock DominantTerrain "
             "RuinID RuinRaceID AbandonedFactories Tilt MagneticField RadiationLevel DustLevel BaseTemp GHFactor AGHFactor "
-            "Albedo TectonicActivity Name ParentBodyType DistanceToParent Ring",
+            "Albedo TectonicActivity Name ParentBodyType DistanceToParent Ring FixedBody",
         )
         terrain = {}
         if self.supports("DIM_PlanetaryTerrain", "TerrainID Name"):
@@ -578,6 +578,7 @@ class AuroraSnapshot:
                     "xKm": finite_number(row["Xcor"]), "yKm": finite_number(row["Ycor"]),
                     "radiusKm": finite_number(row["Radius"]), "gravityEarth": finite_number(row["Gravity"]),
                     "surfaceTemperatureC": celsius_from_kelvin(row["SurfaceTemp"]),
+                    "surfaceTemperatureK": finite_number(row["SurfaceTemp"]),
                     "atmospherePressureAtm": finite_number(row["AtmosPress"]),
                     "hydrospherePercent": finite_number(row["HydroExt"]),
                     "hydrosphereTypeCode": row["HydroID"],
@@ -595,6 +596,8 @@ class AuroraSnapshot:
                     "axialTiltDegrees": finite_number(row["Tilt"]), "magneticFieldEarth": finite_number(row["MagneticField"]),
                     "radiationLevel": finite_number(row["RadiationLevel"]), "dustLevel": finite_number(row["DustLevel"]),
                     "baseTemperatureC": celsius_from_kelvin(row["BaseTemp"]),
+                    "baseTemperatureK": finite_number(row["BaseTemp"]),
+                    "fixedBody": None if row["FixedBody"] is None else row["FixedBody"] == 1,
                     "greenhouseFactor": finite_number(row["GHFactor"]), "antiGreenhouseFactor": finite_number(row["AGHFactor"]),
                     "albedo": finite_number(row["Albedo"]), "tectonicActivityCode": row["TectonicActivity"],
                     "surveyed": body_id in surveyed_ids if surveyed else None,
@@ -746,7 +749,7 @@ class AuroraSnapshot:
         frozen = next((name for name in ("FrozenOut", "IsFrozenOut") if name.casefold() in fields), None)
         f = f"a.{frozen}" if frozen else "NULL"
         rows = self.db.execute(
-            f"""SELECT a.SystemBodyID, g.Name, {gas_symbol}, {p} AS Partial, {pc} AS Percentage, {f} AS Frozen
+            f"""SELECT a.SystemBodyID, a.AtmosGasID, g.Name, {gas_symbol}, {p} AS Partial, {pc} AS Percentage, {f} AS Frozen
                   FROM FCT_AtmosphericGas a JOIN DIM_Gases g ON g.GasID = a.AtmosGasID
                  WHERE a.GameID = ? ORDER BY a.SystemBodyID, a.AtmosGasID""",
             (game_id,),
@@ -763,6 +766,7 @@ class AuroraSnapshot:
             if partial is None and percent is not None and total is not None:
                 partial = round(percent * total / 100, 10)
             body["atmosphere"]["gases"].append({
+                "gasId": row["AtmosGasID"],
                 "name": name, "symbol": clean_text(row["Symbol"]) or None, "percentage": percent,
                 "partialPressureAtm": partial, "frozenOut": None if row["Frozen"] is None else row["Frozen"] == 1,
             })
@@ -1087,6 +1091,7 @@ class AuroraSnapshot:
         from discovery_evidence import build_discovery_evidence
         from naval import read_naval_snapshot
         from ship_data import read_ship_snapshot
+        from terraforming_data import read_terraforming
 
         game, identity = self.selection(game_id, race_id)
         warnings = []
@@ -1116,4 +1121,5 @@ class AuroraSnapshot:
         campaign["naval"] = read_naval_snapshot(self, game_id, race_id, systems, bodies)
         campaign["shipDetails"] = read_ship_snapshot(self, game_id, race_id, game["StartYear"], campaign["naval"])
         campaign["commanderDirectory"] = read_commander_directory(self, game, race_id, campaign)
+        campaign["terraforming"] = read_terraforming(self, game_id, race_id, campaign)
         return campaign

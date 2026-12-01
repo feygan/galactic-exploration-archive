@@ -379,8 +379,9 @@ function detail(model, view) {
   const colonies = model.colonies.filter(colony => colony.bodyId === body.bodyId);
   return `<div class="system-body-hero">${celestialPortrait(body.art, 'system-celestial-hero')}
     <div><span class="system-eyebrow">${escapeText(body.bodyType || bodyClass(body))}</span><h2 id="system-detail-title">${escapeText(body.name)}</h2><span class="system-survey-status ${body.surveyed ? 'system-survey-done' : ''}">${surveyLabel(body.surveyed)}</span></div></div>
-    ${view.canOpenDossier || showMoonButton ? `<div class="system-detail-actions">
+    ${view.canOpenDossier || view.canOpenTerraforming || showMoonButton ? `<div class="system-detail-actions">
       ${view.canOpenDossier ? action('Open dossier', 'dossier', 'reports', `data-body-id="${escapeText(body.bodyId)}"`, 'button-primary') : ''}
+      ${view.canOpenTerraforming ? action('Plan terraforming', 'terraforming', 'terraforming', `data-body-id="${escapeText(body.bodyId)}"`) : ''}
       ${showMoonButton ? action('Moon orbits', 'moon-orbits', 'moon', `data-origin="moon-orbits-button" data-body-id="${escapeText(body.bodyId)}"`) : ''}
     </div>` : ''}
     <dl class="system-facts">
@@ -540,7 +541,9 @@ function dataModel(data) {
   };
 }
 
-export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier, onOpenArtwork, onOpenStellarReport, onOpenColony }) {
+export function createSystemView({
+  request, onOpenSystem, onBack, onOpenDossier, onOpenArtwork, onOpenStellarReport, onOpenColony, onOpenTerraforming,
+}) {
   let container;
   let listeners;
   let model;
@@ -551,6 +554,7 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
     moonHostId: null,
     showStarDetails: false,
     canOpenDossier: typeof onOpenDossier === 'function',
+    canOpenTerraforming: typeof onOpenTerraforming === 'function',
     canOpenArtwork: typeof onOpenArtwork === 'function',
     canOpenStellarReport: typeof onOpenStellarReport === 'function',
     canOpenColony: typeof onOpenColony === 'function',
@@ -699,6 +703,11 @@ export function createSystemView({ request, onOpenSystem, onBack, onOpenDossier,
       case 'dossier': {
         const bodyId = Number(control.dataset.bodyId);
         if (model.byBody.has(bodyId)) onOpenDossier?.(model.system.systemId, bodyId);
+        break;
+      }
+      case 'terraforming': {
+        const body = model.byBody.get(Number(control.dataset.bodyId));
+        if (body) onOpenTerraforming?.(model.system.systemId, body.bodyId, body.starId);
         break;
       }
       case 'colony': {

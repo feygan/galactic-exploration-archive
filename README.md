@@ -6,19 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.8.0**
+**Current release · v2.9.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.8.0/GalacticExplorationArchive-v2.8.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.8.0/GalacticExplorationArchive-v2.8.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.9.0/GalacticExplorationArchive-v2.9.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.9.0/GalacticExplorationArchive-v2.9.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.8.0
+## New in v2.9.0
 
-- Write a blank report or edit a saved one across all report types. Edits save as a new revision with PDF and JSON exports. [Write, edit and import reports](USER-GUIDE.md#write-edit-and-import-reports)
-- Import PDF, Archive report JSON, plain text or Markdown directly into the selected subject's report history. Saved PDFs retain the original file and offer editable text when it can be read.
+- Plan terraforming offline using a body's synced atmosphere, your main species, a maximum colony cost, and a water coverage target. Compare gas orders, time estimates, and population capacity. [Terraforming Assistant](USER-GUIDE.md#terraforming-assistant)
+- Enable lore to write a planetary engineering report or illustrate the forecast with the Terraforming artwork gallery. Reports are editable and saved in the body's dossier.
 
 ## Explore your campaign
 

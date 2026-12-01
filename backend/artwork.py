@@ -18,6 +18,7 @@ import naval_art_roles
 import ship_artwork
 import ship_class_artwork
 from source import ArchiveError
+import terraforming_artwork
 
 
 STYLES = {
@@ -34,9 +35,9 @@ STYLES = {
 }
 REPORT_GALLERIES = {"fleet": fleet_artwork, "ship": ship_artwork, "ship-class": ship_class_artwork,
                     "colony": colony_artwork, "commander": commander_artwork}
-FRANCHISE_GALLERIES = REPORT_GALLERIES | {"event": event_artwork}
+FRANCHISE_GALLERIES = REPORT_GALLERIES | {"event": event_artwork, "terraforming": terraforming_artwork}
 THEME_GALLERIES = {"event": event_artwork, "fleet": fleet_artwork, "commander": commander_artwork,
-                   "ship": ship_artwork, "ship-class": ship_artwork}
+                   "ship": ship_artwork, "ship-class": ship_artwork, "terraforming": terraforming_artwork}
 SHIP_GALLERIES = ("ship", "ship-class")
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
@@ -50,6 +51,7 @@ class ImageBrief(NamedTuple):
     portrait: commander_artwork.PortraitContext | None = None
     hull_design: dict | None = None
     naval_role_settings: dict | None = None
+    terraforming: terraforming_artwork.ArtworkBrief | None = None
 
 
 def context(conn, record, target_kind, target_id):
@@ -72,6 +74,12 @@ def context(conn, record, target_kind, target_id):
         event = event_context(conn, record, target_id)
         detail = {key: event.get(key) for key in ("title", "summary", "systemId", "systemName", "gameDate")}
         detail["eventKind"] = event["kind"]
+    elif target_kind == "terraforming":
+        _campaign, body, star, system, _selection, _ready = dossier.context(record, target_id)
+        title = body.get("name") or f"Body #{target_id}"
+        detail = {"title": title, "systemId": body["systemId"], "systemName": system["name"],
+                  "bodyId": target_id, "bodyName": title, "starName": (star or {}).get("name"),
+                  "gameDate": campaign.get("gameDate")}
     elif isinstance(target_kind, str) and target_kind in REPORT_GALLERIES:
         _scope, detail, current = REPORT_GALLERIES[target_kind].target(conn, record, target_id)
         detail["currentSnapshot"] = current is not None
@@ -138,6 +146,8 @@ def manifest(conn, record, request, *, resolved=None):
         theme_gallery = THEME_GALLERIES[target_kind]
         detail["themes"] = options(theme_gallery.THEMES)
         detail["defaultTheme"] = theme_gallery.theme_value(None)
+    if target_kind == "terraforming":
+        detail["canPrepareArtwork"] = terraforming_artwork.has_scenario(record, request)
     if target_kind in SHIP_GALLERIES:
         detail.update(naval_art_roles.manifest())
         detail["designPlateStyles"] = [key for key in styles if ship_artwork.has_design_plate(key)]
@@ -192,6 +202,11 @@ def gallery_brief(conn, record, request, style, theme, visual_style, selection=N
         source = event_artwork.saved_report(conn, target_id, source_id)
         prepared = event_artwork.prepared_prompt(event, style, source, theme=theme, visual_direction=direction)
         return ImageBrief(prepared, source)
+    if target_kind == "terraforming":
+        prepared = terraforming_artwork.prepared_brief(
+            conn, record, request, style, theme, direction, include_inputs=include_inputs,
+        )
+        return ImageBrief(prepared.prompt, terraforming=prepared)
     gallery = REPORT_GALLERIES[target_kind]
     if selection is None:
         selection = gallery.target(conn, record, target_id)
@@ -240,6 +255,8 @@ def prompt(conn, record, request):
             result["hullDesign"] = brief.hull_design
         if brief.naval_role_settings is not None:
             result.update(brief.naval_role_settings)
+        if brief.terraforming is not None:
+            result["bodyArtworkReference"] = brief.terraforming.reference
         if brief.class_references is not None:
             result.update(classReferences=brief.class_references,
                           classReferencesSourceReportId=brief.source_report["id"] if brief.source_report else None,
@@ -347,6 +364,8 @@ def prepare_generation(conn, record, request):
                 provider_prompt += fleet_artwork.reference_instructions(brief.class_references)
         if brief.portrait and (governor := brief.portrait.governor) and governor.inputs:
             provider_options["references"] = governor.inputs
+        if brief.terraforming and brief.terraforming.inputs:
+            provider_options["references"] = brief.terraforming.inputs
     elif target_kind == "star":
         prepared = star_prompt(record["campaign"], detail, style)
         if artwork_prompt != prepared:
@@ -381,6 +400,9 @@ def prepare_generation(conn, record, request):
         settings.update(brief.naval_role_settings)
     if brief.creative is not None:
         settings.update({key: brief.creative[key] for key in ("theme", "themeLabel", "biosphere", "biosphereLabel")})
+    if brief.terraforming:
+        settings["terraformingScenario"] = brief.terraforming.scenario
+        settings["bodyArtworkReference"] = brief.terraforming.reference
     if brief.class_references:
         settings["classReferences"] = [{key: value for key, value in item.items() if key != "candidates"}
                                        for item in brief.class_references]

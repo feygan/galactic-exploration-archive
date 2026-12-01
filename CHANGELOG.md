@@ -1,5 +1,16 @@
 # Changelog
 
+## [v2.9.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.9.0)
+
+### Terraforming Assistant
+
+- Choose a world, maximum colony cost, and desired water coverage. The offline calculator compares gas sequences, forecasts completion, and shows planetary capacity and the population supported by infrastructure.
+- Compare the fastest modeled route with options that preserve compatible native gases or use a more distinctive atmospheric mix.
+- Enable lore to choose a report voice, theme, and style. Planetary Engineering Reports combine the calculated orders and readings with an extended in-universe recommendation. Save them as editable dossier revisions.
+- Open the Terraforming artwork gallery to generate a photorealistic scene for a calculated stage or import your own art. Generated and imported images use the usual gallery controls.
+
+[Terraforming Assistant guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.9.0/USER-GUIDE.md#terraforming-assistant)
+
 ## [v2.8.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.8.0)
 
 ### Write, edit and import reports

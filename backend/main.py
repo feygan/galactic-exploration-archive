@@ -20,6 +20,7 @@ from source import ArchiveError
 OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "naval", "shipDetail", "route", "mapSettings",
     "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
+    "terraforming", "calculateTerraforming", "createTerraformingReport",
     "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "reportEditor", "saveManualReport", "importManualReport",
@@ -41,7 +42,8 @@ OPERATIONS = (
 
 ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport",
                     "generateFleetReport", "generateShipReport", "generateColonyReport", "suggestColonyType",
-                    "generateShipClassReport", "generateCommanderReport", "generateArtwork", "generateRecordArtwork"}
+                    "generateShipClassReport", "generateCommanderReport", "generateArtwork", "generateRecordArtwork",
+                    "createTerraformingReport"}
 
 
 def log_error(data_dir, operation, error):

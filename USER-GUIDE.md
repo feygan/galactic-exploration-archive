@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.6.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.9.0 interface.
 
 ## Contents
 
@@ -11,6 +11,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Route planner](#route-planner)
 - [System Explorer](#system-explorer)
 - [Colonies](#colonies)
+- [Terraforming Assistant](#terraforming-assistant)
 - [Naval Organisation](#naval-organisation)
 - [Commanders](#commanders)
 - [Notes and map markers](#notes-and-map-markers)
@@ -63,6 +64,9 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Browse settlements and outposts](#browse-settlements-and-outposts)
   - [Review or change a colony type](#review-or-change-a-colony-type)
   - [Create colony reports and artwork](#create-colony-reports-and-artwork)
+- [Terraforming Assistant](#terraforming-assistant)
+  - [Calculate a terraforming plan offline](#calculate-a-terraforming-plan-offline)
+  - [Write a report and illustrate the plan](#write-a-report-and-illustrate-the-plan)
 - [Naval Organisation](#naval-organisation)
   - [Browse commands and fleets](#browse-commands-and-fleets)
   - [Review the fleet and its orders](#review-the-fleet-and-its-orders)
@@ -404,6 +408,23 @@ Use the colony's artwork gallery to import an image or generate one from a prepa
 Choose from 30 **Settlement theme** options. Themes range from Frontier Western and Industrial company town to Arcology metropolis and Hyper-tech utopia. **As recorded** takes its cues from the synced colony and its facilities. Try **Subsurface refuge** with **Field dispatch** for a report about a remote settlement. In its gallery, use **Artwork type** to frame the scene and **Visual style** to choose from the 35 sci-fi looks also available in naval artwork. The style guides the colony's architecture and lighting.
 
 Choose from 30 **Biosphere treatment** options separately. **Follow planetary survey** uses the available saved survey for the exact host world and relevant date. When survey evidence is unavailable, the default leaves native life unspecified. Other treatments include glacial edge blooms, kelp forests, dryland rosettes and glasshouse orchards. These treatments are creative interpretations within the recorded environmental limits. Artwork prepared from a saved report starts with that report's choices.
+
+## Terraforming Assistant
+
+### Calculate a terraforming plan offline
+
+1. After updating, choose **Sync** to read the terraforming inputs from the Aurora save. Then choose **Terraforming** in the left menu, or open it from a colony or body.
+2. Select the system, star and body. Enter the highest colony cost you want to accept. Supply a percentage if you want a specific amount of surface water. With the water target blank, the calculator uses the world's current coverage and the species' requirements to choose an appropriate goal. You can enter hypothetical installation or orbital module counts to compare what would happen with more capacity.
+3. The offline calculator prioritises the shortest modeled route. With lore enabled, **Atmosphere preference** offers **Preserve native mix** to keep compatible gases or **Distinctive mix** to consider other buffer gases.
+4. Calculate and review the order table. Each operation lists the gas, direction, target partial pressure to enter under **Maximum Atm**, or the condition for switching stages. Compare the estimated completion time, temperature, pressure, colony cost, water coverage, and population figures. Read the assumptions before entering any order. If the two targets conflict, the forecast identifies the limiting condition and the closest modeled outcome.
+
+Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses the colony's existing installations and projected colony cost. **Colony cost in save** shows Aurora's recorded figure for a matching colony. The forecast estimates current and projected values from the synced environment, fixed working capacity, and modeled gas and water changes. The calculation runs offline. For a project in progress, sync the new save and recalculate to use its actual progress.
+
+### Write a report and illustrate the plan
+
+Turn on **Enable lore, reports and artwork** after selecting a body. The report controls let you choose a scientist or planetary engineer voice, theme, style, and writing method. Offline writing includes an in-universe recommendation alongside the planned orders, timings, population figures, and forecast assumptions. Choose your configured hosted model when you want AI-assisted prose. Open the saved report in the body's dossier to edit, rename, print, export, or delete a revision.
+
+Open **Terraforming artwork** to illustrate the plan. Choose an artwork type, theme, sci-fi visual style, and the usual image settings. Prepared prompts use the selected body and forecast and can be edited before generation. You can also import your own image and manage the results in the gallery. Turn the checkbox off to return to the calculator.
 
 ## Naval Organisation
 

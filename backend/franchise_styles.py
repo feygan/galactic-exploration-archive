@@ -295,10 +295,10 @@ ADDITIONAL_STYLES = {
 
 STYLES = SHARED_STYLES | ADDITIONAL_STYLES
 NAVAL_TARGETS = frozenset(("ship", "ship-class", "fleet"))
-FULL_STYLE_TARGETS = NAVAL_TARGETS | {"colony", "commander"}
+FULL_STYLE_TARGETS = NAVAL_TARGETS | {"colony", "commander", "terraforming"}
 SUBJECTS = {
     "ship": "ships", "ship-class": "ships", "fleet": "ships",
-    "colony": "colony", "commander": "commander", "event": "event",
+    "colony": "colony", "commander": "commander", "event": "event", "terraforming": "colony",
 }
 
 

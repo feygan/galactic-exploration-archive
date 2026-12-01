@@ -1,0 +1,125 @@
+.terraform-page,
+.terraform-results {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.terraform-page [data-terraform-notice]:empty,
+.terraform-results:empty {
+  display: none;
+}
+
+.terraform-controls,
+.terraform-creative,
+.terraform-plan {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+
+.terraform-page .widget-header { margin-bottom: 0; }
+.terraform-page form { display: grid; gap: 13px; }
+.terraform-page fieldset { display: grid; gap: 12px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.terraform-page fieldset:disabled { opacity: .7; }
+
+.terraform-scope-fields,
+.terraform-grid-two {
+  display: grid;
+  gap: 12px;
+}
+
+.terraform-scope-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.terraform-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.terraform-body-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-block: 10px;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.terraform-body-meta strong { font-size: 17px; }
+.terraform-body-meta span,
+.terraform-form-note,
+.terraform-plan-title p,
+.terraform-plan-detail {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.terraform-form-note strong { color: var(--text); }
+.terraform-preference { max-width: 30rem; }
+.terraform-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.terraform-actions .check-line { color: #d4e2f4; }
+
+.terraform-feedback {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-inset);
+  color: #c9e8ed;
+  overflow-wrap: anywhere;
+}
+
+.terraform-error { color: #ffbdb9; }
+
+.terraform-plan-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.terraform-plan-title h2 { font-size: clamp(20px, 3vw, 28px); }
+.terraform-duration { display: grid; justify-items: end; gap: 2px; }
+.terraform-duration strong { color: var(--cyan); font-weight: 660; font-size: 19px; }
+.terraform-duration span { color: var(--muted); font-size: 12px; }
+
+.terraform-table-wrap { min-width: 0; overflow-x: auto; }
+.terraform-table { width: 100%; border-collapse: collapse; }
+.terraform-table caption { text-align: start; font-size: 14px; font-weight: 650; }
+.terraform-table :is(th, td) {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  font-size: 13px;
+}
+.terraform-table :is(th, td):first-child { padding-inline-start: 0; }
+.terraform-table thead th { color: var(--muted); font-size: 12px; }
+.terraform-table tr:last-child td, .terraform-table tbody tr:last-child th { border-bottom: 0; }
+.terraform-table td small { display: block; margin-top: 4px; color: var(--muted); }
+.terraform-step-table { min-width: 35rem; }
+
+.terraform-page details {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 11px;
+  background: var(--surface-inset);
+}
+
+.terraform-page summary { cursor: pointer; color: #d4e2f4; }
+.terraform-page details[open] > summary { margin-bottom: 10px; }
+.terraform-page details > p { margin-top: 8px; }
+.terraform-page details h3 { font-size: 13px; margin-bottom: 3px; }
+.terraform-notes { margin: 0; padding-inline-start: 20px; }
+.terraform-notes li + li { margin-top: 6px; }
+.terraform-gas-list { list-style: none; margin: 0; padding: 0; }
+.terraform-gas-list li { display: flex; justify-content: space-between; gap: 9px; padding: 5px 0; }
+.terraform-gas-list li + li { border-top: 1px solid var(--line); }
+
+@media (max-width: 720px) {
+  .terraform-scope-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .terraform-scope-fields label:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 480px) {
+  .terraform-scope-fields,
+  .terraform-grid-two { grid-template-columns: 1fr; }
+  .terraform-duration { justify-items: start; }
+}
