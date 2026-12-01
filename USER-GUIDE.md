@@ -486,8 +486,20 @@ A report turns information from the last successful **Sync** into a document you
 | Star report | In **System Explorer**, select a star and choose **Open star report**. | One stellar component and its known measurements, companions, and orbiting bodies. |
 | Fleet report | In **Naval Organisation**, select a fleet or subfleet and choose **Fleet reports**. | The command, location, ship classes, and assignments recorded for that fleet. |
 | Ship report | In a fleet's **Ship roster**, select a ship and choose **Ship reports**. | The vessel's recorded assignment and condition, its class design, and named fitted systems. |
+| Ship class report | In **Ship classes**, select a design and choose **Class reports**. | The ship design's role, specifications, and fitted components. |
 | Colony report | In **Colonies**, select a site and choose **Colony reports**. | The colony's location, population, active type, and recorded facilities. |
+| Commander report | In **Commanders**, select a person and choose **Commander reports**. | A personnel profile covering recorded service, postings, and other known details. |
 | Event report | In **Events**, select an event and choose **Generate report** or **Open reports**. | An in-universe account of one recorded event or archive observation, with the supported evidence and its dates. |
+
+### Write, edit and import reports
+
+1. Open the report view for the intended subject. Select **Write report** to start with a blank body. Enter a title and write your own sections, with headings and paragraphs in the order you want.
+2. To revise an existing report, select it from **Report history** and choose **Edit report**. You can replace all its written content. Saving creates a separate revision with PDF and JSON exports. Select the earlier revision to open its original files.
+3. Select **Import report** to attach a PDF, an Archive report JSON export, or a UTF-8 plain-text or Markdown file. The file opens in the selected subject's report history. Choose **Edit report** there to revise the imported writing.
+
+Imported PDFs retain the original file for viewing, printing and export. When a PDF contains readable text, the editor uses it as a starting point. For image-only scans, you can supply your own text and keep the scanned original in history. Report writing and imports work offline.
+
+For a planetary survey whose data needs to be checked against the body and used for a later resurvey, choose **Link archived survey** in the dossier. **Import report** is for the document and its editable text.
 
 ### Generate a report and choose a writing method
 
@@ -521,7 +533,7 @@ If you want an illustration before generating the PDF, open **Artwork** and use 
 ### Link an existing survey
 
 1. Open the intended body's dossier and select **Survey reports**.
-2. Choose **Link existing report**, then select the PDF or Surveyor JSON. The Archive accepts non-empty survey files up to 32 MiB and unencrypted PDFs up to 80 pages.
+2. Choose **Link archived survey**, then select the PDF or Surveyor JSON. The Archive accepts non-empty survey files up to 32 MiB and unencrypted PDFs up to 80 pages.
 3. Check the body before choosing **Link report**. The Archive keeps a copy with the dossier. A file already linked to that dossier is rejected as a duplicate.
 
 The Archive checks body, system, host, and campaign information when the file supplies it. A supported survey with a verified ecological baseline can enable **Resurvey**. A PDF whose identity or assessment cannot be confirmed can still be linked as a reference if it passes validation and has no conflicting details. A scanned PDF requires a selectable text layer for searches within its contents.

@@ -132,10 +132,11 @@ def confirmed_report_id(request):
 
 def require_report(conn, selection, report_id):
     row = conn.execute(
-        "SELECT identity FROM survey_reports WHERE id = ? AND body_id = ?", (report_id, selection["bodyId"]),
+        "SELECT * FROM survey_reports WHERE id = ? AND body_id = ?", (report_id, selection["bodyId"]),
     ).fetchone() if installed(conn) else None
     if row is None or json.loads(row["identity"]) != selection:
         raise ArchiveError("report_unavailable", "Select an existing report version for this body.")
+    return row
 
 
 def report_assets(conn, selection, report_id):
@@ -660,6 +661,96 @@ def imported_report(conn, record, request):
         "id": uuid4().hex, "kind": "imported", "createdAt": timestamp(), "gameDate": game_date,
         "title": path.stem.replace("_", " "), "document": document, "evidence": evidence,
         "provider": None, "model": None, "assets": [new_asset(suffix[1:], path.name, content, mime, suffix)],
+    }
+
+
+def report_editor(conn, record, request):
+    from report_authoring import editor_draft, json_fields, pdf_text_sections
+
+    _campaign, body, _star, _system, selection, _ready = context(record, request.get("bodyId"))
+    default_title = f"{body['name'] or 'Planetary body'} — Survey report"
+    if request.get("reportId") is None:
+        return editor_draft(default_title=default_title)
+    report_id = report_titles.report_id(request)
+    row = require_report(conn, selection, report_id)
+    title = report_titles.titles(conn, "survey").get(report_id, row["title"])
+    document = json.loads(row["document"] or "{}")
+    if "sections" not in document:
+        for asset in report_assets(conn, selection, report_id):
+            if asset["kind"] not in ("pdf", "json"):
+                continue
+            file = file_row(conn, selection, asset["id"])
+            if sha256(file["payload"]).hexdigest() != file["sha256"]:
+                continue
+            try:
+                if asset["kind"] == "json":
+                    document.update(json_fields(file["payload"], default_title=title))
+                else:
+                    sections, notice = pdf_text_sections(file["payload"])
+                    document.update(sections=sections, manualImportNotice=notice)
+            except ArchiveError:
+                document["manualImportNotice"] = (
+                    "The archived report can be opened or exported. Paste text into this draft to write an editable revision."
+                )
+            if document.get("sections"):
+                break
+    return editor_draft(document, default_title=default_title, display_title=title)
+
+
+def prepare_manual_report(conn, record, request, *, fields, imported=None):
+    from report_authoring import pdf_and_json
+
+    campaign, body, _star, system, selection, _ready = context(record, request.get("bodyId"))
+    source_id = request.get("sourceReportId")
+    source = (require_report(conn, selection, report_titles.report_id({"reportId": source_id}))
+              if source_id is not None else None)
+    previous = json.loads(source["document"] or "{}") if source else {}
+    observations = json.loads(source["evidence"]) if source and source["evidence"] else None
+    kind = "imported" if imported is not None else "manual"
+    body_name = body["name"] or f"Body #{body['bodyId']}"
+    game_date = source["game_date"] if source else campaign["gameDate"]
+    created_at = timestamp()
+    picture = None
+    artwork_id = previous.get("artworkId")
+    if artwork_id:
+        try:
+            asset = file_row(conn, selection, artwork_id)
+        except ArchiveError as error:
+            if error.code != "file_unavailable":
+                raise
+        else:
+            if asset["kind"] == "artwork" and sha256(asset["payload"]).hexdigest() == asset["sha256"]:
+                picture = asset["payload"]
+    conn.rollback()
+    imprint = branding.allocate_report(record, "dossier", previous.get("classification"))
+    brand = imprint["branding"]
+    evidence = selection | {"bodyName": body_name, "systemName": system["name"], "gameDate": game_date}
+    evidence.update(previous.get("evidence") or {})
+    document = {
+        **imprint, **fields, "schemaVersion": 1, "mode": kind, "provider": kind,
+        "reportType": "Planetary dossier", "bodyId": selection["bodyId"],
+        "systemId": selection["systemId"], "starId": selection["starId"],
+        "subtitle": f"{body_name} · {system['name']}", "gameDate": game_date,
+        "issuer": brand["name"] or "Galactic Exploration Archive",
+        "directorate": brand["department"] or brand["organisation"] or "Planetary Survey Directorate",
+        "archiveIdentity": selection, "generatedAtUtc": created_at,
+        "evidence": evidence,
+        "provenance": {"composition": "Imported report" if imported is not None else "Manually authored report"},
+    }
+    if previous.get("baseline"):
+        document["baseline"] = previous["baseline"]
+    if observations:
+        document["archiveObservations"] = observations
+    if source_id is not None:
+        document["sourceReportId"] = source_id
+    if picture is not None:
+        document["artworkId"] = artwork_id
+    if imported is not None and imported.notice:
+        document["manualImportNotice"] = imported.notice
+    assets = pdf_and_json(document, picture=picture, emblem=branding.emblem_bytes(record), imported=imported)
+    return selection, {
+        "id": uuid4().hex, "kind": kind, "createdAt": created_at, "gameDate": game_date, "title": fields["title"],
+        "provider": kind, "model": None, "document": document, "evidence": observations, "assets": assets,
     }
 
 

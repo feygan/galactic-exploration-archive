@@ -10,6 +10,7 @@ import branding
 import dossier
 import naval_art_roles
 import naval_report_choices as presets
+import report_authoring
 import report_titles
 import ship_story
 from archive_labels import filename
@@ -106,7 +107,10 @@ def report_manifest(conn, record, scope, label, current):
             "reportTheme": document.get("reportTheme"), "reportStyle": document.get("reportStyle"),
             "reportThemeLabel": document.get("reportThemeLabel"), "reportStyleLabel": document.get("reportStyleLabel"),
             "navalRoles": document.get("navalRoles"), "navalRoleLabels": document.get("navalRoleLabels"),
-            "provider": document["provider"], "model": document.get("model"), "canIllustrateRevision": True,
+            "provider": document["provider"], "model": document.get("model"),
+            "authoredFromReportId": document.get("authoredFromReportId"),
+            "manualImportNotice": document.get("manualImportNotice"),
+            "canIllustrateRevision": document["provider"] != "imported" or bool(document["sections"]),
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
             "files": [dossier.asset_manifest(file) for file in files],
         })
@@ -134,6 +138,8 @@ def prepare(conn, record, request):
     if report_rows(conn, scope) and request.get("confirmRegeneration") is not True:
         raise ArchiveError("regeneration_confirmation_required", "Approve a new report revision before generating it.")
     original = report_document(conn, scope, source_id) if source_id is not None else None
+    if original and original["provider"] == "imported" and not original["sections"]:
+        raise ArchiveError("input_invalid", "Write an editable revision before illustrating this imported PDF.")
     artwork_id = request.get("artworkId")
     class_id = original.get("evidence", {}).get("classId") if original is not None else label["classId"]
     picture = artwork.selected_image(conn, record, "ship", scope[2], artwork_id, ship_class_id=class_id)
@@ -159,6 +165,8 @@ def prepare(conn, record, request):
     document["targetId"] = document["shipId"] = scope[2]
     if picture:
         document["artworkId"] = artwork_id
+    if document["provider"] in ("manual", "imported"):
+        return scope, document, report_authoring.pdf_and_json(document, picture=picture, emblem=branding.emblem_bytes(record))
     pdf = ship_story.render(document, picture, branding.emblem_bytes(record))
     name = f"{document['title']} {document['gameDate'] or 'Undated'}"
     return scope, document, [

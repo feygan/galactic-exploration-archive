@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.8.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.8.0)
+
+### Write, edit and import reports
+
+- All report types offer **Write report** for a blank document and **Edit report** for a saved revision. Edit the title, headings and paragraphs, then save a new PDF and JSON revision while keeping the earlier files.
+- **Import report** links a PDF, Archive report JSON, plain text or Markdown to the selected subject. Imported PDFs retain their original bytes. Selectable PDF text can be used as a starting point for an editable revision.
+- Manually written and imported prose is stored separately from synced evidence. The planetary dossier retains its separate workflow for checking and linking a verified survey baseline.
+
+[Report writing and imports](https://github.com/feygan/galactic-exploration-archive/blob/v2.8.0/USER-GUIDE.md#write-edit-and-import-reports)
+
 ## [v2.7.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.7.0)
 
 ### Colony and commander artwork

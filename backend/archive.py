@@ -21,6 +21,7 @@ import history_assets
 import naval
 import notes
 import notifications
+import report_authoring
 import search
 import ship_class_artwork
 import ship_class_reports
@@ -28,6 +29,7 @@ import ship_classes
 import ship_data
 import ship_reports
 import stellar_reports
+import subject_authoring
 from exploration import galaxy, map_settings, needs_sync, system_detail, update_map_settings
 from source import ArchiveError, open_snapshot
 
@@ -40,6 +42,18 @@ EMPTY_STATE = {
 ARCHIVE_SCHEMA_VERSION = 1
 ARCHIVE_APPLICATION_ID = 0x47454131
 REPORT_EVIDENCE_VERSION = 2
+AUTHORED_REPORT_SCOPES = {
+    "survey": ("bodyId",), "event": ("eventId",), "stellar": ("systemId", "starId"),
+    "fleet": ("fleetId",), "ship": ("shipId",), "ship-class": ("classId",),
+    "colony": ("colonyId",), "commander": ("commanderId",),
+}
+
+
+def authoring_kind(request):
+    kind = request.get("reportKind")
+    if not isinstance(kind, str) or kind not in AUTHORED_REPORT_SCOPES:
+        raise ArchiveError("input_invalid", "Choose a report type and its archive record.")
+    return kind
 
 
 def purge_asset_previews(root, files):
@@ -821,6 +835,54 @@ class Archive:
             selection, report = dossier.imported_report(conn, record, request)
         return self.save_dossier_result(revision, record, selection, report, is_report=True)
 
+    def reportEditor(self, request):
+        kind = authoring_kind(request)
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            if kind == "survey":
+                return dossier.report_editor(conn, record, request)
+            if kind == "event":
+                return history_assets.editor_draft(conn, record, request)
+            return subject_authoring.draft(conn, record, request)
+
+    def saveManualReport(self, request):
+        kind = authoring_kind(request)
+        return self.save_authored_report(kind, request, report_authoring.write_fields(request))
+
+    def importManualReport(self, request):
+        kind = authoring_kind(request)
+        imported = report_authoring.import_file(request.get("filePath"))
+        return self.save_authored_report(kind, request | {"sourceReportId": None}, imported.fields, imported)
+
+    def save_authored_report(self, kind, request, fields, imported=None):
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            if kind == "survey":
+                scope, result = dossier.prepare_manual_report(conn, record, request, fields=fields, imported=imported)
+            elif kind == "event":
+                module = history_assets
+                scope, document, files = module.prepare_authored(conn, record, request, fields=fields, imported=imported)
+            else:
+                module, scope, document, files = subject_authoring.prepare(conn, record, request, fields=fields, imported=imported)
+        if kind == "survey":
+            manifest = self.save_dossier_result(revision, record, scope, result, is_report=True)
+            return manifest | {"savedReportId": result["id"]}
+        with self.connect(write=True) as conn:
+            self.assert_revision(conn, revision)
+            report_id = module.save(conn, scope, document, files)
+            self.save_record(conn, revision, record)
+            notifications.add(
+                conn, "report-complete", "Report imported" if imported else "Report saved", document["title"],
+                key=report_id, action={
+                    "kind": kind + "-report", "reportId": report_id, "label": "Open report",
+                    **{key: request.get(key) for key in AUTHORED_REPORT_SCOPES[kind]},
+                },
+            )
+            manifest = module.manifest(conn, record, scope if kind == "event" else request)
+            return manifest | {"savedReportId": report_id}
+
     def importArtwork(self, request):
         revision, record = self.read_previous()
         self.require_record(record)
@@ -916,9 +978,11 @@ class Archive:
             self.save_record(conn, revision, record)
             manifest = dossier.read_dossier(conn, record, selection["bodyId"])
             if is_report:
-                notifications.add(conn, "report-complete", "Planetary dossier ready", manifest["bodyName"],
-                    key=manifest["latestReportId"], action={"kind": "dossier", "systemId": record["campaign"]["bodies"][str(selection["bodyId"])]["systemId"],
-                    "bodyId": selection["bodyId"], "reportId": manifest["latestReportId"], "label": "Open dossier"})
+                saved_report_id = result["id"]
+                saved_report = next(item for item in manifest["reports"] if item["id"] == saved_report_id)
+                notifications.add(conn, "report-complete", "Planetary dossier ready", saved_report["title"],
+                    key=saved_report_id, action={"kind": "dossier", "systemId": record["campaign"]["bodies"][str(selection["bodyId"])]["systemId"],
+                    "bodyId": selection["bodyId"], "reportId": saved_report_id, "label": "Open dossier"})
                 notifications.resolve_stale(conn, dossier.stale_reports(conn, record))
             return manifest
 

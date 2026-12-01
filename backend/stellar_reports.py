@@ -153,6 +153,8 @@ def manifest(conn, record, request):
             "createdAt": row["created_at"], "gameDate": document["gameDate"],
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
             "provider": document["provider"], "model": document.get("model"),
+            "authoredFromReportId": document.get("authoredFromReportId"),
+            "manualImportNotice": document.get("manualImportNotice"),
             "files": [dossier.asset_manifest(asset) for asset in files],
         })
     pictures = artwork.manifest(conn, record, target)["artwork"]
@@ -235,12 +237,18 @@ def save(conn, scope, document, assets):
 
 
 def require_report(conn, scope, report_id):
-    exists = table_exists(conn, "stellar_reports") and conn.execute(
-        """SELECT 1 FROM stellar_reports WHERE id = ? AND game_id = ? AND race_id = ? AND system_id = ? AND star_id IS ?""",
+    row = table_exists(conn, "stellar_reports") and conn.execute(
+        """SELECT document FROM stellar_reports WHERE id = ? AND game_id = ? AND race_id = ? AND system_id = ? AND star_id IS ?""",
         (report_id, *scope),
     ).fetchone()
-    if not exists:
+    if not row:
         raise ArchiveError("report_unavailable", "Select an existing report version for this celestial record.")
+    return row
+
+
+def report_document(conn, scope, report_id):
+    report_id = report_titles.report_id({"reportId": report_id})
+    return json.loads(require_report(conn, scope, report_id)["document"])
 
 
 def rename(conn, record, request):

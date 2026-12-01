@@ -10,6 +10,7 @@ import branding
 import colony_creative
 import colony_story
 import dossier
+import report_authoring
 import report_titles
 from archive_labels import filename
 from history import table_exists
@@ -115,7 +116,10 @@ def report_manifest(conn, record, scope, label, current):
             "id": row["id"], "kind": "colony", "title": report_names.get(row["id"], document["title"]),
             "template": document["template"], "createdAt": row["created_at"], "gameDate": document["gameDate"],
             "reportIdentifier": document.get("reportIdentifier"), "classification": document.get("classification"),
-            "provider": document["provider"], "model": document.get("model"), "canIllustrateRevision": True,
+            "provider": document["provider"], "model": document.get("model"),
+            "authoredFromReportId": document.get("authoredFromReportId"),
+            "manualImportNotice": document.get("manualImportNotice"),
+            "canIllustrateRevision": document["provider"] != "imported" or bool(document["sections"]),
             "artworkId": document.get("artworkId"), "artworkSourceReportId": document.get("artworkSourceReportId"),
             **{key: document.get("creativeDirection", {}).get(key) for key in ("theme", "biosphere", "reportStyle")},
             "files": [dossier.asset_manifest(file) for file in files],
@@ -143,6 +147,8 @@ def prepare(conn, record, request):
     if report_rows(conn, scope) and request.get("confirmRegeneration") is not True:
         raise ArchiveError("regeneration_confirmation_required", "Approve a new report revision before generating it.")
     original = report_document(conn, scope, source_id) if source_id is not None else None
+    if original and original["provider"] == "imported" and not original["sections"]:
+        raise ArchiveError("input_invalid", "Write an editable revision before illustrating this imported PDF.")
     artwork_id = request.get("artworkId")
     picture = artwork.selected_image(conn, record, "colony", scope[2], artwork_id)
     if original is not None and not picture:
@@ -170,6 +176,8 @@ def prepare(conn, record, request):
     document["targetId"] = document["colonyId"] = scope[2]
     if picture:
         document["artworkId"] = artwork_id
+    if document["provider"] in ("manual", "imported"):
+        return scope, document, report_authoring.pdf_and_json(document, picture=picture, emblem=branding.emblem_bytes(record))
     pdf = colony_story.render(document, picture, branding.emblem_bytes(record))
     name = f"{document['title']} {document['gameDate'] or 'Undated'}"
     return scope, document, [

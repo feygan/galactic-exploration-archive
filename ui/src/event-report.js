@@ -1,4 +1,5 @@
 import { connectReportRename, reportRenameForm } from './report-rename.js';
+import { openReportEditor } from './report-editor.js';
 import { navalRoleFields, navalRoleLabels, navalRolesFromForm } from './naval-role-fields.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
@@ -132,7 +133,8 @@ function reportHistory(record, activeId) {
 
 function reportDocument(record, report, file, subject) {
   const formats = (report.files || []).filter(item => ['application/pdf', 'application/json'].includes(item.mimeType));
-  const method = report.provider === 'openai' ? (report.model || 'OpenAI') : subject === 'event' ? 'Offline template' : 'Offline writing';
+  const methods = { manual: 'Manually written', imported: 'Imported', openai: report.model || 'OpenAI' };
+  const method = methods[report.provider] || (subject === 'event' ? 'Offline template' : 'Offline writing');
   const title = label(subject) + ' report';
   const details = [report.reportIdentifier, styleLabel(record, report), ...presetLabels(record, report),
     method, date(report.gameDate, true), report.classification];
@@ -145,6 +147,7 @@ function reportDocument(record, report, file, subject) {
       '<select id="event-report-format">' + formats.map(item => option(item.id, fileFormat(item), file?.id)).join('') + '</select>' : '') +
     (file ? button('export', 'Export ' + fileFormat(file), 'download') : '') +
     (file?.mimeType === 'application/pdf' ? button('external', 'Open externally', 'external') : '') +
+    (report.canEdit === false ? '' : button('edit-report', 'Edit report', 'rename')) +
     button('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
     button('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
     '</div></header>' +
@@ -231,6 +234,7 @@ function illustratedRevisionForm(report, artwork) {
 }
 
 const eventView = {
+  reportKind: 'event',
   read: 'eventReport',
   generate: 'generateEventReport',
   rename: 'renameEventReport',
@@ -243,6 +247,7 @@ const eventView = {
 };
 
 const stellarView = {
+  reportKind: 'stellar',
   read: 'stellarReport',
   generate: 'generateStellarReport',
   rename: 'renameStellarReport',
@@ -254,6 +259,7 @@ const stellarView = {
 };
 
 const fleetView = {
+  reportKind: 'fleet',
   read: 'fleetReport',
   generate: 'generateFleetReport',
   rename: 'renameFleetReport',
@@ -267,6 +273,7 @@ const fleetView = {
 };
 
 const shipView = {
+  reportKind: 'ship',
   read: 'shipReport',
   generate: 'generateShipReport',
   rename: 'renameShipReport',
@@ -280,6 +287,7 @@ const shipView = {
 };
 
 const colonyView = {
+  reportKind: 'colony',
   read: 'colonyReport',
   generate: 'generateColonyReport',
   rename: 'renameColonyReport',
@@ -293,6 +301,7 @@ const colonyView = {
 };
 
 const commanderView = {
+  reportKind: 'commander',
   read: 'commanderReport',
   generate: 'generateCommanderReport',
   rename: 'renameCommanderReport',
@@ -306,6 +315,7 @@ const commanderView = {
 };
 
 const shipClassView = {
+  reportKind: 'ship-class',
   read: 'shipClassReport',
   generate: 'generateShipClassReport',
   rename: 'renameShipClassReport',
@@ -347,7 +357,7 @@ export function createColonyReportView(callbacks) {
 }
 
 function createReportView({
-  request, previewFile, saveFile, openExternal, printPdf, onBack, onOpenSystem, onOpenArtwork, onChanged,
+  request, pickFile, previewFile, saveFile, openExternal, printPdf, onBack, onOpenSystem, onOpenArtwork, onChanged,
 }, configuration) {
   let container, scope, listeners, record, selectedId, selectedFile, notice, failed, busy, generationDraft;
   let scopeVersion = 0;
@@ -431,12 +441,13 @@ function createReportView({
       '<div class="dossier-report-toolbar"><p class="dossier-muted">' +
       (record.reports.length ? record.reports.length + (record.reports.length === 1 ? ' report' : ' reports') : 'No reports archived') +
       '</p><div class="event-report-toolbar-actions">' + (gallery ? button('artwork', label(gallery[0]) + ' artwork', 'image') : '') +
+      (typeof pickFile === 'function' && record.canImport !== false ? button('import-report', 'Import report', 'record') : '') +
+      (record.canWrite === false ? '' : button('write-report', 'Write report', 'rename')) +
       button('generate', record.reports.length ? 'Generate another report' : 'Generate report', 'plus',
         'dossier-primary', busy || !mayGenerate() ? ' disabled' : '') + '</div></div>' + generationStatus +
       (report ? '<div class="dossier-report-grid">' + reportDocument(record, report, activeFile(), subjectLabel) +
         reportHistory(record, selectedId) + '</div>' :
-        '<section class="dossier-empty"><span>' + icon('record') + '</span><h3>No ' + subjectLabel + ' report yet</h3>' +
-        (mayGenerate() ? '<p>Generate a report to add it to this ' + subjectLabel + '.</p>' : '') + '</section>') +
+        '<section class="dossier-empty"><span>' + icon('record') + '</span><h3>No ' + subjectLabel + ' report yet</h3></section>') +
       '<dialog class="dossier-dialog" aria-labelledby="event-report-dialog-title" data-event-report-dialog></dialog></div>';
     setNotice(notice, failed);
     if (report) void preview();
@@ -608,6 +619,51 @@ function createReportView({
       (report ? 'Create illustrated revision' : 'Generate ' + subjectLabel + ' report') + '</h3></header>' +
       (report ? illustratedRevisionForm(report, artwork) : generationForm(record, subjectLabel, generationDraft));
     dialog.showModal();
+  }
+
+  function startReportEditor(report = null) {
+    const dialog = find('[data-event-report-dialog]');
+    if (!record || !dialog || dialog.open || (report ? report.canEdit === false : record.canWrite === false)) return;
+    const attempt = scopeVersion;
+    const identity = scope.identity;
+    const target = { ...identity, reportKind: configuration.reportKind };
+    const reportId = report ? { reportId: report.id } : {};
+    const source = report ? { sourceReportId: report.id } : {};
+    void openReportEditor(dialog, {
+      headingId: 'event-report-dialog-title',
+      editing: Boolean(report),
+      errorText,
+      load: () => request('reportEditor', { ...target, ...reportId }),
+      async save(draft) {
+        const result = await request('saveManualReport', { ...target, ...source, ...draft });
+        if (attempt === scopeVersion) {
+          dialog.close();
+          adopt(result, result.latestReportId);
+          draw();
+          setNotice(report ? 'Edited revision saved and set current.' : 'Report saved and set current.');
+          find('[data-event-report-action="edit-report"]')?.focus();
+        }
+        if (onChanged) void Promise.resolve().then(() => onChanged(identity)).catch(() => {});
+      },
+    });
+  }
+
+  function importReport() {
+    if (!record || typeof pickFile !== 'function' || record.canImport === false) return;
+    const attempt = scopeVersion;
+    const identity = scope.identity;
+    void act('Selecting report file.', async () => {
+      const filePath = await pickFile({ kind: 'manual-report' });
+      if (!filePath || attempt !== scopeVersion) return false;
+      setNotice('Importing report.');
+      const result = await request('importManualReport', { ...identity, reportKind: configuration.reportKind, filePath });
+      if (attempt === scopeVersion) {
+        adopt(result, result.latestReportId);
+        draw();
+      }
+      if (onChanged) void Promise.resolve().then(() => onChanged(identity)).catch(() => {});
+      return true;
+    }, 'Report imported and set current.');
   }
 
   function startRename() {
@@ -795,6 +851,9 @@ function createReportView({
       }
       case 'retry': setNotice(); draw(); void load(); break;
       case 'generate': startDialog(); break;
+      case 'write-report': startReportEditor(); break;
+      case 'edit-report': if (activeReport()) startReportEditor(activeReport()); break;
+      case 'import-report': importReport(); break;
       case 'rename-report': startRename(); break;
       case 'delete-report': confirmDelete(); break;
       case 'cancel': find('[data-event-report-dialog]').close(); break;

@@ -18,6 +18,7 @@ const OPERATIONS = new Set([
   "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
+  "reportEditor", "saveManualReport", "importManualReport",
   "events", "eventAction", "dismissEvents", "eventPreferences", "history", "historyMap", "createMilestone",
   "eventReport", "generateEventReport", "deleteEventReport", "deleteDossier",
   "stellarReport", "generateStellarReport", "deleteStellarReport",
@@ -36,6 +37,7 @@ const OPERATIONS = new Set([
 const LONG_OPERATIONS = new Set([
   "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport",
   "generateShipReport", "generateColonyReport", "generateShipClassReport", "generateCommanderReport", "suggestColonyType", "generateRecordArtwork",
+  "saveManualReport", "importManualReport",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
@@ -43,10 +45,12 @@ const ARTIFACT_DELETIONS = new Set([
   "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteArtwork", "deleteRecordArtwork",
 ]);
 const IMPORT_OPERATIONS = new Map([
-  ["importDossier", "report"], ["importArtwork", "artwork"], ["importRecordArtwork", "artwork"]
+  ["importDossier", "report"], ["importManualReport", "manual-report"],
+  ["importArtwork", "artwork"], ["importRecordArtwork", "artwork"]
 ]);
 const PICKER_TYPES = {
   report: { name: "Surveyor report or export", extensions: ["pdf", "json"] },
+  "manual-report": { name: "Report files", extensions: ["pdf", "json", "txt", "md"] },
   artwork: { name: "Archive artwork", extensions: ["png", "jpg", "jpeg", "webp"] },
   emblem: { name: "Civilisation emblem", extensions: ["png", "jpg", "jpeg", "webp"] }
 };
@@ -338,9 +342,14 @@ function registerIpc(dataDirectory) {
     checkSender(event);
     const kind = query?.kind;
     const filter = Object.hasOwn(PICKER_TYPES, kind) && PICKER_TYPES[kind];
-    if (!filter) throw new Error("Choose a survey report, data export or image.");
+    if (!filter) throw new Error("Choose a report, data export or image.");
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: { report: "Import an existing survey report or data export", emblem: "Select civilisation emblem" }[kind] || "Import artwork",
+      title: {
+        report: "Import an existing survey report or data export",
+        "manual-report": "Import a report",
+        emblem: "Select civilisation emblem",
+        artwork: "Import artwork"
+      }[kind],
       properties: ["openFile", "dontAddToRecent"],
       filters: [filter]
     });
@@ -430,12 +439,13 @@ function registerIpc(dataDirectory) {
 
   ipcMain.handle("archive:request", async (event, operation, payload) => {
     checkSender(event);
+    const requestLimit = operation === "saveManualReport" ? 4 * 1024 * 1024 : 64000;
     if (
       !OPERATIONS.has(operation) ||
       !payload ||
       typeof payload !== "object" ||
       Array.isArray(payload) ||
-      JSON.stringify(payload).length > 64000
+      JSON.stringify(payload).length > requestLimit
     ) {
       return backendFailure("invalid_request", "This archive action is unavailable.");
     }

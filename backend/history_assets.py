@@ -10,6 +10,7 @@ import branding
 import dossier
 import event_artwork
 import event_reports
+import report_authoring
 import report_titles
 from archive_labels import filename
 from history import event_context, table_exists
@@ -37,6 +38,7 @@ def manifest(conn, record, event_id):
                 "reportIdentifier": data.get("reportIdentifier"), "classification": data.get("classification"),
                 "reportTheme": data.get("reportTheme"), "reportStyle": data.get("reportStyle"),
                 "reportThemeLabel": data.get("reportThemeLabel"), "reportStyleLabel": data.get("reportStyleLabel"),
+                "authoredFromReportId": data.get("authoredFromReportId"), "manualImportNotice": data.get("manualImportNotice"),
                 "canIllustrateRevision": event_artwork.can_illustrate_revision(data),
                 "provider": data["provider"], "model": data["model"], "files": [dossier.asset_manifest(asset) for asset in files],
             })
@@ -99,6 +101,10 @@ def prepare(conn, record, request):
         imprint = branding.allocate_report(record, original["template"], original.get("classification"))
         document = original | {"generatedAtUtc": dossier.timestamp(), "reportIdentifier": imprint["reportIdentifier"],
                                "artworkId": artwork_id, "artworkSourceReportId": source_report["id"]}
+        if document["provider"] in ("manual", "imported"):
+            return event["id"], document, report_authoring.pdf_and_json(
+                document, picture=picture, emblem=branding.emblem_bytes(record),
+            )
         pdf = event_reports.render_event_pdf(document, artwork=picture, emblem=branding.emblem_bytes(record))
         return event["id"], document, report_files(document, pdf)
     provider = request.get("provider", "local")
@@ -119,6 +125,49 @@ def prepare(conn, record, request):
     if picture:
         document["artworkId"] = artwork_id
     return event["id"], document, report_files(document, result["pdf"])
+
+
+def editor_draft(conn, record, request):
+    event = event_context(conn, record, request.get("eventId"))
+    source = event_artwork.saved_report(conn, event["id"], request.get("reportId"))
+    return report_authoring.editor_draft(
+        source["document"] if source else None,
+        default_title=event["title"], display_title=source["title"] if source else None,
+    )
+
+
+def prepare_authored(conn, record, request, *, fields, imported=None):
+    event = event_context(conn, record, request.get("eventId"))
+    source = event_artwork.saved_report(conn, event["id"], request.get("sourceReportId"))
+    original = source["document"] if source else {}
+    template = event_reports.select_template(event, original.get("template"))
+    artwork_id = original.get("artworkId")
+    try:
+        picture = artwork.selected_image(conn, record, "event", event["id"], artwork_id)
+    except ArchiveError as exc:
+        if exc.code != "file_unavailable":
+            raise
+        picture = None
+    conn.rollback()
+    imprint = branding.allocate_report(record, template, original.get("classification"))
+    if not original:
+        campaign = record["campaign"] | {"raceId": record["settings"]["raceId"]}
+        original = event_reports.prepare_event_report(event=event, campaign=campaign, template=template)
+    document = original | imprint | fields | {
+        "headline": fields["title"], "provider": "imported" if imported else "manual", "model": None,
+        "generatedAtUtc": dossier.timestamp(), "artworkId": artwork_id if picture else None,
+        "provenance": {
+            "observations": original.get("provenance", {}).get("observations"),
+            "composition": "Imported report" if imported else "Manually written report",
+        },
+    }
+    document.pop("manualImportNotice", None)
+    if imported and imported.notice:
+        document["manualImportNotice"] = imported.notice
+    if source:
+        document["authoredFromReportId"] = source["id"]
+    files = report_authoring.pdf_and_json(document, picture=picture, emblem=branding.emblem_bytes(record), imported=imported)
+    return event["id"], document, files
 
 
 def report_files(document, pdf):
@@ -154,6 +203,7 @@ def save(conn, event_id, document, assets):
             asset["id"], report_id, asset["kind"], asset["name"], asset["mimeType"], asset["suffix"],
             asset["createdAt"], sha256(payload).hexdigest(), payload,
         ))
+    return report_id
 
 
 def file(conn, record, archive_dir, request):

@@ -1,11 +1,12 @@
 import { showArtworkManagementDialog } from './artwork-management.js';
 
 import { connectReportRename, reportRenameForm } from './report-rename.js';
+import { openReportEditor } from './report-editor.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const styles = ['Scientific survey plate', 'Orbital panorama', 'Terrain cutaway'];
-const reports = { initial: 'Initial survey', resurvey: 'Resurvey', imported: 'Imported report' };
+const reports = { initial: 'Initial survey', resurvey: 'Resurvey', imported: 'Imported report', manual: 'Manually written' };
 const printPageLimit = 40;
 
 const icons = {
@@ -153,6 +154,7 @@ function documentMarkup(report, activeFile) {
         ((report.files || []).length > 1 ? '<select data-dossier-file aria-label="Report format">' + fileOptions + '</select>' : '') +
         command('export', actionFile, 'download', '', activeFile ? '' : ' disabled') +
         command('external', 'Open externally', 'external', '', activeFile ? '' : ' disabled') +
+        command('edit-report', 'Edit report', 'rename') +
         command('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
         command('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
       '</div></header>' +
@@ -340,7 +342,7 @@ export function createDossierView({
   function adopt(data, selectCurrent = false, selectNewestImage = false) {
     record = { reports: [], artwork: [], ...data };
     if (selectCurrent || !record.reports.some(report => report.id === selectedReportId)) {
-      selectedReportId = record.latestReportId || record.reports[0]?.id || null;
+      selectedReportId = record.savedReportId || record.latestReportId || record.reports[0]?.id || null;
       selectedFileId = mainFile(activeReport())?.id || null;
     }
     if (!activeFile()) selectedFileId = mainFile(activeReport())?.id || null;
@@ -369,12 +371,14 @@ export function createDossierView({
     const reportPanel = '<div class="dossier-report-toolbar">' +
       '<p class="dossier-muted">' + (record.reports.length ? record.reports.length.toLocaleString('en-GB') +
         (record.reports.length === 1 ? ' report' : ' reports') : 'No survey reports yet') + '</p>' +
-      '<div>' + command('import-report', 'Link existing report', 'upload') +
+      '<div>' + command('write-report', 'Write report', 'rename') +
+        command('import-manual-report', 'Import report', 'upload') +
+        command('import-report', 'Link archived survey', 'upload', 'dossier-quiet') +
         command('generate-report', generateLabel, 'spark', 'dossier-primary', unavailable) + '</div></div>' +
       (report ? '<div class="dossier-report-grid">' + documentMarkup(report, activeFile()) + reportList(record, selectedReportId) + '</div>' :
         '<section class="dossier-empty"><span>' + icon('book', 29) + '</span><h3>No survey report linked</h3>' +
-        '<p>' + (unavailable ? 'Link an existing report here or sync to generate a new one when survey evidence is available.' :
-          'Generate a report from this body’s visible Aurora data or link an existing report.') + '</p></section>');
+        '<p>' + (unavailable ? 'Write or import a report here. Sync to generate one when survey evidence is available.' :
+          'Write a report, import one from a file, or generate one from visible Aurora data.') + '</p></section>');
     root.innerHTML = '<div class="dossier-page">' +
       '<header class="dossier-shell-top">' + command('back', 'Back to body', 'arrow', 'dossier-quiet') + '</header>' +
       overviewMarkup(record) + statusMarkup(record) +
@@ -643,9 +647,9 @@ export function createDossierView({
 
   function confirmReportImport(filePath) {
     const name = String(filePath).split(/[\\/]/).pop();
-    showDialog('Link existing report', '<form data-dossier-import-form class="dossier-dialog-form">' +
+    showDialog('Link archived survey', '<form data-dossier-import-form class="dossier-dialog-form">' +
       '<p>Link <strong>' + escape(name) + '</strong> to <strong>' + escape(record.bodyName) + '</strong>?</p>' +
-      '<p class="dossier-muted">The archive keeps a copy of the report with this body’s records.</p>' +
+      '<p class="dossier-muted">The archive keeps a copy and checks for a matching, verified survey baseline.</p>' +
       '<footer class="dossier-dialog-actions">' + command('cancel-dialog', 'Cancel', '', '') +
       '<button type="submit" class="dossier-button dossier-primary">' + icon('upload') + '<span>Link report</span></button></footer></form>');
     const form = find('[data-dossier-import-form]');
@@ -655,6 +659,40 @@ export function createDossierView({
       closeDialog();
       void mutate('importDossier', { filePath, confirmLink: true }, 'Linking existing report…', 'Report linked.');
     }, { once: true });
+  }
+
+  function startReportEditor(editing) {
+    const dialog = find('[data-dossier-dialog]');
+    const reportId = editing ? activeReport()?.id : null;
+    if (!dialog || dialog.open || (editing && !reportId)) return;
+    const candidate = scopeVersion;
+    const target = { reportKind: 'survey', bodyId: scope.bodyId };
+    openReportEditor(dialog, {
+      headingId: 'dossier-dialog-title',
+      editing,
+      errorText,
+      load: () => request('reportEditor', reportId ? { ...target, reportId } : target),
+      async save(fields) {
+        if (!scopesMatch(candidate) || operation) return;
+        operation = 'Saving report.';
+        root.setAttribute('aria-busy', 'true');
+        try {
+          const payload = { ...target, ...fields, ...(reportId ? { sourceReportId: reportId } : {}) };
+          const data = await request('saveManualReport', payload);
+          if (!scopesMatch(candidate)) return;
+          adopt(data, true);
+          closeDialog();
+          message('Report saved.');
+          draw();
+          find('[data-dossier-report][aria-pressed="true"]')?.focus();
+        } finally {
+          if (scopesMatch(candidate)) {
+            root.removeAttribute('aria-busy');
+            operation = '';
+          }
+        }
+      },
+    });
   }
 
   function startReportRename() {
@@ -723,12 +761,14 @@ export function createDossierView({
     if (operation || typeof pickFile !== 'function') return;
     const candidate = scopeVersion;
     let path;
-    await runAction('Selecting ' + (kind === 'report' ? 'an existing report…' : 'an image…'), async () => {
+    await runAction('Selecting ' + (kind === 'artwork' ? 'an image…' : 'a report…'), async () => {
       path = await pickFile({ kind });
     });
     if (!path || !scopesMatch(candidate)) return;
     if (kind === 'report') confirmReportImport(path);
-    else await mutate('importArtwork', { filePath: path }, 'Importing image…', 'Image linked.');
+    else if (kind === 'manual-report') {
+      await mutate('importManualReport', { reportKind: 'survey', filePath: path }, 'Importing report.', 'Report imported.');
+    } else await mutate('importArtwork', { filePath: path }, 'Importing image…', 'Image linked.');
   }
 
   async function mutate(method, payload, status, success) {
@@ -811,11 +851,20 @@ export function createDossierView({
       case 'rename-report':
         startReportRename();
         break;
+      case 'write-report':
+        startReportEditor(false);
+        break;
+      case 'edit-report':
+        startReportEditor(true);
+        break;
       case 'delete-report':
         confirmReportDelete();
         break;
       case 'import-report':
         void chooseFile('report');
+        break;
+      case 'import-manual-report':
+        void chooseFile('manual-report');
         break;
       case 'import-artwork':
         void chooseFile('artwork');

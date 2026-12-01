@@ -22,6 +22,7 @@ OPERATIONS = (
     "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
     "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
+    "reportEditor", "saveManualReport", "importManualReport",
     "renameDossier", "renameArtwork", "deleteArtwork",
     "events", "eventAction", "dismissEvents", "eventPreferences", "history", "historyMap", "createMilestone",
     "eventReport", "generateEventReport", "eventReportFile", "deleteEventReport", "deleteDossier", "renameEventReport",

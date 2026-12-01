@@ -238,6 +238,74 @@ class DossierStorageTest(unittest.TestCase):
         result = self.generate("resurvey", confirmRegeneration=True)
         self.assertEqual(self.document(result["reports"][0]["files"])["baseline"], baseline)
 
+    def test_manual_reports_keep_the_original_revision_and_verified_baseline(self):
+        from pypdf import PdfReader
+
+        scope = {"bodyId": 100, "reportKind": "survey"}
+        draft = self.archive.reportEditor(scope)["draft"]
+        self.assertEqual(draft["sections"], [])
+        authored = {
+            "title": "Day shift notes",
+            "sections": [{"title": "", "paragraphs": ["A manually written field note."]}],
+        }
+        manual = self.archive.saveManualReport(scope | authored)
+        [manual_report] = manual["reports"]
+        self.assertEqual(manual["savedReportId"], manual_report["id"])
+        self.assertEqual(manual_report["provider"], "manual")
+        self.assertFalse(manual["baselineAvailable"])
+        self.assertNotIn("baseline", self.document(manual_report["files"]))
+
+        initial = self.generate(confirmRegeneration=True)["reports"][0]
+        first_doc = self.document(initial["files"])
+        with closing(sqlite3.connect(self.source)) as game:
+            game.execute("UPDATE FCT_Game SET GameTime = 432000")
+            game.commit()
+        self.archive.sync({})
+        updated_game = self.source.read_bytes()
+        later = self.generate("resurvey", confirmRegeneration=True)["reports"][0]
+        first_draft = self.archive.reportEditor(scope | {"reportId": initial["id"]})["draft"]
+        self.assertEqual(first_draft["sections"][0]["paragraphs"], first_doc["sections"][0]["paragraphs"])
+        revised = self.archive.saveManualReport(scope | authored | {"sourceReportId": initial["id"]})
+        self.assertEqual(revised["latestReportId"], later["id"])
+        revision = next(report for report in revised["reports"] if report["id"] == revised["savedReportId"])
+        document = self.document(revision["files"])
+        self.assertEqual(document["baseline"], first_doc["baseline"])
+        self.assertEqual(document["archiveObservations"], first_doc["archiveObservations"])
+        self.assertEqual(document["sourceReportId"], initial["id"])
+        self.assertEqual(revision["gameDate"], initial["gameDate"])
+        self.assertEqual(self.document(initial["files"]), first_doc)
+        asset = next(file for file in revision["files"] if file["kind"] == "pdf")
+        result = self.archive.dossierFile({"bodyId": 100, "fileId": asset["id"]})
+        text = "\n".join(page.extract_text() for page in PdfReader(result["path"]).pages)
+        self.assertIn("Day shift notes", text)
+        self.assertIn("A manually written field note.", text)
+        self.assertNotIn(first_doc["sections"][0]["paragraphs"][0], text)
+        self.assertEqual(self.source.read_bytes(), updated_game)
+
+    def test_imported_pdf_and_legacy_link_both_open_in_the_editor(self):
+        from reportlab.pdfgen.canvas import Canvas
+
+        source = self.root / "Observatory notes.pdf"
+        pdf = Canvas(str(source))
+        pdf.drawString(50, 700, "Keep this paragraph from the original PDF.")
+        pdf.save()
+        scope = {"bodyId": 100, "reportKind": "survey"}
+        existing = self.archive.importDossier({"bodyId": 100, "filePath": str(source), "confirmLink": True})
+        legacy = existing["reports"][0]
+        legacy_draft = self.archive.reportEditor(scope | {"reportId": legacy["id"]})["draft"]
+        self.assertIn("Keep this paragraph", legacy_draft["sections"][0]["paragraphs"][0])
+
+        result = self.archive.importManualReport(scope | {"filePath": str(source)})
+        imported = next(report for report in result["reports"] if report["id"] == result["savedReportId"])
+        self.assertEqual(imported["kind"], "imported")
+        self.assertFalse(result["baselineAvailable"])
+        pdf_file = next(file for file in imported["files"] if file["kind"] == "pdf")
+        path = self.archive.dossierFile({"bodyId": 100, "fileId": pdf_file["id"]})["path"]
+        self.assertEqual(Path(path).read_bytes(), source.read_bytes())
+        draft = self.archive.reportEditor(scope | {"reportId": imported["id"]})["draft"]
+        self.assertEqual(draft["sections"], legacy_draft["sections"])
+        self.assertEqual(self.source.read_bytes(), self.original)
+
 
 if __name__ == "__main__":
     unittest.main()

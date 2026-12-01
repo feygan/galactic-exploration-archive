@@ -31,7 +31,7 @@ const generationOperations = new Set([
 ]);
 const alertOperations = new Set([
   ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteFleetReport', 'deleteShipReport', 'deleteStellarReport',
-  'deleteColonyReport', 'deleteCommanderReport', 'deleteShipClassReport',
+  'deleteColonyReport', 'deleteCommanderReport', 'deleteShipClassReport', 'saveManualReport', 'importManualReport',
 ]);
 const shipBackLabels = {
   naval: 'Back to ship roster', 'ship-class': 'Back to ship class', commanders: 'Back to commander',
@@ -152,6 +152,7 @@ async function refreshArchiveState() {
 }
 
 const reportFiles = {
+  pickFile: options => window.archive.pickFile(options),
   previewFile: options => window.archive.previewFile(options),
   saveFile: options => window.archive.saveFile(options),
   openExternal: options => window.archive.openExternal(options),
@@ -184,7 +185,6 @@ const colonies = createColoniesView({
 });
 const dossier = createDossierView({
   request,
-  pickFile: options => window.archive.pickFile(options),
   ...reportFiles,
   onClose: ({ systemId = view.systemId, bodyId = view.bodyId } = {}) => openSystem(systemId, bodyId),
 });
@@ -225,7 +225,7 @@ const shipClassReport = createShipClassReportView({
   onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
 });
 const artwork = createArtworkView({
-  request, ...reportFiles, pickFile: options => window.archive.pickFile(options),
+  request, ...reportFiles,
   onBack: backFromArtwork, onOpenSystem: openSystem, onUseInReport: useArtworkInReport,
 });
 const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem });
