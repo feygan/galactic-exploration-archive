@@ -74,7 +74,9 @@ function entries(model, view) {
   const matching = [...model.byId.values()].filter(event => {
     if (view.tab === 'inbox' && !model.suggestedIds.has(event.id)) return false;
     if (view.tab === 'reviewed' && (model.suggestedIds.has(event.id) || event.inboxStatus === 'filtered-unassigned')) return false;
-    return (!view.category || event.kind === view.category) &&
+    const terraformingTerrain = view.category === 'terraforming' && event.kind === 'terrain' &&
+      event.evidence?.terraformingRelated === true;
+    return (!view.category || event.kind === view.category || terraformingTerrain) &&
       (!view.systemId || String(event.systemId) === view.systemId);
   });
   return matching.sort((left, right) => String(right.gameDate ?? '').localeCompare(String(left.gameDate ?? '')) ||

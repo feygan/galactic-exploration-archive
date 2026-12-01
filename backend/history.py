@@ -23,6 +23,7 @@ CATEGORIES = {
     "commander-health": "Commander health",
     "mineral-exhaustion": "Minerals exhausted",
     "ship-construction": "Ship construction",
+    "terraforming": "Terraforming",
     "terrain": "Terrain changes",
     "contact": "Alien race reports",
     "combat": "Combat records",
@@ -222,8 +223,10 @@ def filters(request, record):
 
 def matches(item, view_filters):
     category, system_id, start, end = view_filters
+    terraforming_terrain = (category == "terraforming" and item["kind"] == "terrain"
+                            and item["evidence"].get("terraformingRelated") is True)
     return (
-        (not category or item["kind"] == category)
+        (not category or item["kind"] == category or terraforming_terrain)
         and (system_id is None or item["systemId"] == system_id)
         and (not start or item["gameDate"] >= start)
         and (not end or item["gameDate"] <= end)

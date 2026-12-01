@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 
-from archive import Archive
+from archive import Archive, NAVIGATION_IDS
 from source import ArchiveError
 
 
@@ -132,6 +132,22 @@ class ArchiveTest(unittest.TestCase):
         modified = self.archive.settings({"appearance": {"reduceMotion": True}})
         self.assertTrue(modified["settings"]["appearance"]["reduceMotion"])
         self.assertEqual(modified["syncSummary"], baseline["syncSummary"])
+
+    def test_sidebar_order_survives_restart_and_sync(self):
+        initial = self.archive.setup(self.request)
+        self.assertNotIn("navigationOrder", initial["settings"])
+        ordered = list(reversed(NAVIGATION_IDS))
+        saved = self.archive.settings({"navigationOrder": ordered})
+        self.assertEqual(saved["settings"]["navigationOrder"], ordered)
+        reopened = Archive(self.archive.file.parent)
+        self.assertEqual(reopened.state({})["settings"]["navigationOrder"], ordered)
+        self.evolve_save()
+        self.assertEqual(reopened.sync({})["settings"]["navigationOrder"], ordered)
+        for invalid in (None, ordered[:-1], [ordered[0], *ordered[:-1]], [*ordered[:-1], "unknown"]):
+            with self.subTest(order=invalid), self.assertRaises(ArchiveError) as raised:
+                reopened.settings({"navigationOrder": invalid})
+            self.assertEqual(raised.exception.code, "input_invalid")
+        self.assertEqual(reopened.state({})["settings"]["navigationOrder"], ordered)
 
     def test_explorer_builds_multistar_names_and_withholds_hidden_objects(self):
         with closing(sqlite3.connect(self.source)) as source:

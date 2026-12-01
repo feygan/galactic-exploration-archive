@@ -1,5 +1,18 @@
 # Changelog
 
+## [v2.10.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.10.0)
+
+### Terraforming events
+
+- Sync imports logged gas addition and removal milestones, gases removed from the atmosphere, breathable-atmosphere notices, and ice sheets freezing or melting. Events and timeline filters group those entries with terrain changes linked to terraforming.
+- The first sync after updating brings in matching entries still in Aurora's player log. Existing terrain reports, notes, and review decisions are preserved.
+
+### Sidebar order
+
+- Reorder the sidebar by dragging entries or using the move buttons. Save the layout between launches or reset it to the default.
+
+[Terraforming events](https://github.com/feygan/galactic-exploration-archive/blob/v2.10.0/USER-GUIDE.md#follow-terraforming-events) · [Reorder the sidebar](https://github.com/feygan/galactic-exploration-archive/blob/v2.10.0/USER-GUIDE.md#reorder-the-sidebar)
+
 ## [v2.9.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.9.0)
 
 ### Terraforming Assistant

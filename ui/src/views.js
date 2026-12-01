@@ -27,6 +27,8 @@ const iconPaths = {
   back: '<path d="M20 12H4m6-6-6 6 6 6"/>',
   up: '<path d="m6 14 6-6 6 6"/>',
   down: '<path d="m6 10 6 6 6-6"/>',
+  reorder: '<path d="M4 6h8m-8 6h8m-8 6h8m5-14v16m-3-13 3-3 3 3m-6 10 3 3 3-3"/>',
+  grip: '<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/>',
   check: '<path d="m5 12 5 5L19 7"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   database: '<ellipse cx="12" cy="5.8" rx="7.5" ry="3.2"/><path d="M4.5 5.8v12.4c0 1.8 3.4 3.3 7.5 3.3s7.5-1.5 7.5-3.3V5.8m-15 6.2c0 1.8 3.4 3.3 7.5 3.3s7.5-1.5 7.5-3.3"/>',
@@ -119,6 +121,12 @@ const pages = {
   settings: { title: 'Settings', label: 'Settings', icon: 'settings' },
 };
 
+export function navigationOrder(saved) {
+  const order = new Set(Array.isArray(saved) ? saved.filter(id => typeof id === 'string' && Object.hasOwn(pages, id)) : []);
+  for (const id of Object.keys(pages)) order.add(id);
+  return [...order];
+}
+
 function button(action, label, iconName, className = '', attributes = '') {
   return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${iconName ? icon(iconName, 17) : ''}<span>${label}</span></button>`;
 }
@@ -161,15 +169,24 @@ export function apiCreditDisplay(balance) {
   };
 }
 
-function sidebar(state, page, apiCredits) {
+export function sidebar(state, page, apiCredits) {
   const name = state.settings?.branding?.name || state.identity?.raceTitle || state.identity?.raceName || 'Campaign';
   const unread = state.unreadNotifications || 0;
   const credits = apiCreditDisplay(apiCredits);
+  const order = navigationOrder(state.settings?.navigationOrder);
   return `<aside class="sidebar">
     <div class="brand">${mark()}<span>Galactic Exploration<br><strong>Archive</strong></span></div>
-    <nav class="nav" aria-label="Archive sections">
-      ${Object.entries(pages).map(([id, item]) => `<button type="button" class="nav-item${item.subItem ? ' nav-sub-item' : ''}" data-action="navigate" data-page="${id}" aria-label="${item.label}${id === 'notifications' && unread ? `, ${unread} unread` : ''}" title="${item.label}" ${page === id ? 'aria-current="page"' : ''}>${icon(item.icon, 19)}<span>${item.label}</span>${id === 'notifications' && unread ? `<span class="notification-count" aria-hidden="true">${number(unread)}</span>` : ''}</button>`).join('')}
-    </nav>
+    <div class="sidebar-navigation">
+      ${button('reorder-navigation', 'Reorder navigation', 'reorder', 'nav-order-control',
+        'aria-label="Reorder navigation" title="Reorder navigation" aria-haspopup="dialog"')}
+      <nav class="nav" aria-label="Archive sections">
+        ${order.map((id, index) => {
+          const item = pages[id];
+          const subItem = item.subItem && order[index - 1] === 'naval';
+          return `<button type="button" class="nav-item${subItem ? ' nav-sub-item' : ''}" data-action="navigate" data-page="${id}" aria-label="${item.label}${id === 'notifications' && unread ? `, ${unread} unread` : ''}" title="${item.label}" ${page === id ? 'aria-current="page"' : ''}>${icon(item.icon, 19)}<span>${item.label}</span>${id === 'notifications' && unread ? `<span class="notification-count" aria-hidden="true">${number(unread)}</span>` : ''}</button>`;
+        }).join('')}
+      </nav>
+    </div>
     <div class="sidebar-footer">
       <div class="sidebar-empire" title="${escapeText(name)}">${icon('shield', 18)}<span>${escapeText(name)}</span></div>
       ${button('summary', 'Latest sync summary', 'history', 'button-text', `aria-label="Latest sync summary" title="Latest sync summary" ${state.syncSummary ? '' : 'disabled'}`)}
@@ -610,5 +627,27 @@ export function customise(widgets, busy, error) {
   </div><footer class="dialog-actions">
     ${button('widgets-reset', 'Restore defaults', 'refresh', 'button-text', busy ? 'disabled' : '')}
     ${button('widgets-save', busy ? 'Saving…' : 'Save layout', 'check', 'button-primary', busy ? 'disabled' : '')}
+  </footer>`;
+}
+
+export function reorderNavigation(order, busy, error) {
+  const disabled = busy ? 'disabled' : '';
+  return `${dialogHeading('Reorder navigation', disabled)}<div class="dialog-content">
+    <p>Drag a section or use its arrow buttons to move it.</p>
+    ${notice(error)}
+    <ol class="nav-order-editor">${order.map((id, index) => {
+      const entry = pages[id];
+      return `<li data-nav-order-id="${id}" draggable="${!busy}">
+        <span class="nav-order-item-label">${icon('grip', 18)}<span>${entry.label}</span></span>
+        <div class="reorder-buttons">
+          ${iconButton('navigation-up', `Move ${entry.label} up`, 'up', busy || index === 0 ? 'disabled' : '')}
+          ${iconButton('navigation-down', `Move ${entry.label} down`, 'down', busy || index === order.length - 1 ? 'disabled' : '')}
+        </div>
+      </li>`;
+    }).join('')}</ol>
+  </div><footer class="dialog-actions nav-order-actions">
+    ${button('navigation-reset', 'Reset to default', 'refresh', 'button-text', disabled)}
+    ${button('close-dialog', 'Cancel', '', '', disabled)}
+    ${button('navigation-save', busy ? 'Saving.' : 'Save order', 'check', 'button-primary', disabled)}
   </footer>`;
 }

@@ -6,19 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.9.0**
+**Current release · v2.10.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.9.0/GalacticExplorationArchive-v2.9.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.9.0/GalacticExplorationArchive-v2.9.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.10.0/GalacticExplorationArchive-v2.10.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.10.0/GalacticExplorationArchive-v2.10.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.9.0
+## New in v2.10.0
 
-- Plan terraforming offline using a body's synced atmosphere, your main species, a maximum colony cost, and a water coverage target. Compare gas orders, time estimates, and population capacity. [Terraforming Assistant](USER-GUIDE.md#terraforming-assistant)
-- Enable lore to write a planetary engineering report or illustrate the forecast with the Terraforming artwork gallery. Reports are editable and saved in the body's dossier.
+- Sync to recover gas, atmosphere, ice, and related terrain events still in Aurora's log. Find them together under **Terraforming** in Events and the Historical Archive. [Terraforming events](USER-GUIDE.md#follow-terraforming-events)
+- Rearrange the left sidebar at any time. Drag entries or move them with the arrow buttons, then save the order for future launches. [Reorder the sidebar](USER-GUIDE.md#reorder-the-sidebar)
 
 ## Explore your campaign
 

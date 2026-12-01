@@ -3,6 +3,26 @@
 import re
 
 
+TERRAFORMING_EVENTS = {
+    76: ("Gas Removed", "Atmospheric gas removal reported", "gas-removal-report"),
+    77: ("Terraforming Report", "Terraforming report recorded", "gas-addition-report"),
+    81: ("Ice Sheet Melted", "Ice sheet melted", "ice-melted"),
+    179: ("Breathable Atmosphere", "Atmosphere became breathable", "breathable-atmosphere"),
+    316: ("Ice Sheet Frozen", "Ice sheet froze", "ice-frozen"),
+}
+_GAS_EVENTS = (
+    (77, "gas-addition-target", "Gas addition reached the required level",
+     r"Addition of ([^\r\n]{1,80}?) to the atmosphere of ([^\r\n]{1,160}?) has reached the required level"),
+    (76, "gas-removal-target", "Gas removal reached the required level",
+     r"Removal of ([^\r\n]{1,80}?) from the atmosphere of ([^\r\n]{1,160}?) has reached the required level"),
+    (76, "gas-removed", "All traces of the gas were removed",
+     r"All traces of ([^\r\n]{1,80}?) have been removed from the atmosphere of ([^\r\n]{1,160}?)"),
+)
+_ENVIRONMENT_SITES = {
+    81: r"(?:The )?ice sheet (?:on|of) ([^\r\n]{1,160}?) (?:has )?melted",
+    179: r"(?:The )?atmosphere of ([^\r\n]{1,160}?) (?:is now|has become) breathable",
+    316: r"(?:The )?ice sheet (?:on|of) ([^\r\n]{1,160}?) (?:has )?frozen",
+}
 _RESEARCH_TEAM = re.compile(
     r"A science team led by ([^\r\n]{1,140}?) working on ([^\r\n]{1,140}?) "
     r"has completed research into ([^\r\n]{1,180}?)\.?",
@@ -18,7 +38,9 @@ _MINE_EXPANSION = re.compile(
     re.IGNORECASE,
 )
 _TERRAIN_CHANGE = re.compile(
-    r"(?:(Due to a change in environmental conditions), +)?(?:the )?dominant terrain on "
+    r"(?:(Due to a change in environmental conditions|Due to a loss of atmospheric pressure|"
+    r"Due to terraforming|As a result of terraforming), +)?"
+    r"(?:the )?dominant terrain on "
     r"([^\r\n]{1,140}?) has changed from ([^\r\n]{1,100}?) to ([^\r\n]{1,100}?)\.?",
     re.IGNORECASE,
 )
@@ -36,6 +58,30 @@ def location_label(body, system):
     return ", ".join(value for value in (body, system) if value)
 
 
+def terraforming_detail(source_id, message):
+    catalogue_name, title, outcome = TERRAFORMING_EVENTS[source_id]
+    details = {}
+    report = readable(message)
+    if not report.isprintable() or len(report) > 800:
+        report = ""
+    description = title
+    for event_id, gas_outcome, gas_description, pattern in _GAS_EVENTS:
+        if event_id == source_id and (match := re.fullmatch(pattern + r"[.!]?", report, re.I)):
+            gas, colony = match.groups()
+            details.update(terraformingGas=gas, reportedLocation=colony)
+            outcome, description = gas_outcome, gas_description
+            break
+    if (pattern := _ENVIRONMENT_SITES.get(source_id)) and (match := re.fullmatch(pattern + r"[.!]?", report, re.I)):
+        details["reportedLocation"] = match[1]
+    facts = [fact("Recorded outcome", description)]
+    if gas := details.get("terraformingGas"):
+        facts.append(fact("Atmospheric gas", gas))
+    if report:
+        details["logText"] = report
+    details.update(terraformingOutcome=outcome, recordDetails=facts)
+    return report or f"The player log has an entry marked “{catalogue_name}”.", details
+
+
 def scope_detail(kind, source_id, message, system):
     """Keep exact excerpts only from supported, strictly parsed log templates."""
     if not isinstance(message, str) or len(message) > 800:
@@ -46,17 +92,20 @@ def scope_detail(kind, source_id, message, system):
         match = _TERRAIN_CHANGE.fullmatch(message)
         if match:
             cause, planet, former, later = map(readable, match.groups())
+            terraforming_related = "terraforming" in cause.casefold()
+            stated_cause = "Terraforming" if terraforming_related else cause.casefold().removeprefix("due to ").capitalize()
             facts = [
                 fact("Previous dominant terrain", former), fact("New dominant terrain", later),
             ]
             if cause:
-                facts.append(fact("Cause stated in the event log", "A change in environmental conditions"))
+                facts.append(fact("Cause stated in the event log", stated_cause))
             return (
                 f"The player log recorded a change in dominant terrain on {planet} from {former} to {later}.",
                 {
                     "bodyName": planet, "locationLabel": location_label(planet, system_name), "logText": message,
                     "previousTerrain": former, "newTerrain": later, "recordDetails": facts,
-                    **({"statedCause": "A change in environmental conditions"} if cause else {}),
+                    **({"statedCause": stated_cause} if cause else {}),
+                    **({"terraformingRelated": True} if terraforming_related else {}),
                 },
             )
     if kind == "research":
@@ -127,6 +176,31 @@ def link_mining_history(events):
             earlier = expansion[key]
             if earlier["sourceTime"] < event["sourceTime"]:
                 evidence["relatedRecords"] = [related_record(earlier, provenance="same-player-log-subject")]
+
+
+def link_terraforming_history(events):
+    """Link records at the same known body and instant without inferring causation."""
+    terraforming = {}
+    terrain = []
+    for event in events.values():
+        evidence = event["evidence"]
+        body_id = evidence.get("bodyId")
+        if event["systemId"] is None or body_id is None:
+            continue
+        key = (event["systemId"], body_id, event["sourceTime"])
+        if event["kind"] == "terraforming":
+            terraforming.setdefault(key, []).append(event)
+        elif event["kind"] == "terrain":
+            terrain.append((key, evidence))
+    for key, evidence in terrain:
+        if related := terraforming.get(key):
+            evidence["terraformingRelated"] = True
+            evidence["relatedRecords"] = [
+                related_record(event, provenance="same-time-body-log") | {
+                    "title": TERRAFORMING_EVENTS[event["evidence"]["eventTypeId"]][0],
+                }
+                for event in sorted(related, key=lambda item: item["id"])
+            ]
 
 
 def research_site_context(colony, game_date):

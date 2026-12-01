@@ -61,6 +61,7 @@ ILLUSTRATED_FIELDS = (
     ("colonyName", 110), ("companyName", 110), ("miningOutcome", 120), ("mineral", 65),
     ("productionItem", 130), ("shipName", 95), ("shipClass", 95),
     ("previousTerrain", 75), ("newTerrain", 75), ("statedCause", 130),
+    ("terraformingOutcome", 64), ("terraformingGas", 100),
 )
 
 
@@ -139,8 +140,16 @@ def _scene_direction(evidence):
             "Centre the depleted deposit at the named site and keep the shot on the affected working face. "
             "Continue to show the surrounding site in ordinary operation wherever the record does not document closure."
         )
-    if category in {"terrain", "terraforming"}:
+    if category == "terrain":
         return "Bring the recorded new terrain into the foreground of a ground-level or low aerial view of the named body."
+    if category == "terraforming":
+        outcome = evidence.get("terraformingOutcome")
+        if outcome in {"ice-melted", "ice-frozen"}:
+            return "Show the direction of the recorded ice change through a local surface scene. Keep its scale consistent with the survey evidence."
+        return (
+            "Illustrate the recorded atmospheric milestone through environmental monitoring, with the surveyed landscape as context. "
+            "Use only established terrain, vegetation and atmospheric appearance cues for the world."
+        )
     if category == "production":
         return "Centre the recorded product or industrial milestone at its documented site. Use the assembly floor only when it fits the item."
     if category == "ship-construction":

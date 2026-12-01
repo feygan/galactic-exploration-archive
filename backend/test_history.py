@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from archive import Archive
 from history import unassigned_personnel
-from source import ArchiveError
+from source import ArchiveError, EVENT_TYPES
 from test_archive import make_game_file
 
 
@@ -442,6 +442,70 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(context["Mean surface temperature"], "-36.00 °C")
         [related] = evidence["relatedRecords"]
         self.assertEqual(related["title"], "Breathable Atmosphere")
+        self.assertEqual(self.source.read_bytes(), before)
+
+    def test_terraforming_backfills_standalone_milestones_and_reuses_terrain_events(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                CREATE TABLE FCT_Population (
+                    GameID INTEGER, RaceID INTEGER, PopulationID INTEGER, PopName TEXT, SystemID INTEGER,
+                    SystemBodyID INTEGER, Population REAL
+                );
+                INSERT INTO FCT_Population VALUES (8, 123, 400, 'Cinder', 1, 100, 0.1);
+                INSERT INTO DIM_EventType VALUES (76, 'Gas Removed'), (77, 'Terraforming Report'),
+                    (81, 'Ice Sheet Melted'), (179, 'Breathable Atmosphere'),
+                    (284, 'Change to Dominant Terrain'), (316, 'Ice Sheet Frozen');
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 100, 1, 76, 'All traces of Methane have been removed from the atmosphere of Cinder', 1, 400),
+                    (8, 123, 0, 100, 1, 76, 'All traces of Methane have been removed from the atmosphere of Cinder', 1, 400),
+                    (8, 123, 0, 100, 1, 284, 'Due to a change in environmental conditions, the dominant terrain on Cinder has changed from Regolith Plains to Cold Desert', 1, 400),
+                    (8, 123, 0, 200, 1, 76, 'Removal of Hydrogen from the atmosphere of Cinder has reached the required level', 1, 400),
+                    (8, 123, 0, 300, 1, 77, 'Addition of Argon to the atmosphere of Cinder has reached the required level', 1, 400),
+                    (8, 123, 0, 400, 1, 81, 'Ice sheets have melted in the northern hemisphere of Cinder.', 1, 400),
+                    (8, 123, 0, 500, 1, 316, 'The ice sheet on Cinder has frozen', 1, 400),
+                    (8, 123, 0, 600, 1, 179, 'The atmosphere of Cinder is now breathable', 1, 400),
+                    (8, 123, 0, 700, 1, 284, 'Due to terraforming, the dominant terrain on Cinder has changed from Cold Desert to Temperate Forest', 1, 400),
+                    (8, 123, 0, 800, 1, 284, 'Due to a loss of atmospheric pressure, the dominant terrain on Cinder has changed from Temperate Forest to Regolith Plains', 1, 400),
+                    (8, 123, 1, 100, 1, 77, 'Spacemaster event', 1, 400),
+                    (8, 456, 0, 100, 1, 77, 'Foreign event', 1, 0),
+                    (8, 123, 0, 100, 1, 77, 'An event in an unknown system', 3, 0);
+            """)
+        old_types = {key: event for key, event in EVENT_TYPES.items() if event[0] != "terraforming"}
+        with patch("source.EVENT_TYPES", old_types):
+            self.archive.sync({})
+        old_terrain = self.archive.events({"category": "terrain"})["events"]
+        old_ids = {event["id"] for event in old_terrain}
+        companion = next(event for event in old_terrain if event["evidence"].get("newTerrain") == "Cold Desert")
+        self.archive.eventAction({"eventId": companion["id"], "action": "saveToJournal"})
+        self.archive.eventAction({"eventId": companion["id"], "action": "dismiss"})
+
+        before = self.source.read_bytes()
+        self.archive.sync({})
+        archived = self.archive.events({"category": "terraforming"})
+        events = archived["events"]
+        self.assertEqual(len(events), 8)
+        self.assertEqual({event["id"] for event in self.archive.events({"category": "terrain"})["events"]}, old_ids)
+        by_outcome = {event["evidence"]["terraformingOutcome"]: event for event in events if event["kind"] == "terraforming"}
+        self.assertEqual(set(by_outcome), {"gas-removed", "gas-removal-target", "gas-addition-target",
+                                           "ice-melted", "ice-frozen", "breathable-atmosphere"})
+        self.assertEqual(by_outcome["gas-removed"]["evidence"]["terraformingGas"], "Methane")
+        self.assertEqual(by_outcome["gas-addition-target"]["evidence"]["terraformingGas"], "Argon")
+        self.assertIn("northern hemisphere", by_outcome["ice-melted"]["evidence"]["logText"])
+        self.assertTrue(all(event["bodyId"] == 100 for event in events))
+        by_id = {event["id"]: event for event in events}
+        self.assertEqual(by_id[companion["id"]]["inboxStatus"], "dismissed")
+        self.assertTrue(by_id[companion["id"]]["journal"])
+        self.assertEqual(by_id[companion["id"]]["evidence"]["relatedRecords"][0]["title"], "Gas Removed")
+        explicit = next(event for event in events if event["evidence"].get("newTerrain") == "Temperate Forest")
+        self.assertEqual(explicit["evidence"]["statedCause"], "Terraforming")
+        timeline = self.archive.history({"category": "terraforming"})["timeline"]
+        self.assertEqual({event["id"] for event in timeline}, set(by_id))
+        pending = [event["id"] for event in archived["suggestions"]]
+        self.assertEqual(self.archive.dismissEvents({"eventIds": pending})["dismissedCount"], 7)
+        self.archive.sync({})
+        refreshed = self.archive.events({"category": "terraforming"})
+        self.assertEqual({event["id"] for event in refreshed["events"]}, set(by_id))
+        self.assertFalse(refreshed["suggestions"])
         self.assertEqual(self.source.read_bytes(), before)
 
 

@@ -11,7 +11,10 @@ import sqlite3
 from time import monotonic
 
 from colony_profiles import CAPABILITIES, capabilities_for, profile_for
-from event_context import fact, link_mining_history, location_label, research_site_context, scope_detail, terrain_site_context
+from event_context import (
+    TERRAFORMING_EVENTS, fact, link_mining_history, link_terraforming_history, location_label,
+    research_site_context, scope_detail, terraforming_detail, terrain_site_context,
+)
 from event_people import EventPeople
 
 
@@ -59,6 +62,8 @@ EVENT_TYPES = {
     (292, "retirement"): ("retirement", "Retirement recorded"),
     (211, "civilian mining colony"): ("civilian-colony", "Civilian mining colony event"),
     (284, "change to dominant terrain"): ("terrain", "Dominant terrain changed"),
+    **{(event_id, name.casefold()): ("terraforming", label)
+       for event_id, (name, label, _outcome) in TERRAFORMING_EVENTS.items()},
     (380, "mining colony update"): ("civilian-colony", "Mining colony updated"),
     (147, "new alien race"): ("contact", "New alien race reported"),
     (27, "ship destroyed"): ("ship-destruction", "Ship destruction reported"),
@@ -1009,11 +1014,27 @@ class AuroraSnapshot:
             colony = colonies.get(row["PopulationID"])
             if colony is not None and colony["systemId"] != system_id:
                 colony = None
-            summary, details = log_summary(kind, row["EventType"], row["MessageText"], colony, body_names.get(system_id, {}))
-            recorded, specific = scope_detail(kind, row["EventType"], row["MessageText"], systems.get(system_id))
-            if recorded:
-                summary = recorded
-                details.update(specific)
+            if kind == "terraforming":
+                summary, details = terraforming_detail(row["EventType"], row["MessageText"])
+                specific = details
+            else:
+                summary, details = log_summary(kind, row["EventType"], row["MessageText"], colony, body_names.get(system_id, {}))
+                recorded, specific = scope_detail(kind, row["EventType"], row["MessageText"], systems.get(system_id))
+                if recorded:
+                    summary = recorded
+                    details.update(specific)
+            if kind == "terraforming" or (kind == "terrain" and specific):
+                site = clean_text(details.get("reportedLocation") or details.get("bodyName")).casefold()
+                body = body_names.get(system_id, {}).get(site)
+                if colony and (not site or site in {colony["name"].casefold(), colony["bodyName"].casefold()}):
+                    body = bodies.get(colony["bodyId"])
+                if body:
+                    matching_colony = colony if colony and colony["bodyId"] == body["bodyId"] else None
+                    details.update(bodyId=body["bodyId"], bodyName=body["name"],
+                                   locationLabel=location_label(body["name"], systems[system_id]["name"]))
+                    context = terrain_site_context(body, matching_colony, snapshot_date)
+                    if context:
+                        details["currentContext"] = context
             if kind == "research" and specific:
                 site = details["reportedLocation"].casefold()
                 local_body = body_names.get(system_id, {}).get(site)
@@ -1031,13 +1052,6 @@ class AuroraSnapshot:
                 }
                 if confirmed:
                     details["terrainCatalogue"] = confirmed
-                if colony and details["bodyName"].casefold() in {colony["bodyName"].casefold(), colony["name"].casefold()}:
-                    context = terrain_site_context(bodies.get(colony["bodyId"]), colony, snapshot_date)
-                    if context:
-                        details["currentContext"] = context
-                    supporting = self.related_terrain_reports(game["GameID"], race_id, row, day)
-                    if supporting:
-                        details["relatedRecords"] = supporting
             if kind == "mineral-exhaustion" and details.get("bodyId") is not None:
                 details["locationLabel"] = location_label(details["bodyName"], systems[system_id]["name"])
                 matched_colony = colony if colony and colony["bodyId"] == details["bodyId"] else None
@@ -1046,12 +1060,11 @@ class AuroraSnapshot:
                     details["currentContext"] = context
             details = people.enrich(kind, row, details, colony, systems.get(system_id))
             linked_body = {}
-            if colony and kind not in {"research", "mineral-exhaustion"} and (
+            if colony and kind not in {"research", "mineral-exhaustion", "terraforming"} and (
                 clean_text(details.get("bodyName", colony["bodyName"])).casefold() == colony["bodyName"].casefold()
             ):
                 linked_body = {"bodyId": colony["bodyId"], "bodyName": colony["bodyName"]}
-            # Source rows have no primary key. Retain identity evidence as a
-            # fingerprint, without copying unstructured game messages into the archive.
+            # Source rows have no primary key. Their fingerprint is independent of the event classification.
             identity = json.dumps(tuple(row), ensure_ascii=False, default=str).encode("utf-8")
             event_id = sha256(identity).hexdigest()
             events[event_id] = {
@@ -1064,26 +1077,8 @@ class AuroraSnapshot:
                 },
             }
         link_mining_history(events)
+        link_terraforming_history(events)
         return events
-
-    def related_terrain_reports(self, game_id, race_id, event, day):
-        """List verified same-site contemporaneous records without inferring a cause."""
-        labels = {77: "Terraforming Report", 179: "Breathable Atmosphere"}
-        rows = self.db.execute(
-            """SELECT DISTINCT l.EventType, d.Description FROM FCT_GameLog l
-                 JOIN DIM_EventType d ON d.EventTypeID = l.EventType
-                WHERE l.GameID = ? AND l.RaceID = ? AND l.SMOnly = 0 AND l.SystemID = ?
-                  AND l.PopulationID = ? AND l.Time = ? AND l.EventType IN (77, 179)
-                ORDER BY l.EventType""",
-            (game_id, race_id, event["SystemID"], event["PopulationID"], event["Time"]),
-        )
-        return [
-            {
-                "title": labels[row["EventType"]], "gameDate": day, "provenance": "same-time-owned-body-log",
-                "summary": f"The player log retained a separate {labels[row['EventType']].lower()} entry for the same owned site at the same in-game time.",
-            }
-            for row in rows if clean_text(row["Description"]).casefold() == labels[row["EventType"]].casefold()
-        ]
 
     def read_campaign(self, game_id, race_id):
         from colony_data import read_colony_directory

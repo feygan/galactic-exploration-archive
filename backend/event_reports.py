@@ -52,7 +52,7 @@ REPORT_FOCUS = {
     "settlement-life": (("Colony", "colonyName"), ("World", "bodyName"), ("Recorded activity", "observationType")),
     "industry-and-logistics": (("Output", "productionItem"), ("Operator", "companyName"), ("Mining outcome", "miningOutcome")),
     "ships-and-operations": (("Vessel", "shipName"), ("Class", "shipClass"), ("Duty", "assignmentAtEvent")),
-    "environmental-change": (("World", "bodyName"), ("Previous terrain", "previousTerrain"), ("Updated terrain", "newTerrain")),
+    "environmental-change": (("World", "bodyName"), ("Previous terrain", "previousTerrain"), ("Updated terrain", "newTerrain"), ("Atmospheric gas", "terraformingGas"), ("Recorded milestone", "logEntry")),
     "civic-and-diplomatic": (("Civilisation", "civilisationName"), ("Settlement", "colonyName"), ("Civilian organisation", "companyName")),
     "consequence-and-recovery": (("Recorded outcome", "summary"), ("Health outcome", "healthObservation"), ("Mining outcome", "miningOutcome")),
     "archival-provenance": (("Retained entry", "logEntry"), ("Contemporary account", "eventLead")),
@@ -65,12 +65,12 @@ REPORT_FORMATS = {
     "museum-caption": ("Catalogue account", "compact"), "documentary-feature": ("The documented account", "feature"),
 }
 DEFAULT_STYLES = {
-    "research": "scientific", "terrain": "scientific", "archaeology": "scientific",
+    "research": "scientific", "terrain": "scientific", "terraforming": "scientific", "archaeology": "scientific",
     "construct": "scientific", "survey": "scientific", "planetary-survey": "scientific",
     "combat": "military", "battle": "military", "ship-loss": "military", "ship-destruction": "military",
     "first-contact": "diplomatic", "contact": "diplomatic", "diplomatic": "diplomatic",
     "colony": "colonial", "civilian-colony": "colonial", "colony-observed": "colonial",
-    "colony-established": "colonial", "colony-change": "colonial", "terraforming": "colonial",
+    "colony-established": "colonial", "colony-change": "colonial",
     "colony-population": "colonial", "production": "colonial", "mineral-exhaustion": "colonial",
     "retirement": "military", "commander-health": "military", "ship-construction": "military",
 }
@@ -87,6 +87,7 @@ EVENT_FIELDS = (
     "researchProject", "researchLead", "researchSite", "bodyName", "colonyName", "observationType",
     "companyName", "miningOutcome", "productionItem", "shipName", "shipClass", "commanderName",
     "healthObservation", "mineral", "previousTerrain", "newTerrain", "statedCause", "assignmentAtEvent", "researchField",
+    "terraformingOutcome", "terraformingGas",
 )
 ASSIGNMENT_LABELS = {"assignment at retirement", "assignment prior to death", "assignment prior to retirement",
                      "assignment recorded in the health entry", "current assignment"}

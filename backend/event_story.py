@@ -185,6 +185,7 @@ WRITERS = {
 }
 
 IMPLICATIONS = {
+    "terraforming": "This records a point in the world's environmental history. Later surveys can show how the atmosphere, ice cover and conditions for settlement developed after it.",
     "archaeology": "The recorded site gives a future expedition a place to begin tracing what survived.",
     "contact": "The detection gives diplomats and survey crews a point from which to follow later identifications and communications.",
     "combat": "Later movement and loss records can show whether the reported action altered the situation in this system.",
@@ -209,7 +210,7 @@ def documented_lead(evidence):
         "research": "researchProject", "retirement": "commanderName", "commander-health": "healthObservation",
         "mineral-exhaustion": "mineral", "terrain": "newTerrain", "discovery": "systemName",
         "civilian-colony": "companyName", "colony": "colonyName", "colony-population": "colonyName",
-        "production": "productionItem", "ship-construction": "shipName",
+        "production": "productionItem", "ship-construction": "shipName", "terraforming": "terraformingOutcome",
     }.get(evidence["kind"])
     if subject and evidence.get(subject):
         return offline_story(evidence)[1][0]

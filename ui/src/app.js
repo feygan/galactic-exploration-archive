@@ -1,4 +1,5 @@
-import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, restoreDialog, setup, syncSummary } from './views.js';
+import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, navigationOrder,
+  reorderNavigation, restoreDialog, setup, sidebar, syncSummary } from './views.js';
 import { createGalaxyView } from './galaxy.js';
 import { createSystemView } from './system.js';
 import { createNavalView } from './naval.js';
@@ -25,6 +26,7 @@ const emptyBranding = {
 let state = null;
 let mountedSystemKey = null;
 let creditReadSequence = 0;
+let draggedNavigationId = null;
 const generationOperations = new Set([
   'generateDossier', 'generateEventReport', 'generateFleetReport', 'generateShipReport', 'generateStellarReport',
   'generateArtwork', 'generateRecordArtwork',
@@ -106,6 +108,7 @@ const view = {
   dialogType: '',
   dialogError: '',
   widgets: [],
+  navigationOrder: [],
 };
 
 function exceptionMessage(error) {
@@ -638,6 +641,8 @@ function renderDialog() {
     dialog.innerHTML = syncSummary(state.syncSummary);
   } else if (view.dialogType === 'widgets') {
     dialog.innerHTML = customise(view.widgets, view.busy, view.dialogError);
+  } else if (view.dialogType === 'navigation') {
+    dialog.innerHTML = reorderNavigation(view.navigationOrder, view.busy, view.dialogError);
   } else if (view.dialogType === 'backup-restore') {
     dialog.innerHTML = restoreDialog(view.backupReview, view.busy, view.dialogError);
   }
@@ -649,6 +654,7 @@ function openDialog(type) {
   view.dialogError = '';
   view.dialogType = type;
   if (type === 'widgets') view.widgets = dashboardWidgets(state.settings.widgets);
+  if (type === 'navigation') view.navigationOrder = navigationOrder(state.settings.navigationOrder);
   renderDialog();
   dialog.showModal();
 }
@@ -984,6 +990,69 @@ function moveWidget(id, offset) {
     buttons.find(control => !control.disabled))?.focus();
 }
 
+function closeNavigationDialog() {
+  clearNavigationDrag();
+  endDialog();
+  root.querySelector('[data-action="reorder-navigation"]')?.focus({ preventScroll: true });
+}
+
+async function saveNavigationLayout() {
+  view.busy = 'navigation';
+  view.dialogError = '';
+  renderDialog();
+  try {
+    state = await request('settings', { navigationOrder: view.navigationOrder });
+    const previous = root.querySelector('.sidebar');
+    if (previous) {
+      const active = previous.querySelector('.nav-item[aria-current="page"]')?.dataset.page;
+      const scroll = previous.scrollTop;
+      previous.outerHTML = sidebar(state, active, view.apiCredits);
+      root.querySelector('.sidebar').scrollTop = scroll;
+    }
+    closeNavigationDialog();
+  } catch (error) {
+    view.dialogError = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    if (view.dialogType === 'navigation') {
+      renderDialog();
+      dialog.querySelector('[data-action="navigation-save"]')?.focus();
+    }
+  }
+}
+
+function renderNavigationMove(id, action) {
+  const scroll = dialog.scrollTop;
+  renderDialog();
+  dialog.scrollTop = scroll;
+  const row = dialog.querySelector(`[data-nav-order-id="${id}"]`);
+  (row?.querySelector(`[data-action="${action}"]:not(:disabled)`) ||
+    row?.querySelector('button:not(:disabled)'))?.focus();
+}
+
+function moveNavigationSection(id, offset) {
+  const position = view.navigationOrder.indexOf(id);
+  const destination = position + offset;
+  if (position < 0 || destination < 0 || destination >= view.navigationOrder.length) return;
+  [view.navigationOrder[position], view.navigationOrder[destination]] =
+    [view.navigationOrder[destination], view.navigationOrder[position]];
+  renderNavigationMove(id, offset < 0 ? 'navigation-up' : 'navigation-down');
+}
+
+function clearNavigationDrag() {
+  draggedNavigationId = null;
+  dialog.querySelector('[data-nav-dragging]')?.removeAttribute('data-nav-dragging');
+  dialog.querySelector('[data-nav-drop]')?.removeAttribute('data-nav-drop');
+}
+
+function navigationDropTarget(event) {
+  if (view.dialogType !== 'navigation' || view.busy || !draggedNavigationId) return null;
+  const row = event.target.closest('[data-nav-order-id]');
+  if (!row || row.dataset.navOrderId === draggedNavigationId) return null;
+  const bounds = row.getBoundingClientRect();
+  return { row, after: event.clientY > bounds.top + bounds.height / 2 };
+}
+
 root.addEventListener('input', event => {
   const control = event.target;
   if (!(control instanceof HTMLInputElement)) return;
@@ -1146,6 +1215,9 @@ root.addEventListener('click', event => {
     case 'customise':
       openDialog('widgets');
       break;
+    case 'reorder-navigation':
+      openDialog('navigation');
+      break;
     case 'backup-list':
     case 'backup-create':
     case 'backup-pick':
@@ -1186,7 +1258,8 @@ dialog.addEventListener('click', event => {
   if (!control || view.busy) return;
   switch (control.dataset.action) {
     case 'close-dialog':
-      endDialog();
+      if (view.dialogType === 'navigation') closeNavigationDialog();
+      else endDialog();
       break;
     case 'backup-restore':
       void restoreBackup();
@@ -1213,11 +1286,61 @@ dialog.addEventListener('click', event => {
     case 'widgets-save':
       void saveWidgetLayout();
       break;
+    case 'navigation-up':
+    case 'navigation-down':
+      moveNavigationSection(control.closest('[data-nav-order-id]').dataset.navOrderId,
+        control.dataset.action === 'navigation-up' ? -1 : 1);
+      break;
+    case 'navigation-reset':
+      view.navigationOrder = navigationOrder();
+      renderDialog();
+      dialog.querySelector('[data-action="navigation-reset"]')?.focus();
+      break;
+    case 'navigation-save':
+      void saveNavigationLayout();
+      break;
   }
 });
 
+dialog.addEventListener('dragstart', event => {
+  const row = event.target.closest('[data-nav-order-id]');
+  if (!row || view.dialogType !== 'navigation' || view.busy || !event.dataTransfer) return;
+  draggedNavigationId = row.dataset.navOrderId;
+  event.dataTransfer.setData('text/plain', draggedNavigationId);
+  event.dataTransfer.effectAllowed = 'move';
+  row.setAttribute('data-nav-dragging', '');
+});
+
+dialog.addEventListener('dragover', event => {
+  dialog.querySelector('[data-nav-drop]')?.removeAttribute('data-nav-drop');
+  const target = navigationDropTarget(event);
+  if (!target) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  target.row.dataset.navDrop = target.after ? 'after' : 'before';
+});
+
+dialog.addEventListener('drop', event => {
+  const target = navigationDropTarget(event);
+  if (!target) return;
+  event.preventDefault();
+  const id = draggedNavigationId;
+  const updated = view.navigationOrder.filter(item => item !== id);
+  updated.splice(updated.indexOf(target.row.dataset.navOrderId) + Number(target.after), 0, id);
+  clearNavigationDrag();
+  view.navigationOrder = updated;
+  renderNavigationMove(id, target.after ? 'navigation-down' : 'navigation-up');
+});
+
+dialog.addEventListener('dragend', clearNavigationDrag);
+
 dialog.addEventListener('cancel', event => {
-  if (view.busy) event.preventDefault();
+  if (view.busy) {
+    event.preventDefault();
+  } else if (view.dialogType === 'navigation') {
+    event.preventDefault();
+    closeNavigationDialog();
+  }
 });
 
 void initialise();

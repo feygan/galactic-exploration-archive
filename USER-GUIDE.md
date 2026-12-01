@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.9.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.10.0 interface.
 
 ## Contents
 
@@ -40,6 +40,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Move or replace the database file](#move-or-replace-the-database-file)
 - [Dashboard and navigation](#dashboard-and-navigation)
   - [Move around the Archive](#move-around-the-archive)
+  - [Reorder the sidebar](#reorder-the-sidebar)
   - [Read the campaign snapshot](#read-the-campaign-snapshot)
   - [Customise the dashboard](#customise-the-dashboard)
   - [Review the latest sync](#review-the-latest-sync)
@@ -104,6 +105,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Events](#events)
   - [Inbox and Reviewed](#inbox-and-reviewed)
   - [Where events come from](#where-events-come-from)
+  - [Follow terraforming events](#follow-terraforming-events)
   - [Read the record and its evidence](#read-the-record-and-its-evidence)
   - [Dismiss, restore and ignore suggestions](#dismiss-restore-and-ignore-suggestions)
   - [Pin an event and save a personal note](#pin-an-event-and-save-a-personal-note)
@@ -233,13 +235,17 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 | **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
 | **Colonies** | Your civilisation's settlements, outposts, facilities, colony types, reports, and artwork. |
 | **Naval Organisation** | The selected civilisation's command hierarchy, fleets, and orders from the last successful sync. |
-| **Ship Classes** | Designs, reports, and artwork for the selected civilisation's ship classes. This sits under **Naval Organisation**. |
+| **Ship Classes** | Designs, reports, and artwork for the selected civilisation's ship classes. By default, this sits under **Naval Organisation**. |
 | **Commanders** | Naval and ground force officers, scientists, and administrators with their assignments, career records, reports, and portraits. |
 | **Events** | Imported event records and report suggestions. |
 | **Historical Archive** | The campaign timeline, dated archives, and milestones. |
 | **Search** | Search across the archived records and saved reports. |
 | **Notifications** | The Notification Centre. The number on this item is the unread count. |
 | **Settings** | Campaign settings, reports, OpenAI, API credits, backups, and appearance. |
+
+### Reorder the sidebar
+
+Choose **Reorder navigation** in the sidebar. Drag an entry into place or use its up and down buttons. Choose **Save order** to apply it and keep it for future launches. Use **Reset to default**, then **Save order**, to restore the original layout. **Cancel** discards any changes in the dialog.
 
 ### Read the campaign snapshot
 
@@ -599,7 +605,7 @@ An event report presents a briefing with the date, location, source, and availab
 
 | Report type | Typical use |
 | --- | --- |
-| **Scientific Report** | Research, surveys, terrain changes, and archaeological findings. |
+| **Scientific Report** | Research, surveys, terrain changes, terraforming, and archaeological findings. |
 | **Military Briefing** | Naval operations, ship construction or losses, and commander records. |
 | **Diplomatic Intelligence Record** | First contact and other diplomatic records. |
 | **Colonial Report** | Colonies, population arrivals, industry, and resource changes. |
@@ -729,8 +735,14 @@ Open **Events** in the sidebar to review player-visible records imported during 
 | Source | What it provides |
 | --- | --- |
 | Aurora discovery record | Discovery dates recorded for your selected civilisation. You can see a discovery even if its original announcement has rolled out of Aurora’s event log. |
-| Aurora game log | Supported entries retained in the save for your civilisation. Categories cover research, civilian mining, production, retirement, commander health, mineral exhaustion, ship construction, terrain changes, contacts, combat, ship destruction and archaeology. The archive retains records it has imported on earlier syncs. |
+| Aurora game log | Supported entries retained in the save for your civilisation. Categories cover research, civilian mining, production, retirement, commander health, mineral exhaustion, ship construction, terrain changes, terraforming, contacts, combat, ship destruction and archaeology. The archive retains records it has imported on earlier syncs. |
 | Archive sync comparison | Newly observed colony sites and first observed positive populations detected by comparing supported colony records between syncs. An existing site can have zero population, and a populated site can produce both observations. The in-game date records when the Archive observed it. The first compatible sync establishes the baseline. |
+
+### Follow terraforming events
+
+Select **Terraforming** in **Event type** to find gas addition and removal milestones, gases removed from the atmosphere, breathable-atmosphere notices, and ice sheets freezing or melting. A terrain change appears here if it names terraforming as the cause or shares a world and in-game time with a terraforming entry. It also remains under **Terrain changes**. Use **Timeline** in the Historical Archive to see the same events over the life of the campaign.
+
+Run **Sync** after updating to bring in matching entries still in Aurora's player log. The Archive keeps these once imported. An individual project update can appear here only if Aurora recorded it in the log. Use the [Terraforming Assistant](#terraforming-assistant) to inspect the current project and forecast its progress.
 
 ### Read the record and its evidence
 

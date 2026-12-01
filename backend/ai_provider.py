@@ -509,6 +509,7 @@ def _event_facts(evidence):
             "healthObservation", "colonyName", "companyName", "miningOutcome", "productionItem", "shipName",
             "shipClass", "mineral", "observationType", "previousTerrain", "newTerrain", "statedCause",
             "healthOutcome", "assignmentAtEvent", "personnelAssignmentStatus", "researchField",
+            "terraformingOutcome", "terraformingGas",
         ),
         number_fields=("ageYears", "miningComplexes"),
         flag_fields=("allDepositsExhausted",),

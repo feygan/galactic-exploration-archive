@@ -36,6 +36,8 @@ from source import ArchiveError, open_snapshot
 
 
 WIDGET_IDS = ("exploration", "survey", "discoveries", "events", "suggestions", "reports", "notifications")
+NAVIGATION_IDS = ("dashboard", "map", "system", "colonies", "terraforming", "naval", "ship-class",
+                  "commanders", "events", "history", "search", "notifications", "settings")
 EMPTY_STATE = {
     "configured": False, "settings": None, "identity": None, "dashboard": None, "syncSummary": None,
     "eventCategories": history.categories(None), "unreadNotifications": 0,
@@ -101,6 +103,13 @@ def validate_widgets(value):
     elif known:
         raise ArchiveError("input_invalid", "Provide an order and visibility setting for each dashboard widget.")
     return ordered
+
+
+def validate_navigation_order(order):
+    if (not isinstance(order, list) or len(order) != len(NAVIGATION_IDS)
+            or any(not isinstance(item, str) for item in order) or set(order) != set(NAVIGATION_IDS)):
+        raise ArchiveError("input_invalid", "Include each sidebar section once when saving its order.")
+    return order
 
 
 def prefer_bool_setting(settings, request, key, field):
@@ -1163,6 +1172,8 @@ class Archive:
             settings["backups"] = backup.validate_preferences(request["backups"], settings.get("backups"))
         if "widgets" in request:
             settings["widgets"] = validate_widgets(request["widgets"])
+        if "navigationOrder" in request:
+            settings["navigationOrder"] = validate_navigation_order(request["navigationOrder"])
         if "dossier" in request:
             dossier.change_preferences(settings, request["dossier"])
         prefer_bool_setting(settings, request, "appearance", "reduceMotion")
