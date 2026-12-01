@@ -46,6 +46,7 @@ class ArtworkBrief(NamedTuple):
     scenario: dict
     reference: dict | None
     inputs: tuple
+    orbit: dict | None
 
 
 def theme_value(value=None):
@@ -62,13 +63,21 @@ def has_scenario(record, request):
 def import_context(record, request, game_date):
     settings = {"terraformingGameDate": game_date}
     if has_scenario(record, request):
-        from terraforming_plan import approval
+        from terraforming_plan import ORBIT_LABELS, approval
 
-        targets = approval(request["scenario"])
-        settings["terraformingScenario"] = {
+        scenario = request["scenario"]
+        targets = approval(scenario)
+        approved = {
             "bodyId": request["targetId"], "targetCost": targets["colonyCost"],
             "targetHydro": targets["hydroPercent"], "atmospherePreference": targets["preference"],
         }
+        if "targetTemperatureC" in scenario:
+            approved["targetTemperatureC"] = targets.get("temperatureC")
+        if "orbitMode" in scenario:
+            mode = targets["orbitMode"]
+            approved["orbitMode"] = mode
+            settings["terraformingOrbit"] = {"mode": mode, "label": ORBIT_LABELS[mode]}
+        settings["terraformingScenario"] = approved
     return settings
 
 
@@ -80,6 +89,7 @@ def state_summary(state):
         "surface water coverage (%)": state.get("hydroPercent"),
         "hydrosphere phase": state.get("hydrosphereType"),
         "colony cost": state.get("colonyCost"),
+        "worst colony cost across the orbit": state.get("wholeOrbitColonyCost"),
     }
     gases = [
         {"name": text(row.get("name"), 40), "atm": row.get("partialPressureAtm"), "frozen out": row.get("frozenOut")}
@@ -121,6 +131,9 @@ def prepared_brief(conn, record, request, style, theme, visual_direction, *, inc
     if plan.get("status") == "unavailable" or not isinstance(plan.get("projected"), dict):
         raise ArchiveError("plan_unavailable", "A forecast is needed to illustrate this terraforming plan.")
     reference, inputs = body_reference(conn, record, body_id, include_inputs=include_inputs)
+    orbit = plan.get("orbit") or {}
+    orbit_details = {key: orbit[key] for key in ("mode", "label", "selectedPosition", "distanceAu", "fractionFromPeriapsis")
+                     if orbit.get(key) is not None}
     evidence = {
         "body": text(calculated.get("bodyName") or body.get("name"), 110),
         "system": text(system.get("name"), 110),
@@ -133,6 +146,8 @@ def prepared_brief(conn, record, request, style, theme, visual_direction, *, inc
         "modelled future conditions": state_summary(plan["projected"]),
         "targets reached by this forecast": plan.get("reached") is True,
     }
+    if orbit_details:
+        evidence["orbital planning basis"] = orbit_details
     directions = (
         f"{visual_direction}\n\nCreate {ARTWORK_TYPES[style][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
         f"Visual theme: {THEMES[theme][0]}. {THEMES[theme][1]} "
@@ -156,4 +171,4 @@ def prepared_brief(conn, record, request, style, theme, visual_direction, *, inc
             if gases:
                 gases.pop()
         payload = json.dumps(evidence, ensure_ascii=False)
-    return ArtworkBrief(prefix + payload, calculated["scenario"], reference, inputs)
+    return ArtworkBrief(prefix + payload, calculated["scenario"], reference, inputs, orbit_details or None)

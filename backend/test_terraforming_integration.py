@@ -1,7 +1,9 @@
 """Scope offline terraforming and its optional reports to the active archive."""
 
+from contextlib import closing
 import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -9,6 +11,7 @@ from unittest.mock import patch
 from archive import Archive
 from source import ArchiveError
 from test_archive import make_game_file
+from test_terraforming_data import add_terraforming_fixture
 from test_terraforming_story import PLAN
 
 
@@ -29,15 +32,46 @@ class TerraformingIntegrationTests(unittest.TestCase):
         manifest = self.archive.terraforming({"bodyId": 100})
         self.assertEqual(manifest["body"]["bodyId"], 100)
         self.assertTrue(any(item["bodyId"] == 100 for item in manifest["bodies"]))
+        scenario = self.request | {"targetTemperatureC": 16, "orbitMode": "midpoint"}
         with patch("terraforming_plan.plan", return_value=PLAN) as solver, patch("terraforming_story._text_response") as hosted:
-            result = self.archive.calculateTerraforming(self.request | {"provider": "openai", "fiction": "ignored"})
+            result = self.archive.calculateTerraforming(scenario | {"provider": "openai", "fiction": "ignored"})
         hosted.assert_not_called()
-        self.assertEqual(result["scenario"], self.request)
-        self.assertEqual(solver.call_args.args[2], self.request)
+        self.assertEqual(result["scenario"], scenario)
+        self.assertEqual(solver.call_args.args[2], scenario)
         self.assertEqual(self.archive.file.read_bytes(), before)
         self.assertEqual(self.source.read_bytes(), self.original)
         with self.assertRaises(ArchiveError):
             self.archive.calculateTerraforming(self.request | {"bodyId": 999_999})
+
+    def test_sort_bodies_by_saved_and_estimated_current_cost_with_ineligible_worlds_last(self):
+        add_terraforming_fixture(self.source)
+        with closing(sqlite3.connect(self.source)) as db, db:
+            db.executescript("""
+                ALTER TABLE FCT_SystemBody ADD COLUMN BodyTypeID INTEGER;
+                ALTER TABLE FCT_SystemBody ADD COLUMN Gravity REAL;
+                ALTER TABLE FCT_SystemBody ADD COLUMN HydroExt REAL;
+                ALTER TABLE FCT_SystemBody ADD COLUMN Radius REAL;
+                UPDATE FCT_SystemBody SET Gravity = 1, BodyTypeId = 2, HydroExt = 40, Radius = 6370,
+                    AtmosPress = 0.8, SurfaceTemp = 287 WHERE SystemBodyID = 100;
+                UPDATE FCT_SystemBody SET Gravity = 1, BodyTypeId = 8, HydroExt = 10, Radius = 1700,
+                    AtmosPress = 0.8, SurfaceTemp = 287, BaseTemp = 265 WHERE SystemBodyID = 101;
+                INSERT INTO FCT_SystemBody (GameID, SystemID, SystemBodyID, BodyClass, BodyTypeID, Gravity)
+                    VALUES (8, 1, 103, 1, 4, NULL), (8, 1, 104, 1, 2, NULL), (8, 1, 105, 3, 1, 0.02);
+                INSERT INTO DIM_Gases (GasID, Name, Symbol) VALUES (7, 'Nitrogen', 'N2');
+                INSERT INTO FCT_AtmosphericGas VALUES (8, 100, 10, 0.2, 25, 0), (8, 100, 7, 0.6, 75, 0),
+                    (8, 101, 10, 0.2, 25, 0), (8, 101, 7, 0.6, 75, 0);
+            """)
+        source_bytes = self.source.read_bytes()
+        self.archive.sync({})
+        result = self.archive.terraforming({"bodyId": 101})
+        self.assertEqual([(row["bodyId"], row["colonyCost"], row["colonyCostStatus"]) for row in result["bodies"]], [
+            (101, 0.8, "estimated"), (100, 2, "known"), (104, None, "unavailable"),
+            (103, None, "not-terraformable"), (105, None, "not-terraformable"),
+        ])
+        self.assertEqual(result["body"]["colonyCostStatus"], "estimated")
+        self.assertEqual(result["body"]["colonyCost"], 0.8)
+        self.assertTrue(result["bodies"][-1]["colonyCostReason"])
+        self.assertEqual(self.source.read_bytes(), source_bytes)
 
     def test_offline_engineering_report_is_opt_in_and_editable(self):
         with patch("terraforming_plan.plan", return_value=PLAN) as solver, patch("terraforming_story._text_response") as hosted:

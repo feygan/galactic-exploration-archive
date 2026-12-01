@@ -127,7 +127,8 @@ class TerraformingSyncTests(unittest.TestCase):
         self.assertEqual(set(inputs["speciesById"]), {"2", "3"})
         active = inputs["colonies"]["11"]
         self.assertEqual((active["gasId"], active["action"], active["targetAtm"]), (13, "remove", 0))
-        self.assertEqual((active["groundUnits"], active["infrastructure"], active["lowGravityInfrastructure"]), (16, 4, 2))
+        self.assertEqual((active["groundUnits"], active["infrastructure"]), (16, 4))
+        self.assertNotIn("lowGravityInfrastructure", active)
         self.assertAlmostEqual(active["groundEffectiveUnits"], 16 * 1.25 * 1.05 * 0.8 * 0.5 * 0.8 * 0.75)
         self.assertEqual((active["orbitalUnits"], active["orbitalWorkingUnits"]), (4, 3))
         self.assertAlmostEqual(active["orbitalEffectiveUnits"], 1.8)
@@ -161,3 +162,24 @@ class TerraformingSyncTests(unittest.TestCase):
         inputs = self.campaign()["terraforming"]
         self.assertEqual(inputs["species"]["speciesId"], 3)
         self.assertEqual(inputs["speciesSource"], "civilisation")
+
+    def test_moon_uses_parent_stellar_orbit_and_period(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.executescript("""
+                CREATE TABLE FCT_Star (GameID INTEGER, SystemID INTEGER, StarID INTEGER, Luminosity REAL);
+                INSERT INTO FCT_Star VALUES (8, 1, 41, 1);
+                ALTER TABLE FCT_SystemBody ADD COLUMN StarID INTEGER;
+                ALTER TABLE FCT_SystemBody ADD COLUMN ParentBodyID INTEGER;
+                ALTER TABLE FCT_SystemBody ADD COLUMN OrbitalDistance REAL;
+                ALTER TABLE FCT_SystemBody ADD COLUMN Eccentricity REAL;
+                ALTER TABLE FCT_SystemBody ADD COLUMN Year REAL;
+                UPDATE FCT_SystemBody SET StarID = 41, OrbitalDistance = 2, Eccentricity = 0.5,
+                    Year = 26280 WHERE SystemBodyID = 100;
+                UPDATE FCT_SystemBody SET StarID = 41, OrbitalDistance = 340000, Eccentricity = 0.012,
+                    Year = 640, ParentBodyID = 100 WHERE SystemBodyID = 101;
+            """)
+        bodies = self.campaign()["bodies"]
+        orbit = {"periapsisAu": 1, "apoapsisAu": 3, "starLuminositySolar": 1, "periodYears": 3}
+        self.assertEqual(bodies["100"]["orbitalTemperatureContext"], orbit)
+        self.assertEqual(bodies["101"]["orbitalTemperatureContext"], orbit)
+        self.assertGreater(bodies["101"]["periapsisBaseTemperatureC"], bodies["101"]["apoapsisBaseTemperatureC"])

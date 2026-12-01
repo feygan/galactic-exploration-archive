@@ -144,7 +144,7 @@ def facility_capacity(source, game_id, race_id):
         and source.supports(catalogue, "PlanetaryInstallationID TerraformValue")
     ):
         return None
-    fields = source.optional_columns(catalogue, "d", "Name Workers InfrastructureValue LGInfrastructureValue")
+    fields = source.optional_columns(catalogue, "d", "Name Workers InfrastructureValue")
     rows = source.db.execute(
         f"""SELECT pi.PopID, pi.PlanetaryInstallationID, pi.Amount, d.TerraformValue, {fields}
             FROM {installation} pi JOIN FCT_Population p ON (p.GameID, p.PopulationID) = (pi.GameID, pi.PopID)
@@ -167,13 +167,13 @@ def weighted_total(facilities, field):
 
 def colony_installations(source, capacities, colony_id):
     if capacities is None:
-        return {"groundUnits": None, "groundInstallations": None, "infrastructure": None, "lowGravityInfrastructure": None}
+        return {"groundUnits": None, "groundInstallations": None, "infrastructure": None}
     entries = capacities.get(colony_id, [])
     units = weighted_total(entries, "TerraformValue")
-    infrastructure = {}
-    for label, field in (("infrastructure", "InfrastructureValue"), ("lowGravityInfrastructure", "LGInfrastructureValue")):
-        infrastructure[label] = weighted_total(entries, field) if source.supports("DIM_PlanetaryInstallation", field) else None
-    return infrastructure | {
+    infrastructure = (weighted_total(entries, "InfrastructureValue")
+                      if source.supports("DIM_PlanetaryInstallation", "InfrastructureValue") else None)
+    return {
+        "infrastructure": infrastructure,
         "groundUnits": int(units) if units is not None else None,
         "groundInstallations": [
             {"installationId": row["PlanetaryInstallationID"], "name": clean_text(row["Name"]) or None,
@@ -350,10 +350,12 @@ def add_orbit_extremes(campaign):
         periapsis = semimajor * (1 - eccentricity)
         apoapsis = semimajor * (1 + eccentricity)
         temperature_scale = 255 * sqrt(sqrt(luminosity))
+        period_hours = number(orbit.get("orbitalPeriodHours"))
         body.update(periapsisBaseTemperatureC=celsius_from_kelvin(max(4, temperature_scale / sqrt(periapsis))),
                     apoapsisBaseTemperatureC=celsius_from_kelvin(max(4, temperature_scale / sqrt(apoapsis))))
         body["orbitalTemperatureContext"] = {"periapsisAu": periapsis, "apoapsisAu": apoapsis,
-                                             "starLuminositySolar": luminosity}
+                                             "starLuminositySolar": luminosity,
+                                             "periodYears": period_hours / 8760 if period_hours else None}
 
 
 def read_terraforming(source, game_id, race_id, campaign):

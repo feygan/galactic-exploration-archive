@@ -50,6 +50,19 @@ class TerraformingStoryTests(unittest.TestCase):
         self.assertIn("Population supported by infrastructure — 20 million", str(sections))
         self.assertIn("Forecast assumptions", str(sections))
 
+    def test_report_records_which_orbit_point_the_ideal_temperature_describes(self):
+        plan = PLAN | {
+            "status": "unreachable", "reached": False, "details": "The orbit prevents colony cost zero year-round.",
+            "target": PLAN["target"] | {"temperatureC": 18},
+            "orbit": {"label": "Best orbital compromise", "selectedPosition": "Selected orbital point", "distanceAu": 1.2},
+            "projected": PLAN["projected"] | {"temperatureC": 18, "wholeOrbitColonyCost": 1.2},
+        }
+        document = str(story.compose(BODY, plan, {"loreEnabled": True})["sections"])
+        self.assertIn("Ideal final temperature - 18 °C", document)
+        self.assertIn("Orbital planning basis - Best orbital compromise", document)
+        self.assertIn("Selected orbital point (1.2 AU)", document)
+        self.assertIn("Worst colony cost across the orbit — 1.2", document)
+
     def test_lore_opt_in_and_capability_are_validated_before_network(self):
         with patch("terraforming_story._text_response") as call:
             for enabled in (False, "true", 1):

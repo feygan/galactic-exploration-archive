@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.10.1 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.11.0 interface.
 
 ## Contents
 
@@ -420,11 +420,12 @@ Choose from 30 **Biosphere treatment** options separately. **Follow planetary su
 ### Calculate a terraforming plan offline
 
 1. After updating, choose **Sync** to read the terraforming inputs from the Aurora save. Then choose **Terraforming** in the left menu, or open it from a colony or body.
-2. Select the system, star and body. Enter the highest colony cost you want to accept. Supply a percentage if you want a specific amount of surface water. With the water target blank, the calculator uses the world's current coverage and the species' requirements to choose an appropriate goal. You can enter hypothetical installation or orbital module counts to compare what would happen with more capacity.
-3. The offline calculator prioritises the shortest modeled route. With lore enabled, **Atmosphere preference** offers **Preserve native mix** to keep compatible gases or **Distinctive mix** to consider other buffer gases.
-4. Calculate and review the order table. Each operation lists the gas, direction, target partial pressure to enter under **Maximum Atm**, or the condition for switching stages. Compare the estimated completion time, temperature, pressure, colony cost, water coverage, and population figures. Read the assumptions before entering any order. If the two targets conflict, the forecast identifies the limiting condition and the closest modeled outcome.
+2. Select the system, star and body. The body list sorts current colony cost from lowest to highest, with unknown costs after the numbers and **CC N/A** at the bottom for non-terraformable bodies. The Archive can estimate a current cost for an uncolonised body when the save provides enough survey data.
+3. Enter the highest colony cost you want to accept. Supply a water coverage target and an ideal final temperature in Celsius if desired. A blank water target uses the world's present coverage and the species' requirements. A blank temperature leaves the planner free to choose a suitable temperature. You can also enter hypothetical installation or orbital module counts.
+4. Choose the orbital planning basis. **Whole orbit** checks the colony cost against the extremes. **Nearest point**, **Farthest point**, and **Midpoint in orbital distance** use the selected distance as the reference. **Best orbital compromise** prioritises reducing the highest colony cost along the orbit and reports the reference point it found. A low cost at one point can still leave an infrastructure requirement during the rest of the orbit.
+5. Calculate and review the order table. Each operation gives the gas, direction, target pressure for **Maximum Atm**, or a condition for changing stages. If a target is out of reach, review the limiting factors and the closest modelled result before entering orders in Aurora. With lore enabled, **Atmosphere preference** offers **Preserve native mix** and **Distinctive mix**.
 
-Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses the colony's existing installations and projected colony cost. **Colony cost in save** shows Aurora's recorded figure for a matching colony. The forecast estimates current and projected values from the synced environment, fixed working capacity, and modeled gas and water changes. The calculation runs offline. For a project in progress, sync the new save and recalculate to use its actual progress.
+Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses existing infrastructure and the colony cost for the chosen basis. The whole-orbit and best-compromise modes use the worst cost across the orbit. Bodies below the species' minimum gravity need twice as much ordinary infrastructure at the same cost. **Colony cost in save** shows Aurora's recorded figure for a matching colony. The calculation runs offline. For a project already in progress, sync the new save and recalculate using its latest conditions.
 
 ### Write a report and illustrate the plan
 

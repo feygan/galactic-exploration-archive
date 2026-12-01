@@ -95,6 +95,7 @@
 .terraform-table tr:last-child td, .terraform-table tbody tr:last-child th { border-bottom: 0; }
 .terraform-table td small { display: block; margin-top: 4px; color: var(--muted); }
 .terraform-step-table { min-width: 35rem; }
+.terraform-orbit-table { min-width: 38rem; }
 
 .terraform-page details {
   border: 1px solid var(--line);
@@ -109,6 +110,8 @@
 .terraform-page details h3 { font-size: 13px; margin-bottom: 3px; }
 .terraform-notes { margin: 0; padding-inline-start: 20px; }
 .terraform-notes li + li { margin-top: 6px; }
+.terraform-target-limits { display: grid; gap: 5px; }
+.terraform-target-limits h3 { font-size: 14px; }
 .terraform-gas-list { list-style: none; margin: 0; padding: 0; }
 .terraform-gas-list li { display: flex; justify-content: space-between; gap: 9px; padding: 5px 0; }
 .terraform-gas-list li + li { border-top: 1px solid var(--line); }

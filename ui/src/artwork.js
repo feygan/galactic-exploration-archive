@@ -151,6 +151,9 @@ function artworkDisplay(record, entry, canUseInReport) {
     ['World artwork reference', settings.bodyArtworkReference?.title],
     ['Target colony cost', Number.isFinite(scenario?.targetCost) ? String(scenario.targetCost) : ''],
     ['Target water coverage', Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '%' : ''],
+    ['Ideal final temperature', Number.isFinite(scenario?.targetTemperatureC) ? scenario.targetTemperatureC + ' °C' : ''],
+    ['Orbital planning basis', settings.terraformingOrbit?.label],
+    ['Orbital reference point', settings.terraformingOrbit?.selectedPosition],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],
   ].filter(([, value]) => value).map(([key, value]) =>
     '<div><dt>' + escape(key) + '</dt><dd>' + escape(value) + '</dd></div>').join('');

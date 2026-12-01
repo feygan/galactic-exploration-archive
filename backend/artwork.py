@@ -410,6 +410,8 @@ def prepare_generation(conn, record, request):
         settings["terraformingScenario"] = brief.terraforming.scenario
         settings["terraformingGameDate"] = detail["gameDate"]
         settings["bodyArtworkReference"] = brief.terraforming.reference
+        if brief.terraforming.orbit:
+            settings["terraformingOrbit"] = brief.terraforming.orbit
     if brief.class_references:
         settings["classReferences"] = [{key: value for key, value in item.items() if key != "candidates"}
                                        for item in brief.class_references]

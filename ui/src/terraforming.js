@@ -9,7 +9,17 @@ const atmosphereChoices = [
   { id: 'preserve-native', label: 'Preserve native mix' },
   { id: 'distinctive', label: 'Distinctive mix' },
 ];
-const defaultFields = { targetCost: '0', targetHydro: '', installations: '', orbitalModules: '', atmospherePreference: 'fastest' };
+const orbitChoices = [
+  { id: 'whole-orbit', label: 'Whole orbit (highest colony cost)' },
+  { id: 'periapsis', label: 'Nearest point (periapsis)' },
+  { id: 'apoapsis', label: 'Farthest point (apoapsis)' },
+  { id: 'midpoint', label: 'Midpoint in orbital distance' },
+  { id: 'best-habitability', label: 'Best orbital compromise' },
+];
+const defaultFields = {
+  targetCost: '0', targetHydro: '', targetTemperatureC: '', orbitMode: 'whole-orbit',
+  installations: '', orbitalModules: '', atmospherePreference: 'fastest',
+};
 const idFields = ['systemId', 'starId', 'bodyId'];
 
 function amount(value, unit = '') {
@@ -33,9 +43,26 @@ function optionsMarkup(options, current, empty) {
 }
 
 function scopeField(name, label, items, current, disabled, placeholder) {
-  const options = items.map(item => ({ id: item[name], label: item.name }));
+  const options = items.map(item => ({
+    id: item[name], label: name === 'bodyId' ? `${item.name} · CC ${bodyColonyCost(item)}` : item.name,
+  }));
   return `<label class="form-field"><span>${label}</span><select data-terraform-scope="${name}" ${disabled ? 'disabled' : ''}>
     ${optionsMarkup(options, current, placeholder)}</select></label>`;
+}
+
+function bodyColonyCost(body) {
+  if (body.colonyCostStatus === 'not-terraformable') return 'N/A';
+  if (!Number.isFinite(body.colonyCost) || body.colonyCost < 0) return 'unknown';
+  const prefix = body.colonyCostStatus === 'estimated' ? '≈' : '';
+  return prefix + colonyCostFormat.format(body.colonyCost);
+}
+
+function selectedBodyCost(body) {
+  if (!body) return '';
+  const label = body.colonyCostStatus === 'estimated' ? 'Estimated colony cost' :
+    body.colonyCostStatus === 'known' ? 'Colony cost in save' : 'Colony cost';
+  return `<p class="terraform-form-note">${label} <strong>${escape(bodyColonyCost(body))}</strong>${
+    body.colonyCostReason ? ` · ${escape(body.colonyCostReason)}` : ''}</p>`;
 }
 
 function numericField(name, label, value, min, max, { placeholder = '', step = 'any', required = false } = {}) {
@@ -57,17 +84,65 @@ function availableProvider(creative) {
   return providers;
 }
 
-function forecastRows(current, projected) {
+function forecastRows(current, projected, atPoint, mode) {
+  const fixedPoint = atPoint && ['periapsis', 'apoapsis', 'midpoint'].includes(mode);
   const rows = [
-    ['Colony cost at current orbit position', 'currentColonyCost'], ['Colony cost across the orbit', 'colonyCost'],
-    ['Water coverage', 'hydroPercent', '%'], ['Water phase', 'hydrosphereType'],
-    ['Temperature', 'temperatureC', ' °C'], ['Atmospheric pressure', 'atmosphereAtm', ' atm'],
+    ['Colony cost at orbital position', 'currentColonyCost', '', 'pointColonyCost'],
+    ['Highest colony cost across the orbit', 'wholeOrbitColonyCost'],
+    ['Water coverage', 'hydroPercent', '%', 'pointHydroPercent'],
+    ['Water phase', 'hydrosphereType', '', 'pointHydrosphereType'],
+    ['Temperature', 'temperatureC', ' °C', 'pointTemperatureC'],
+    ['Atmospheric pressure', 'atmosphereAtm', ' atm', 'pointAtmosphereAtm'],
     ['Planetary surface capacity', 'populationCapacityMillions', ' million'],
     ['Population supported by infrastructure', 'supportedPopulationMillions', ' million'],
   ];
   const display = (value, unit) => typeof value === 'string' ? escape(value) : amount(value, unit);
-  return rows.map(([label, key, unit]) => `<tr><th scope="row">${label}</th>
-    <td>${display(current?.[key], unit)}</td><td>${display(projected?.[key], unit)}</td></tr>`).join('');
+  const value = (metrics, key) => key === 'wholeOrbitColonyCost' && !atPoint && !Object.hasOwn(metrics ?? {}, key) ?
+    metrics?.colonyCost : metrics?.[key];
+  return rows.map(([label, key, unit, pointKey]) => {
+    const supportAtPoint = fixedPoint && key === 'supportedPopulationMillions';
+    const currentValue = supportAtPoint ? '—' : display(value(current, key), unit);
+    const startKey = supportAtPoint ? key : pointKey;
+    const startValue = startKey ? display(current?.[startKey], unit) : '—';
+    const projectedKey = atPoint && pointKey ? pointKey : key;
+    const projectedCell = projected ? `<td>${display(value(projected, projectedKey), unit)}</td>` : '';
+    return `<tr><th scope="row">${label}</th><td>${currentValue}</td>${atPoint ? `<td>${startValue}</td>` : ''}${projectedCell}</tr>`;
+  }).join('');
+}
+
+function hasProjection(plan) {
+  return !!plan?.projected && (plan.status === 'ready' || (plan.status === 'unreachable' && Boolean(plan.route)));
+}
+
+function orbitSummary(orbit) {
+  if (!orbit?.mode) return '';
+  const label = orbitChoices.find(choice => choice.id === orbit.mode)?.label;
+  if (!label) return '';
+  const distance = Number.isFinite(orbit.distanceAu) ? amount(orbit.distanceAu, ' AU') : '';
+  const fraction = orbit.mode === 'best-habitability' && Number.isFinite(orbit.fractionFromPeriapsis) ?
+    amount(100 * orbit.fractionFromPeriapsis, '% of the distance range from periapsis') : '';
+  const info = [orbit.selectedPosition, distance, fraction].filter(item => item && item !== label).join(' · ');
+  const basis = orbit.available === false && orbit.mode !== 'whole-orbit' ? 'Requested orbital basis' : 'Orbital basis';
+  return `<p class="terraform-plan-detail">${basis} <strong>${escape(label)}</strong>${info ? ` · ${escape(info)}` : ''}</p>`;
+}
+
+function targetOutcome(plan) {
+  const { temperature, blockingReasons, zeroColonyCost } = plan.targetAssessment ?? {};
+  const temperatureTarget = temperature?.target ?? plan.target?.temperatureC;
+  const temperatureOutcome = hasProjection(plan) && Number.isFinite(temperature?.achieved) ?
+    ` · Forecast ${amount(temperature.achieved, ' °C')}${temperature.reached === false ? ' · Target unmet' : ''}` : '';
+  const goal = Number.isFinite(temperatureTarget) ? `<p class="terraform-form-note">Ideal final temperature
+    <strong>${amount(temperatureTarget, ' °C')}</strong>${temperatureOutcome}</p>` : '';
+  const reasons = Array.isArray(blockingReasons) ? blockingReasons.filter(reason => reason && !plan.details?.includes(reason)) : [];
+  if (reasons.length) return `${goal}<div class="terraform-target-limits"><h3>What limits the result</h3>
+    <ul class="terraform-notes">${reasons.map(reason => `<li>${escape(reason)}</li>`).join('')}</ul></div>`;
+  if (blockingReasons?.length) return goal;
+  const limitingFactor = zeroColonyCost?.limitingFactor || plan.projected?.limitingFactor;
+  if (zeroColonyCost?.reached === false && Number.isFinite(zeroColonyCost.bestModelled) && limitingFactor) {
+    return `${goal}<p class="terraform-form-note">Colony cost remains at <strong>${amount(zeroColonyCost.bestModelled)}</strong>
+      · ${escape(limitingFactor)}</p>`;
+  }
+  return goal;
 }
 
 function gasTable(gases) {
@@ -76,12 +151,14 @@ function gasTable(gases) {
     '<p>No gas pressures shown.</p>';
 }
 
-function planTable(steps, date) {
+function planTable(steps, date, mode) {
   if (!steps?.length) return '';
+  const acrossOrbit = mode === 'whole-orbit' || mode === 'best-habitability';
+  const costLabel = acrossOrbit ? 'Highest colony cost across orbit' : mode ? 'Colony cost at planning point' : 'Expected colony cost';
   return `<div class="terraform-table-wrap"><table class="terraform-table terraform-step-table">
     <caption>Orders to enter in Aurora</caption>
     <thead><tr><th scope="col">Step</th><th scope="col">Gas and action</th><th scope="col">Maximum Atm or checkpoint</th>
-    <th scope="col">Elapsed</th><th scope="col">Expected colony cost</th><th scope="col">Water coverage</th></tr></thead>
+      <th scope="col">Elapsed</th><th scope="col">${costLabel}</th><th scope="col">Water coverage</th></tr></thead>
     <tbody>${steps.map((step, index) => {
       const action = { add: 'Add', remove: 'Remove', wait: 'Wait' }[step.action] || 'Review';
       const checkpoint = Number.isFinite(step.switchHydroPercent) ?
@@ -89,9 +166,11 @@ function planTable(steps, date) {
           ' and ' + atm(step.switchWaterVapourAtm) + ' water vapour' : ''}.</small>` :
         step.stopCondition ? `<small>${escape(step.stopCondition)}</small>` : '';
       const ending = dateLabel(step.finishDate) || dateLabel(date, step.cumulativeYears);
+    const cost = acrossOrbit && Object.hasOwn(step.projected ?? {}, 'wholeOrbitColonyCost') ?
+      step.projected.wholeOrbitColonyCost : step.projected?.colonyCost;
       return `<tr><th scope="row">${index + 1}</th><td><strong>${action}</strong>${step.gas ? ` <span>${escape(step.gas)}</span>` : ''}</td>
         <td>${atm(step.targetAtm)}${checkpoint}</td><td>${amount(step.years, ' years')}${ending ? `<small>${escape(ending)}</small>` : ''}</td>
-        <td>${amount(step.projected?.colonyCost)}</td><td>${amount(step.projected?.hydroPercent, '%')}</td></tr>`;
+      <td>${amount(cost)}</td><td>${amount(step.projected?.hydroPercent, '%')}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
 
@@ -100,7 +179,10 @@ function planMarkup(result, changed) {
   const { plan, gameDate, bodyName } = result;
   const ready = plan.status === 'ready' && plan.reached !== false;
   const unavailable = plan.status === 'unavailable';
-  const headline = unavailable ? 'Forecast unavailable' : ready ? 'Recommended plan' : 'Closest modelled plan';
+  const projected = hasProjection(plan) ? plan.projected : null;
+  const atPoint = projected && plan.orbit?.available === true && Number.isFinite(projected.pointTemperatureC);
+  const headline = unavailable ? 'Forecast unavailable' : ready ? 'Recommended plan' :
+    projected ? 'Closest modelled plan' : 'No viable terraforming plan';
   const ending = dateLabel(plan.finishDate) || dateLabel(gameDate, plan.years);
   const notes = [...(Array.isArray(plan.assumptions) ? plan.assumptions : []), ...(Array.isArray(plan.warnings) ? plan.warnings : [])];
   const alternatives = Array.isArray(plan.alternatives) ? plan.alternatives : [];
@@ -112,19 +194,23 @@ function planMarkup(result, changed) {
     ${Number.isFinite(plan.years) ? `<div class="terraform-duration"><strong>${amount(plan.years, ' years')}</strong>
       ${ending ? `<span>Estimated finish ${escape(ending)}</span>` : ''}</div>` : ''}</div>
     ${changed ? '<p class="terraform-feedback" role="status">Inputs changed. Calculate again to update this plan.</p>' : ''}
+    ${orbitSummary(plan.orbit)}
     ${plan.details ? `<p class="terraform-plan-detail">${escape(plan.details)}</p>` : ''}
-    ${plan.current || plan.projected ? `<div class="terraform-table-wrap"><table class="terraform-table">
+    ${targetOutcome(plan)}
+    ${plan.current || projected ? `<div class="terraform-table-wrap"><table class="terraform-table ${atPoint ? 'terraform-orbit-table' : ''}">
       <caption>Environmental and population forecast</caption>
-      <thead><tr><th scope="col">Measure</th><th scope="col">Current estimate</th><th scope="col">Projected</th></tr></thead>
-      <tbody>${forecastRows(plan.current, plan.projected)}</tbody></table></div>` : ''}
+      <thead><tr><th scope="col">Measure</th><th scope="col">Current estimate</th>
+        ${atPoint ? '<th scope="col">Before work at planning point</th>' : ''}
+        ${projected ? `<th scope="col">${atPoint ? 'Projected at planning point' : 'Projected'}</th>` : ''}</tr></thead>
+      <tbody>${forecastRows(plan.current, projected, atPoint, plan.orbit?.mode)}</tbody></table></div>` : ''}
     ${plan.target?.hydroAutomatic && Number.isFinite(plan.target?.hydroPercent) ?
       `<p>Automatic water target <strong>${amount(plan.target.hydroPercent, '%')}</strong></p>` : ''}
-    ${plan.projected?.limitingFactor ? `<p>Projected limiting factor <strong>${escape(plan.projected.limitingFactor)}</strong></p>` : ''}
     ${Number.isFinite(plan.effectiveRateAtmPerYear) ? `<p>Modelled terraforming output <strong>${atm(plan.effectiveRateAtmPerYear)} per year</strong></p>` : ''}
-    ${planTable(plan.steps, gameDate)}
-    ${plan.current?.gases?.length || plan.projected?.gases?.length ? `<details>
+    ${planTable(plan.steps, gameDate, plan.orbit?.mode)}
+    ${plan.current?.gases?.length || projected?.gases?.length ? `<details>
       <summary>Atmospheric gas breakdown</summary><div class="terraform-grid-two"><div><h3>Current gases</h3>${gasTable(plan.current?.gases)}</div>
-      <div><h3>Projected gases</h3>${gasTable(plan.projected?.gases)}</div></div></details>` : ''}
+      ${projected ? `<div><h3>${atPoint ? 'Projected gases at planning point' : 'Projected gases'}</h3>${gasTable(projected.gases)}</div>` : ''}
+      </div></details>` : ''}
     ${alternativeRows ? `<details><summary>Other evaluated routes</summary><ul class="terraform-gas-list">${alternativeRows}</ul></details>` : ''}
     ${notes.length ? `<details><summary>Forecast assumptions and limits</summary><ul class="terraform-notes">
       ${notes.map(note => `<li>${escape(note)}</li>`).join('')}</ul></details>` : ''}
@@ -151,6 +237,8 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
     return {
       bodyId: data?.body?.bodyId, targetCost: Number(fields.targetCost),
       ...(fields.targetHydro === '' ? {} : { targetHydro: Number(fields.targetHydro) }),
+      ...(fields.targetTemperatureC === '' ? {} : { targetTemperatureC: Number(fields.targetTemperatureC) }),
+      orbitMode: fields.orbitMode,
       atmospherePreference: lore ? fields.atmospherePreference : 'fastest',
       ...(fields.installations === '' ? {} : { installations: Number(fields.installations) }),
       ...(fields.orbitalModules === '' ? {} : { orbitalModules: Number(fields.orbitalModules) }),
@@ -206,8 +294,6 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       ({ remove: 'Remove', add: 'Add' })[currentOrder.action], currentOrder.gas,
       Number.isFinite(currentOrder.targetAtm) && currentOrder.targetAtm > 0 ? 'to ' + atm(currentOrder.targetAtm) : '',
     ].filter(Boolean).join(' '))}</strong></p>` : '';
-    const savedCost = Number.isFinite(body?.colonyCost) && body.colonyCost >= 0 ?
-      `<p class="terraform-form-note">Colony cost in save <strong>${colonyCostFormat.format(body.colonyCost)}</strong></p>` : '';
     const synced = dateLabel(data?.gameDate);
     root.innerHTML = `<div class="terraform-page">
       <section class="widget terraform-controls" aria-labelledby="terraform-choose-heading">
@@ -220,12 +306,16 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
         ${!data && failed ? '<button type="button" class="button" data-terraform-retry>Try again</button>' : ''}
         ${data?.syncRequired ? '<p class="terraform-form-note">Sync to read the terraforming data from your Aurora save.</p>' : ''}
         ${body ? `<div class="terraform-body-meta"><strong>${escape(body.name)}</strong>
-          <span>${escape([body.speciesName || data.speciesName, synced].filter(Boolean).join(' · '))}</span></div>${savedCost}${order}` : ''}
+          <span>${escape([body.speciesName || data.speciesName, synced].filter(Boolean).join(' · '))}</span></div>${selectedBodyCost(body)}${order}` : ''}
         ${busy === 'loading' ? '<p role="status" class="terraform-form-note">Reading the synced world data.</p>' : ''}
         <form data-terraform-form>
           <fieldset ${busy || !body || data.syncRequired ? 'disabled' : ''}><div class="terraform-grid-two">
             ${numericField('targetCost', 'Maximum colony cost', fields.targetCost, 0, 100, { required: true })}
             ${numericField('targetHydro', 'Target water coverage (%)', fields.targetHydro, 0, 100, { placeholder: 'Automatic' })}
+            ${numericField('targetTemperatureC', 'Ideal final temperature (°C)', fields.targetTemperatureC, -273.15, 2000,
+              { placeholder: 'Optional' })}
+            <label class="form-field"><span>Orbital planning basis</span>
+              <select name="orbitMode" data-terraform-field="orbitMode">${optionsMarkup(orbitChoices, fields.orbitMode)}</select></label>
           </div>
           <details data-terraform-capacity ${capabilityOpen ? 'open' : ''}>
             <summary>Terraforming capacity</summary>
@@ -338,6 +428,10 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       root.querySelector('[data-terraform-lore]')?.focus();
       return;
     }
+    if (control.matches('select[data-terraform-field]')) {
+      edit(event);
+      return;
+    }
     const index = idFields.indexOf(control.dataset.terraformScope);
     if (index === -1) return;
     result = savedReport = selectedArtwork = null;
@@ -349,7 +443,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
 
   function edit(event) {
     const control = event.target;
-    if (control.matches('[data-terraform-field]')) {
+    if (control.matches('[data-terraform-field]') && fields[control.name] !== control.value) {
       fields[control.name] = control.value;
       if (result) redrawResults();
     }

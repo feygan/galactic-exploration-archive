@@ -1,5 +1,6 @@
 """Offline, save-backed estimates for Aurora terraforming orders."""
 
+from copy import copy
 from dataclasses import dataclass
 from datetime import date, timedelta
 from math import ceil, isfinite, pi
@@ -13,8 +14,13 @@ KELVIN_OFFSET = 273.15
 WATER_ATM_PER_PERCENT = 0.025
 WATER_TRANSFER_PER_YEAR = 0.1
 HYDRO_TOLERANCE = 0.1
+TEMPERATURE_TOLERANCE = 0.1
 EPSILON = 1e-7
 PREFERENCES = {"fastest", "preserve-native", "distinctive"}
+ORBIT_LABELS = {
+    "whole-orbit": "Whole orbit", "periapsis": "Nearest point", "apoapsis": "Farthest point",
+    "midpoint": "Orbital midpoint", "best-habitability": "Best orbital compromise",
+}
 ROUTES = ("Water first", "Climate first", "Water in stages")
 BUFFERS = ("argon", "neon", "helium", "krypton", "kyrpton", "xenon")
 
@@ -30,13 +36,14 @@ def value_or(value, fallback):
     return parsed if parsed is not None else fallback
 
 
-def request_number(request, key, default, maximum):
+def request_number(request, key, default, maximum, *, minimum=0):
     supplied = request.get(key, default)
     if supplied is None and default is None:
         return None
     value = number(supplied)
-    if value is None or not 0 <= value <= maximum:
-        raise ArchiveError("input_invalid", f"Enter {key} between 0 and {maximum}.")
+    if value is None or not minimum <= value <= maximum:
+        label = "a final temperature in °C" if key == "targetTemperatureC" else key
+        raise ArchiveError("input_invalid", f"Enter {label} between {minimum} and {maximum}.")
     return value
 
 
@@ -44,11 +51,74 @@ def approval(request):
     preference = request.get("atmospherePreference", "fastest")
     if not isinstance(preference, str) or preference not in PREFERENCES:
         raise ArchiveError("input_invalid", "Select a supported atmosphere preference.")
+    orbit = request.get("orbitMode", "whole-orbit")
+    if not isinstance(orbit, str) or orbit not in ORBIT_LABELS:
+        raise ArchiveError("input_invalid", "Select a supported orbital planning point.")
     return {
         "colonyCost": request_number(request, "targetCost", 0, 100),
         "hydroPercent": request_number(request, "targetHydro", None, 100),
+        "temperatureC": request_number(request, "targetTemperatureC", None, 2000, minimum=-KELVIN_OFFSET),
+        "orbitMode": orbit,
         "preference": preference,
     }
+
+
+def colonisation_block(body, species):
+    if body.get("bodyType") in ("Gas giant", "Superjovian") or body.get("bodyTypeId") in (4, 5):
+        return "Gas giants and superjovians have no colonisable surface."
+    if body.get("fixedBody") is True:
+        return "Aurora marks this body as fixed and uninhabitable."
+    gravity, ideal, tolerance = (number(source.get(key)) for source, key in (
+        (body, "gravityEarth"), (species, "gravityG"), (species, "gravityToleranceG"),
+    ))
+    if gravity is not None and ideal is not None and tolerance is not None and gravity > ideal + tolerance:
+        return f"Gravity of {gravity:g} g exceeds the species maximum of {ideal + tolerance:g} g."
+    return None
+
+
+def terraforming_block(body, species):
+    reason = colonisation_block(body, species)
+    gravity = number(body.get("gravityEarth"))
+    if reason is None and gravity is not None and gravity < 0.1:
+        return "Aurora blocks atmospheric terraforming below 0.1 g."
+    return reason
+
+
+def complete_tolerances(species):
+    return all(number(species.get(key)) is not None for key in (
+        "breathingGasId", "breathingTargetAtm", "breathingToleranceAtm", "maxPressureAtm", "temperatureC",
+        "temperatureToleranceC", "gravityG", "gravityToleranceG",
+    )) and species["maxPressureAtm"] > 0 and species["temperatureToleranceC"] > 0
+
+
+def saved_state(body, gases):
+    rows = (body.get("atmosphere") or {}).get("gases")
+    catalog = {gas["gasId"] for gas in gases}
+    hydro, pressure = number(body.get("hydrospherePercent")), number(body.get("atmospherePressureAtm"))
+    if (not isinstance(rows, list) or hydro is None or not 0 <= hydro <= 100 or pressure is None
+            or any(row.get("gasId") not in catalog or number(row.get("partialPressureAtm")) is None for row in rows)
+            or (not rows and pressure > EPSILON)):
+        return None
+    return State({row["gasId"]: max(0, row["partialPressureAtm"]) for row in rows}, hydro)
+
+
+def body_colony_cost(body, snapshot):
+    """Assess the saved orbit position without requiring a rate or running the planner."""
+    species = (snapshot or {}).get("species") or {}
+    if reason := terraforming_block(body, species):
+        return {"colonyCost": None, "terraformable": False, "limitingFactor": reason}
+    result = {"colonyCost": None, "terraformable": None, "limitingFactor": None}
+    gases = (snapshot or {}).get("gases") or []
+    if (not complete_tolerances(species) or number(body.get("gravityEarth")) is None
+            or number(body.get("surfaceTemperatureC")) is None
+            or species["breathingGasId"] not in {gas["gasId"] for gas in gases}):
+        return result
+    start = saved_state(body, gases)
+    if start is None:
+        return result
+    climate = Climate(body, snapshot, None)
+    cost, limiting = climate.penalty(start, *climate.measured_weather(start))
+    return {"colonyCost": cost, "terraformable": True, "limitingFactor": limiting}
 
 
 @dataclass
@@ -58,6 +128,13 @@ class State:
 
     def clone(self):
         return State(self.gases.copy(), self.hydro)
+
+
+@dataclass(frozen=True)
+class OrbitPoint:
+    fraction: float
+    base_c: float
+    distance_au: float | None
 
 
 class Climate:
@@ -72,29 +149,28 @@ class Climate:
         self.aestusium = self.named.get("aestusium")
         self.frigusium = self.named.get("frigusium")
         self.thermal_gases = {gas for gas in (self.aestusium, self.frigusium) if gas is not None}
-        self.surface_ratio = 4 * pi * body["radiusKm"] ** 2 / EARTH_SURFACE_KM2
+        self.surface_ratio = 4 * pi * value_or(body.get("radiusKm"), 0) ** 2 / EARTH_SURFACE_KM2
         self.gravity = body["gravityEarth"]
         self.tidally_locked = bool(body.get("tidallyLocked")) and body.get("bodyClass") != 2 and (
             "moon" not in (body.get("bodyType") or "").casefold()
         )
         self.low_gravity = self.gravity < self.species["gravityG"] - self.species["gravityToleranceG"]
-        self.cannot_colonise = (
-            body.get("bodyType") in ("Gas giant", "Superjovian")
-            or body.get("fixedBody") is True
-            or self.gravity > self.species["gravityG"] + self.species["gravityToleranceG"]
-        )
+        self.colonisation_block = colonisation_block(body, self.species)
+        self.cannot_colonise = self.colonisation_block is not None
         self.albedo = value_or(body.get("albedo"), 1)
         self.anti_dust = 1 + max(0, value_or(body.get("dustLevel"), 0)) / 20_000
         self.ice_threshold = 245 - KELVIN_OFFSET
         self.vapour_threshold = 369 - KELVIN_OFFSET
         self.started_icy = (body.get("hydrosphereType") or "").casefold() == "ice sheet"
-        self.base_c = body["baseTemperatureC"]
+        self.base_c = value_or(body.get("baseTemperatureC"), body["surfaceTemperatureC"])
         self.orbit = body.get("orbitalTemperatureContext") or {}
+        self.orbit_mode = "whole-orbit"
+        self.point = None
         self.orbital_dampening = any(number(item.get("freezingPointC")) is not None
                                     and number(item.get("boilingPointC")) is not None
                                     and item["freezingPointC"] != item["boilingPointC"] for item in self.gases.values())
         self.colonisation_skill = value_or(snapshot.get("colonizationSkill"), 1)
-        self.capacity = capacity(body, snapshot, settings)
+        self.capacity = capacity(body, snapshot, settings) if settings is not None else None
 
     def phase(self, temperature):
         if temperature > self.vapour_threshold:
@@ -108,7 +184,10 @@ class Climate:
         return value_or(definition.get("freezingPointC"), value_or(definition.get("boilingPointC"), -KELVIN_OFFSET))
 
     def weather(self, state, base_c=None):
-        base_c = self.base_c if base_c is None else base_c
+        if base_c is None:
+            if self.point is not None:
+                return self.point_weather(state, self.point)
+            base_c = self.base_c
         temperature = self.body["surfaceTemperatureC"]
         pressure, unfrozen = 0, {}
         # A few bounded passes approximate feedback from freezing and the ice albedo change.
@@ -130,13 +209,18 @@ class Climate:
             temperature = updated
         return temperature, pressure, unfrozen
 
+    def measured_weather(self, state):
+        frozen = {gas["gasId"] for gas in self.body["atmosphere"]["gases"] if gas.get("frozenOut")}
+        return (self.body["surfaceTemperatureC"], self.body["atmospherePressureAtm"],
+                {gas: amount for gas, amount in state.gases.items() if gas not in frozen})
+
     def toxicity(self, gas):
         catalogue = self.gases[gas].get("toxicity") or {}
         return catalogue.get(str(self.breathing), catalogue.get(self.breathing)) or {}
 
     def penalty(self, state, temperature, pressure, unfrozen):
         if self.cannot_colonise:
-            return None, "World cannot support this species"
+            return None, self.colonisation_block
         species = self.species
         deviation = species["temperatureToleranceC"]
         limit = species["maxPressureAtm"]
@@ -175,20 +259,27 @@ class Climate:
         cost = round(round(raw, 4) * self.colonisation_skill, 6)
         return cost, reason if cost else None
 
-    def metrics(self, state, *, measured=False):
-        temperature, pressure, unfrozen = self.weather(state)
-        if measured:
-            temperature = self.body["surfaceTemperatureC"]
-            pressure = self.body["atmospherePressureAtm"]
-            frozen = {gas["gasId"] for gas in self.body["atmosphere"]["gases"] if gas.get("frozenOut")}
-            unfrozen = {gas: amount for gas, amount in state.gases.items() if gas not in frozen}
-        current_cost, reason = self.penalty(state, temperature, pressure, unfrozen)
-        cost, limiting = current_cost, reason
-        if cost is not None:
-            for extreme in self.orbital_weather(state, temperature, pressure):
-                orbital_cost, orbital_reason = self.penalty(state, *extreme)
-                if orbital_cost > cost:
-                    cost, limiting = orbital_cost, orbital_reason
+    def metrics(self, state, *, measured=False, project_point=False):
+        current = self.measured_weather(state) if measured else self.weather(state, self.base_c)
+        point = self.point_weather(state, self.point, current) if self.point is not None else current
+        temperature, pressure, unfrozen = current if measured and not project_point else point
+        current_cost, current_reason = self.penalty(state, *current)
+        point_cost, point_reason = self.penalty(state, *point)
+        whole_cost, whole_reason = current_cost, current_reason
+        whole_known = True
+        if whole_cost is not None:
+            if point_cost > whole_cost:
+                whole_cost, whole_reason = point_cost, point_reason
+            for fraction in (0, 1):
+                limit = self.orbit_point(fraction)
+                if limit is None:
+                    whole_known = False
+                    continue
+                orbital_cost, orbital_reason = self.penalty(state, *self.point_weather(state, limit, current))
+                if orbital_cost > whole_cost:
+                    whole_cost, whole_reason = orbital_cost, orbital_reason
+        cost, limiting = ((whole_cost, whole_reason) if self.orbit_mode == "whole-orbit"
+                          else (point_cost, point_reason))
         density = self.species.get("populationDensityModifier")
         planet = None
         support = None
@@ -198,14 +289,17 @@ class Climate:
             water_factor = max(0.01, (100 - state.hydro) / 25) if state.hydro > 75 else 1
             planet = max(0.05, EARTH_CAPACITY_MILLIONS * self.surface_ratio * density * water_factor
                          / (5 if self.tidally_locked else 1))
-            infrastructure = self.capacity["lowGravityInfrastructure" if self.low_gravity else "infrastructure"]
-            if cost <= 0:
+            infrastructure = self.capacity["infrastructure"]
+            support_cost = whole_cost if self.orbit_mode == "best-habitability" else cost
+            if support_cost <= 0:
                 support = planet
             elif infrastructure is not None:
-                per_million = ceil(100 * cost * (2 if self.low_gravity else 1) / density)
+                per_million = ceil(100 * support_cost * (2 if self.low_gravity else 1) / density)
                 support = min(planet, infrastructure / per_million)
         return {
             "colonyCost": cost, "currentColonyCost": current_cost,
+            "wholeOrbitColonyCost": whole_cost if whole_known else None,
+            "wholeOrbitLimitingFactor": whole_reason if whole_known else None,
             "hydroPercent": round(state.hydro, 4), "temperatureC": round(temperature, 3),
             "atmosphereAtm": round(pressure, 8), "hydrosphereType": self.phase(temperature) if state.hydro > 0 else "None",
             "populationCapacityMillions": round(planet, 5) if planet is not None else None,
@@ -216,30 +310,77 @@ class Climate:
                  "frozenOut": gas not in unfrozen}
                 for gas, amount in sorted(state.gases.items(), key=lambda pair: (-pair[1], pair[0])) if amount > EPSILON
             ],
-        }
+        } | ({
+            "pointTemperatureC": round(point[0], 3), "pointColonyCost": point_cost,
+            "pointAtmosphereAtm": round(point[1], 8), "pointHydroPercent": round(state.hydro, 4),
+            "pointHydrosphereType": self.phase(point[0]) if state.hydro > 0 else "None",
+        } if self.point is not None else {})
 
-    def orbital_weather(self, state, temperature, pressure):
-        extremes = (self.body.get("periapsisBaseTemperatureC"), self.body.get("apoapsisBaseTemperatureC"))
-        periapsis, apoapsis = (number(self.orbit.get(key)) for key in ("periapsisAu", "apoapsisAu"))
+    def orbit_point(self, fraction):
+        near, far = (number(self.orbit.get(key)) for key in ("periapsisAu", "apoapsisAu"))
+        near_c, far_c = (number(self.body.get(key)) for key in ("periapsisBaseTemperatureC", "apoapsisBaseTemperatureC"))
         luminosity = number(self.orbit.get("starLuminositySolar"))
-        circular_base = None
-        dampening = 0
-        if self.orbital_dampening and periapsis and apoapsis and luminosity and min(periapsis, apoapsis, luminosity) > 0:
-            semimajor = (periapsis + apoapsis) / 2
-            circular_base = max(4, 255 * luminosity ** 0.25 / semimajor ** 0.5) - KELVIN_OFFSET
+        distance = None
+        if near is not None and far is not None and 0 < near <= far:
+            distance = near + (far - near) * fraction
+            if luminosity is not None and luminosity > 0:
+                return OrbitPoint(fraction, max(4, 255 * luminosity ** 0.25 / distance ** 0.5) - KELVIN_OFFSET, distance)
+        if fraction in (0, 1):
+            base = near_c if fraction == 0 else far_c
+            return OrbitPoint(fraction, base, distance) if base is not None else None
+        if near_c is not None and far_c is not None and min(near_c, far_c) > -KELVIN_OFFSET:
+            # Temperature in Kelvin scales with inverse square root of distance.
+            inverse_temperature_squared = ((1 - fraction) / (near_c + KELVIN_OFFSET) ** 2
+                                           + fraction / (far_c + KELVIN_OFFSET) ** 2)
+            return OrbitPoint(fraction, inverse_temperature_squared ** -0.5 - KELVIN_OFFSET, distance)
+        return None
+
+    def point_weather(self, state, point, reference=None):
+        base = point.base_c
+        midpoint = self.orbit_point(0.5) if self.orbital_dampening else None
+        if midpoint is not None:
+            temperature, pressure, _unfrozen = reference if reference is not None else self.weather(state, self.base_c)
             dampening = min(0.5, pressure * 0.1)
             if self.phase(temperature) == "Liquid":
                 dampening += min(0.3, state.hydro * 0.003)
             period = number(self.orbit.get("periodYears"))
             if period is None and self.body.get("bodyClass") != 2:
                 period = value_or(self.body.get("orbitalPeriodHours"), 0) / 8760
-            if period and period > 1:
+            if period is not None and period > 1:
                 dampening /= period ** 0.5
-        for base in extremes:
-            if number(base) is not None:
-                if dampening:
-                    base += (circular_base - base) * dampening
-                yield self.weather(state, base)
+            base += (midpoint.base_c - base) * dampening
+        return self.weather(state, base)
+
+    def with_point(self, point):
+        climate = copy(self)
+        climate.point = point
+        return climate
+
+    def best_point(self, state, ideal):
+        """Prefer low local CC and the closest possible comfortable temperature."""
+        reference = self.weather(state, self.base_c)
+        evaluations = {}
+
+        def evaluate(fraction):
+            point = self.orbit_point(fraction)
+            conditions = self.point_weather(state, point, reference)
+            cost, _reason = self.penalty(state, *conditions)
+            evaluations[fraction] = ((cost if cost is not None else float("inf"),
+                                      abs(conditions[0] - ideal), abs(fraction - 0.5)), point)
+            return conditions[0]
+
+        temperatures = {fraction: evaluate(fraction) for fraction in (0, 0.25, 0.5, 0.75, 1)}
+        for first, second in zip(temperatures, tuple(temperatures)[1:]):
+            t_first, t_second = temperatures[first], temperatures[second]
+            if min(t_first, t_second) < ideal < max(t_first, t_second):
+                increasing = t_second > t_first
+                for _ in range(12):
+                    middle = (first + second) / 2
+                    if (evaluate(middle) < ideal) == increasing:
+                        first = middle
+                    else:
+                        second = middle
+        return min(evaluations.values(), key=lambda entry: entry[0])[1]
 
     def water_mass(self, state):
         return state.hydro * WATER_ATM_PER_PERCENT + state.gases.get(self.water, 0)
@@ -339,8 +480,7 @@ def capacity(body, snapshot, settings):
         "groundEstimate": any(colony.get("groundEffectiveUnits") is None for colony in colonies),
         "orbitalEstimate": any(colony.get("orbitalEffectiveUnits") is None for colony in colonies),
         "cycleYears": max(1 / 365, value_or(snapshot.get("constructionCycleSeconds"), 5 * 86400) / 31_536_000),
-        "infrastructure": infrastructure("infrastructure"),
-        "lowGravityInfrastructure": infrastructure("lowGravityInfrastructure"), "colonies": colonies,
+        "infrastructure": infrastructure("infrastructure"), "colonies": colonies,
     }
 
 
@@ -360,8 +500,15 @@ def set_buffer(gases, amount, carrier, climate, native):
         gases[carrier] = gases.get(carrier, 0) + amount
 
 
-def climate_adjustment(climate, state, target_temperature):
-    present = climate.weather(state)[0]
+def climate_adjustment(climate, state, target_temperature, *, balance_orbit=False):
+    def estimate():
+        if balance_orbit:
+            reference = climate.weather(state, climate.base_c)
+            return sum(climate.point_weather(state, climate.orbit_point(fraction), reference)[0]
+                       for fraction in (0, 1)) / 2
+        return climate.weather(state)[0]
+
+    present = estimate()
     if abs(present - target_temperature) <= 0.001:
         return
     cooler = present > target_temperature
@@ -371,7 +518,7 @@ def climate_adjustment(climate, state, target_temperature):
     original = state.gases.get(gas, 0)
     end = original + 3
     state.gases[gas] = end
-    extreme_temperature = climate.weather(state)[0]
+    extreme_temperature = estimate()
     if (cooler and extreme_temperature >= present) or (not cooler and extreme_temperature <= present):
         state.gases[gas] = original
         return
@@ -381,7 +528,8 @@ def climate_adjustment(climate, state, target_temperature):
     for _ in range(20):
         midpoint = (start + end) / 2
         state.gases[gas] = midpoint
-        reached = (climate.weather(state)[0] <= target_temperature) if cooler else (climate.weather(state)[0] >= target_temperature)
+        current = estimate()
+        reached = current <= target_temperature if cooler else current >= target_temperature
         if reached:
             end = midpoint
         else:
@@ -413,7 +561,18 @@ def dry_candidates(climate, start, targets):
     temperature_window = climate.species["temperatureToleranceC"] * (
         1 + (targets["colonyCost"] / max(climate.colonisation_skill, EPSILON)) * (5 if climate.tidally_locked else 1)
     )
-    target_temperatures = (temperature, temperature - temperature_window + 0.05, temperature + temperature_window - 0.05)
+    target_temperatures = [temperature, temperature - temperature_window + 0.05, temperature + temperature_window - 0.05]
+    if targets["temperatureC"] is not None and targets["temperatureC"] not in target_temperatures:
+        ideal = targets["temperatureC"]
+        target_temperatures.insert(0, ideal)
+        # Leave room for the forecast's final water vapour equilibration to move
+        # the temperature slightly without crossing the colony-cost boundary.
+        margin = min(0.3, temperature_window / 2)
+        target_temperatures.append(max(temperature - temperature_window + margin,
+                                       min(temperature + temperature_window - margin, ideal)))
+    balance_orbit = (climate.orbit_mode in ("whole-orbit", "best-habitability")
+                     and climate.orbit_point(0) is not None and climate.orbit_point(1) is not None
+                     and climate.orbit_point(0).base_c != climate.orbit_point(1).base_c)
     neutral = [
         gas for gas, info in climate.gases.items()
         if gas not in (climate.breathing, climate.water) and not info.get("greenhouse") and not info.get("antiGreenhouse")
@@ -474,6 +633,10 @@ def dry_candidates(climate, start, targets):
                     adjusted = predicted.clone()
                     climate_adjustment(climate, adjusted, degrees)
                     yield finish_water_profile(climate, adjusted)
+                if balance_orbit:
+                    balanced = predicted.clone()
+                    climate_adjustment(climate, balanced, temperature, balance_orbit=True)
+                    yield finish_water_profile(climate, balanced)
     # Keeping an already viable profile may beat replacing a harmless existing atmosphere.
     if targets["preference"] != "distinctive":
         yield finish_water_profile(climate, State(start.gases.copy(), targets["hydroPercent"]))
@@ -546,13 +709,20 @@ def simulate(climate, start, proposed, route, day):
     return {"route": route, "years": elapsed, "steps": steps, "projected": climate.metrics(state)}
 
 
-def score(metrics, targets, years):
-    cost = metrics["colonyCost"]
-    if cost is None:
-        return True, float("inf"), float("inf"), years
-    cost_gap = max(0, cost - targets["colonyCost"] - EPSILON)
+def assessed_cost(metrics, mode):
+    if mode == "best-habitability":
+        return metrics["wholeOrbitColonyCost"], metrics["wholeOrbitLimitingFactor"]
+    return metrics["colonyCost"], metrics["limitingFactor"]
+
+
+def score(metrics, targets):
+    cost, _limiting = assessed_cost(metrics, targets["orbitMode"])
+    cost_gap = max(0, cost - targets["colonyCost"] - EPSILON) if cost is not None else float("inf")
     hydro_gap = max(0, abs(metrics["hydroPercent"] - targets["hydroPercent"]) - HYDRO_TOLERANCE - EPSILON)
-    return (cost_gap > 0 or hydro_gap > 0), cost_gap, hydro_gap, years
+    temperature = metrics.get("pointTemperatureC", metrics["temperatureC"])
+    thermal_gap = (max(0, abs(temperature - targets["temperatureC"]) - TEMPERATURE_TOLERANCE - EPSILON)
+                   if targets["temperatureC"] is not None else 0)
+    return bool(cost_gap or hydro_gap or thermal_gap), cost_gap, hydro_gap, thermal_gap
 
 
 def artistic_penalty(metrics, start, climate, preference):
@@ -566,10 +736,96 @@ def artistic_penalty(metrics, start, climate, preference):
     return 0
 
 
+def requested_water_cost_floor(climate, targets):
+    return max(0, (20 - targets["hydroPercent"]) / 10) * climate.colonisation_skill if climate.oxygen else 0
+
+
 def route_rank(metrics, targets, years, start, climate):
-    missed, cost_gap, hydro_gap, time = score(metrics, targets, years)
+    missed, cost_gap, hydro_gap, thermal_gap = score(metrics, targets)
     penalty = artistic_penalty(metrics, start, climate, targets["preference"])
-    return missed, cost_gap, hydro_gap, round(penalty, 5), time
+    # If the requested water level itself rules out the target CC, preserve that
+    # level first and find the least costly way to achieve it.
+    water_priority = hydro_gap if requested_water_cost_floor(climate, targets) > targets["colonyCost"] + EPSILON else 0
+    if targets["orbitMode"] == "best-habitability":
+        cost = value_or(metrics["wholeOrbitColonyCost"], float("inf"))
+        local_cost = value_or(metrics["pointColonyCost"], float("inf"))
+        ideal = value_or(targets["temperatureC"], climate.species["temperatureC"])
+        return (missed, water_priority, cost, hydro_gap, thermal_gap, local_cost, round(penalty, 5),
+                round(abs(metrics["pointTemperatureC"] - ideal), 3), years)
+    return missed, water_priority, cost_gap, hydro_gap, thermal_gap, round(penalty, 5), years
+
+
+def reference_climate(climate, state, targets):
+    mode = targets["orbitMode"]
+    climate.orbit_mode = mode
+    if mode == "best-habitability":
+        if climate.orbit_point(0) and climate.orbit_point(1):
+            preferred = value_or(targets["temperatureC"], climate.species["temperatureC"])
+            return climate.with_point(climate.best_point(state, preferred))
+        return climate
+    fraction = {"periapsis": 0, "midpoint": 0.5, "apoapsis": 1}.get(mode)
+    if mode == "whole-orbit" and targets["temperatureC"] is not None:
+        fraction = 0.5
+    return climate.with_point(climate.orbit_point(fraction)) if fraction is not None else climate
+
+
+def orbit_manifest(climate):
+    mode, point = climate.orbit_mode, climate.point
+    position = "Saved orbit position"
+    if point is not None:
+        near, far = climate.orbit_point(0), climate.orbit_point(1)
+        if near and far and abs(near.base_c - far.base_c) <= EPSILON:
+            position = "Circular orbit"
+        else:
+            position = {0: "Nearest point", 0.5: "Orbital midpoint", 1: "Farthest point"}.get(
+                point.fraction, "Between nearest and farthest points",
+            )
+    return {
+        "mode": mode, "label": ORBIT_LABELS[mode],
+        "available": (bool(climate.orbit_point(0) and climate.orbit_point(1)) if mode == "whole-orbit" else point is not None),
+        "selectedPosition": position,
+        "fractionFromPeriapsis": round(point.fraction, 6) if point else None,
+        "distanceAu": round(point.distance_au, 8) if point and point.distance_au is not None else None,
+    }
+
+
+def target_assessment(metrics, targets, climate, extra=None):
+    mode = targets["orbitMode"]
+    cost, limiting = assessed_cost(metrics, mode)
+    _missed, cost_gap, hydro_gap, thermal_gap = score(metrics, targets)
+    hydro, target_temperature = metrics["hydroPercent"], targets["temperatureC"]
+    water_floor = requested_water_cost_floor(climate, targets)
+    blockers = [extra] if extra else []
+    if not extra:
+        if water_floor > targets["colonyCost"] + EPSILON:
+            blockers.append(f"Water coverage at this target imposes a minimum colony cost of {water_floor:g} for this species.")
+        if climate.low_gravity and climate.colonisation_skill > targets["colonyCost"] + EPSILON:
+            blockers.append(f"Low gravity sets a minimum colony cost of {climate.colonisation_skill:g} for this species.")
+        if cost_gap > 0 and limiting not in (None, "Low gravity", "Water coverage"):
+            where = " across the orbit" if mode in ("whole-orbit", "best-habitability") and metrics["wholeOrbitColonyCost"] is not None else ""
+            blockers.append(f"{limiting} limits the closest modelled colony cost{where} to {cost:g}." if cost is not None else limiting)
+        elif cost_gap > 0 and limiting == "Water coverage" and (not blockers or cost > water_floor + EPSILON):
+            blockers.append(f"The attained water coverage limits the closest modelled colony cost to {cost:g}.")
+    if not extra and hydro_gap > 0:
+        blockers.append(f"The model reaches {hydro:g}% water coverage against the requested {targets['hydroPercent']:g}%.")
+    selected_temperature = metrics.get("pointTemperatureC", metrics["temperatureC"])
+    if not extra and thermal_gap > 0 and target_temperature is not None:
+        species_ideal = climate.species["temperatureC"]
+        deviation = climate.species["temperatureToleranceC"]
+        thermal_floor = max(0, abs(target_temperature - species_ideal) - deviation) / deviation
+        thermal_floor *= climate.colonisation_skill / (5 if climate.tidally_locked else 1)
+        if thermal_floor > targets["colonyCost"] + EPSILON:
+            blockers.append(f"At {target_temperature:g} °C, temperature alone would impose colony cost {thermal_floor:.4g} for this species.")
+        blockers.append(f"The model reaches {selected_temperature:g} °C against the ideal {target_temperature:g} °C.")
+    return {
+        "colonyCost": {"target": targets["colonyCost"], "achieved": cost, "reached": cost_gap == 0,
+                       "scope": "whole-orbit" if mode == "best-habitability" else mode, "limitingFactor": limiting},
+        "zeroColonyCost": {"reached": cost == 0, "bestModelled": cost, "limitingFactor": limiting},
+        "waterCoverage": {"target": targets["hydroPercent"], "achieved": hydro, "reached": hydro_gap == 0},
+        "temperature": ({"target": target_temperature, "achieved": selected_temperature, "reached": thermal_gap == 0,
+                         "toleranceC": TEMPERATURE_TOLERANCE} if target_temperature is not None else None),
+        "blockingReasons": blockers,
+    }
 
 
 def plan(body, inputs, request):
@@ -578,33 +834,39 @@ def plan(body, inputs, request):
     result = {
         "status": "unavailable", "reached": False, "target": targets, "current": None, "projected": None,
         "steps": [], "years": None, "route": None, "alternatives": [], "effectiveRateAtmPerYear": None,
-        "assumptions": [],
+        "assumptions": [], "orbit": {"mode": targets["orbitMode"], "label": ORBIT_LABELS[targets["orbitMode"]],
+                                       "available": False, "selectedPosition": None, "distanceAu": None,
+                                       "fractionFromPeriapsis": None},
     }
     species = (inputs or {}).get("species") or {}
     gases = (inputs or {}).get("gases") or []
+    blocked = terraforming_block(body, species)
+
+    def unavailable(message):
+        if blocked:
+            return result | {"status": "unreachable", "details": blocked,
+                             "targetAssessment": {"blockingReasons": [blocked]}}
+        return result | {"details": message}
+
     if not (inputs and inputs.get("available") and gases):
-        return result | {"details": "Sync Aurora to load the terraforming technology, species and gas definitions."}
-    if any(number(species.get(key)) is None for key in (
-        "breathingGasId", "breathingTargetAtm", "breathingToleranceAtm", "maxPressureAtm", "temperatureC",
-        "temperatureToleranceC", "gravityG", "gravityToleranceG",
-    )) or species["maxPressureAtm"] <= 0 or species["temperatureToleranceC"] <= 0:
-        return result | {"details": "This save does not provide the selected species’ complete environmental tolerances."}
+        return unavailable("Sync Aurora to load the terraforming technology, species and gas definitions.")
+    if not complete_tolerances(species):
+        return unavailable("This save does not provide the selected species' complete environmental tolerances.")
     if any(number(body.get(key)) is None for key in (
         "radiusKm", "gravityEarth", "baseTemperatureC", "surfaceTemperatureC", "atmospherePressureAtm", "hydrospherePercent",
     )) or body["radiusKm"] <= 0 or not 0 <= body["hydrospherePercent"] <= 100:
-        return result | {"details": "The selected body has incomplete physical survey data."}
+        return unavailable("The selected body has incomplete physical survey data.")
     if any(number(inputs.get(key)) is None for key in ("rateAtmPerUnitYear", "gameSpeed")):
-        return result | {"details": "The save does not provide a terraforming rate and game speed."}
-    catalog = {gas["gasId"] for gas in gases}
-    rows = (body.get("atmosphere") or {}).get("gases")
-    if (not isinstance(rows, list) or species["breathingGasId"] not in catalog
-            or any(row.get("gasId") not in catalog or number(row.get("partialPressureAtm")) is None for row in rows)
-            or (not rows and body["atmospherePressureAtm"] > EPSILON)):
-        return result | {"details": "The selected body has incomplete atmospheric composition data."}
-    body = body | {"atmosphere": {"gases": rows}}
-    climate = Climate(body, inputs, settings)
-    start = State({gas["gasId"]: max(0, gas["partialPressureAtm"]) for gas in rows}, body["hydrospherePercent"])
+        return unavailable("The save does not provide a terraforming rate and game speed.")
+    start = saved_state(body, gases)
+    if start is None or species["breathingGasId"] not in {gas["gasId"] for gas in gases}:
+        return unavailable("The selected body has incomplete atmospheric composition data.")
+    climate = reference_climate(Climate(body, inputs, settings), start, targets)
+    result["orbit"] = orbit_manifest(climate)
+    if targets["orbitMode"] != "whole-orbit" and not result["orbit"]["available"]:
+        return unavailable("The save is missing the orbital data needed for this planning point. Use Whole orbit to calculate with the available conditions.")
     current = climate.metrics(start, measured=True)
+    current_projection = climate.metrics(start, measured=True, project_point=True) if climate.point else current
     automatic_hydro = targets["hydroPercent"] is None
     targets["hydroAutomatic"] = automatic_hydro
     if automatic_hydro:
@@ -624,7 +886,7 @@ def plan(body, inputs, request):
             break
     rate = climate.capacity["rate"]
     result.update(
-        current=current, projected=current, effectiveRateAtmPerYear=round(rate, 10),
+        current=current, projected=current_projection, effectiveRateAtmPerYear=round(rate, 10),
         assumptions=[
             "Estimates compare modelled routes at constant tech and output. Gas work is continuous in the estimate; Aurora applies whole production increments.",
             "Water can condense or evaporate during other work. Water orders have a monitored switch point because Maximum Atm controls vapour pressure.",
@@ -638,8 +900,16 @@ def plan(body, inputs, request):
     saved_cost, modelled_cost = current.get("recordedColonyCost"), current["currentColonyCost"]
     if saved_cost is not None and modelled_cost is not None and abs(saved_cost - modelled_cost) > 0.01:
         result["assumptions"].append("Aurora's saved colony cost differs from the modelled current cost. The saved figure is from the game's preceding update. Check forecast milestones against Aurora when applying the plan.")
-    if number(body.get("apoapsisBaseTemperatureC")) is None and (body.get("eccentricity") or body.get("bodyClass") == 2):
+    if targets["orbitMode"] == "whole-orbit" and not result["orbit"]["available"]:
         result["assumptions"].append("Orbital extremes are unavailable; the forecast uses the saved orbital position.")
+    if targets["orbitMode"] == "best-habitability":
+        result["assumptions"].append("The compromise prioritises the lowest modelled peak colony cost. Its reference point favours low local colony cost and a temperature near the ideal. Infrastructure support uses the peak colony cost.")
+    elif targets["orbitMode"] != "whole-orbit":
+        result["assumptions"].append("The forecast and infrastructure support use this orbit point. Check the separate whole-orbit colony cost before committing to year-round settlement.")
+    elif climate.point:
+        result["assumptions"].append("The ideal temperature applies at the orbital midpoint. Colony cost is assessed across the orbit.")
+    if targets["temperatureC"] is not None:
+        result["assumptions"].append(f"The model treats temperatures within {TEMPERATURE_TOLERANCE:g} °C of the ideal as meeting that target.")
     if len(climate.capacity["colonies"]) > 1:
         result["assumptions"].append("The route assumes the body's combined capacity works on the listed gas in each stage.")
     if any(settings[key] is not None for key in settings):
@@ -658,18 +928,22 @@ def plan(body, inputs, request):
                 "colonyId": colony["colonyId"], "gas": gas["name"], "gasId": gas["gasId"],
                 "action": colony["action"], "targetAtm": target,
             })
-    currently_meets = not score(current, targets, 0)[0]
+    currently_meets = not score(current, targets)[0]
     already_distinctive = artistic_penalty(current, start, climate, "distinctive") < EPSILON
-    if currently_meets and (targets["preference"] != "distinctive" or already_distinctive):
-        return result | {"status": "ready", "reached": True, "details": "The current environment already meets both targets.",
-                         "route": "Current atmosphere", "years": 0}
-    if climate.cannot_colonise or body["gravityEarth"] < 0.1:
-        message = "The world cannot support the selected species." if climate.cannot_colonise else "Aurora blocks atmospheric terraforming below 0.1 g."
-        return result | {"status": "unreachable", "details": message}
+    if blocked:
+        return result | {"status": "unreachable", "details": blocked,
+                         "targetAssessment": target_assessment(current, targets, climate, blocked)}
+    if currently_meets and (targets["preference"] != "distinctive" or already_distinctive) and (
+            targets["orbitMode"] != "best-habitability" or current["wholeOrbitColonyCost"] == 0 or rate <= 0):
+        return result | {"status": "ready", "reached": True, "details": "The current environment already meets the targets.",
+                         "route": "Current atmosphere", "years": 0,
+                         "targetAssessment": target_assessment(current, targets, climate)}
     if rate <= 0:
-        return result | {"details": "There is no active terraforming capacity. Enter proposed installations or orbital modules to compare a future project."}
+        message = "There is no active terraforming capacity. Enter proposed installations or orbital modules to compare a future project."
+        return result | {"details": message, "targetAssessment": target_assessment(current, targets, climate, message)}
     if climate.water is None and abs(start.hydro - targets["hydroPercent"]) > HYDRO_TOLERANCE:
-        return result | {"details": "The gas catalogue does not include water vapour, so a change in water coverage cannot be estimated."}
+        message = "The gas catalogue does not include water vapour, so a change in water coverage cannot be estimated."
+        return result | {"details": message, "targetAssessment": target_assessment(current, targets, climate, message)}
     best = {}
     for candidate in dry_candidates(climate, start, targets):
         dry_table = {gas: round(amount, 6) for gas, amount in candidate.gases.items() if gas != climate.water and amount > EPSILON}
@@ -679,43 +953,58 @@ def plan(body, inputs, request):
         estimated_years = (sum(abs(start.gases.get(gas, 0) - dry_table.get(gas, 0))
                                for gas in set(start.gases) | set(dry_table) if gas != climate.water)
                            + abs(climate.water_mass(candidate) - climate.water_mass(start))) / rate
-        best[identity] = (route_rank(climate.metrics(candidate), targets, estimated_years, start, climate), candidate)
+        candidate_climate = reference_climate(climate, candidate, targets) if targets["orbitMode"] == "best-habitability" else climate
+        best[identity] = (route_rank(candidate_climate.metrics(candidate), targets, estimated_years, start, climate),
+                          candidate, candidate_climate)
     candidates = sorted(best.values(), key=lambda item: item[0])[:12]
     estimates = [
-        estimate for _ranking, candidate in candidates for route in ROUTES
-        if (estimate := simulate(climate, start, candidate, route, inputs.get("gameDate")))
+        (simulate(candidate_climate, start, candidate, route, inputs.get("gameDate")), candidate_climate)
+        for _ranking, candidate, candidate_climate in candidates for route in ROUTES
     ]
     if not estimates:
-        return result | {"status": "unreachable", "details": "No compatible atmosphere could be modelled for this species and body."}
-    def ranking(item):
+        message = "No compatible atmosphere could be modelled for this species and body."
+        return result | {"status": "unreachable", "details": message,
+                         "targetAssessment": target_assessment(current, targets, climate, message)}
+
+    def ranking(estimate):
+        item, _reference = estimate
         return route_rank(item["projected"], targets, item["years"], start, climate)
 
-    chosen = min(estimates, key=ranking)
-    reached = not ranking(chosen)[0]
+    choice = min(estimates, key=ranking)
+    chosen, reference = choice
+    reached = not ranking(choice)[0]
     if currently_meets and not reached:
-        return result | {"status": "ready", "reached": True, "details": "The current environment already meets both targets.",
-                         "route": "Current atmosphere", "years": 0}
-    alternates = [min((item for item in estimates if item["route"] == route), key=ranking) for route in ROUTES]
-    detail = "Fastest modelled route to both targets."
+        return result | {"status": "ready", "reached": True, "details": "The current environment already meets the targets.",
+                         "route": "Current atmosphere", "years": 0,
+                         "targetAssessment": target_assessment(current, targets, climate)}
+    initial = {"route": "Current atmosphere", "years": 0, "steps": [], "projected": current_projection}, climate
+    initial_gaps = score(initial[0]["projected"], targets)[1:]
+    chosen_gaps = score(chosen["projected"], targets)[1:]
+    if not reached and initial_gaps != chosen_gaps and all(a <= b for a, b in zip(initial_gaps, chosen_gaps)):
+        chosen, reference = initial
+    alternates = [min((estimate for estimate in estimates if estimate[0]["route"] == route), key=ranking)
+                  for route in ROUTES]
+    assessment = target_assessment(chosen["projected"], targets, reference)
+    detail = "Fastest modelled route to the targets."
     if not reached:
-        water_floor = max(0, (20 - targets["hydroPercent"]) / 10) * climate.colonisation_skill if climate.oxygen else 0
-        if water_floor > targets["colonyCost"] + EPSILON:
-            detail = f"Water coverage at this target imposes colony cost {water_floor:g} for this species."
-        elif climate.low_gravity and climate.colonisation_skill > targets["colonyCost"] + EPSILON:
-            detail = f"Low gravity sets a minimum colony cost of {climate.colonisation_skill:g} for this species."
-        else:
-            detail = "The closest modelled route leaves at least one target unmet. Review the remaining colony cost and water coverage."
+        detail = " ".join(assessment["blockingReasons"]) or "The closest modelled plan leaves at least one target unmet."
+    elif targets["orbitMode"] == "best-habitability":
+        detail = "Modelled compromise with the lowest peak colony cost among routes meeting the targets."
     elif targets["preference"] == "preserve-native":
-        detail = "Modelled route that meets both targets while retaining the most compatible native gas."
+        detail = "Modelled route that meets the targets while retaining the most compatible native gas."
     elif targets["preference"] == "distinctive":
-        detail = "Modelled route to both targets with an alternative buffer mix."
+        detail = "Modelled route to the targets with an alternative buffer mix."
+    if reference.point != climate.point:
+        result["current"] = reference.metrics(start, measured=True)
+        if saved_cost is not None:
+            result["current"]["recordedColonyCost"] = saved_cost
     result.update(chosen)
     result.update(
         status="ready" if reached else "unreachable", reached=reached, years=round(chosen["years"], 5),
-        details=detail,
+        details=detail, orbit=orbit_manifest(reference), targetAssessment=assessment,
         alternatives=[
-            {"route": item["route"], "years": round(item["years"], 5), "reached": not ranking(item)[0]}
-            for item in alternates
+            {"route": estimate[0]["route"], "years": round(estimate[0]["years"], 5), "reached": not ranking(estimate)[0]}
+            for estimate in alternates
         ],
     )
     return result

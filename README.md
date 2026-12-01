@@ -6,18 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.10.1**
+**Current release · v2.11.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.10.1/GalacticExplorationArchive-v2.10.1-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.10.1/GalacticExplorationArchive-v2.10.1-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.11.0/GalacticExplorationArchive-v2.11.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.11.0/GalacticExplorationArchive-v2.11.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.10.1
+## New in v2.11.0
 
-- Previously saved and new terraforming images appear in the relevant body's dossier. Open **Artwork** to compare illustrations from earlier plans and see their saved targets. [Terraforming artwork](USER-GUIDE.md#write-a-report-and-illustrate-the-plan)
+- Set an ideal final temperature and choose where in the orbit to plan. Compare the selected point with the worst colony cost across the orbit and see what limits an unreachable target. [Terraforming Assistant](USER-GUIDE.md#terraforming-assistant)
+- Choose bodies in colony-cost order and see corrected infrastructure support for low-gravity colonies.
 
 ## Explore your campaign
 

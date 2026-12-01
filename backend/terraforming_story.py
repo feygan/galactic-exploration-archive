@@ -37,6 +37,7 @@ STORY_HEADINGS = {
 }
 STATE_FIELDS = {
     "colonyCost": ("Colony cost", ""),
+    "wholeOrbitColonyCost": ("Worst colony cost across the orbit", ""),
     "hydroPercent": ("Water coverage", "%"),
     "temperatureC": ("Surface temperature", "°C"),
     "atmosphereAtm": ("Atmospheric pressure", "atm"),
@@ -119,8 +120,13 @@ def reading(value, unit="", precision=3):
 def state_lines(state):
     lines = [f"{label} — {reading(state[key], unit)}" for key, (label, unit) in STATE_FIELDS.items()
              if state.get(key) is not None]
+    point_temperature = state.get("pointTemperatureC")
+    if point_temperature is not None and point_temperature != state.get("temperatureC"):
+        lines.append(f"Temperature at the orbital reference point - {reading(point_temperature, '°C')}")
     if factor := text(state.get("limitingFactor"), 140):
         lines.append(f"Colony cost limiting factor — {factor}")
+    if (orbital_factor := text(state.get("wholeOrbitLimitingFactor"), 140)) and orbital_factor != factor:
+        lines.append(f"Whole-orbit limiting factor - {orbital_factor}")
     for gas in state.get("gases") or ():
         name = text(gas.get("name"), 100)
         if name and gas.get("partialPressureAtm") is not None:
@@ -137,7 +143,7 @@ def action_label(step):
     return f"{'Add' if action == 'add' else 'Remove'} {gas}"
 
 
-def step_line(index, step):
+def step_line(index, step, mode=None):
     order = [action_label(step)]
     if step.get("targetAtm") is not None and step.get("action") != "wait":
         order.append(f"Maximum Atm {reading(step['targetAtm'], 'atm', 8)}")
@@ -150,7 +156,10 @@ def step_line(index, step):
     if date := text(step.get("finishDate"), 40):
         order.append(f"projected date {date}")
     projected = step.get("projected") or {}
-    if projected.get("colonyCost") is not None:
+    if mode in ("whole-orbit", "best-habitability") and "wholeOrbitColonyCost" in projected:
+        if projected["wholeOrbitColonyCost"] is not None:
+            order.append(f"stage peak orbital colony cost {reading(projected['wholeOrbitColonyCost'])}")
+    elif projected.get("colonyCost") is not None:
         order.append(f"stage colony cost {reading(projected['colonyCost'])}")
     if projected.get("hydroPercent") is not None:
         order.append(f"stage hydro {reading(projected['hydroPercent'], '%')}")
@@ -258,7 +267,8 @@ def hosted_story(name, plan, step_lines, current, projected, creative, model):
         + " ".join(creative[key] for key in ("reportThemeDirection", "reportStyleDirection", "voiceDirection"))
     )
     prompt = {"body": name, "hasRouteMeetingTargets": plan.get("reached") is True, "agreedOrder": step_lines,
-              "currentModel": current, "projectedModel": projected}
+              "currentModel": current, "projectedModel": projected,
+              "orbitalPlanningBasis": (plan.get("orbit") or {}).get("label")}
     try:
         reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None,
                                output_tokens=2600, output_characters=12_000)
@@ -296,7 +306,8 @@ def compose(body, plan, request, *, model=None):
     creative = creative_settings(request)
     name = text(body.get("name"), 110) or "Selected body"
     steps = plan.get("steps") or ()
-    orders = [step_line(index, step) for index, step in enumerate(steps, 1)]
+    orbit = plan.get("orbit") or {}
+    orders = [step_line(index, step, orbit.get("mode")) for index, step in enumerate(steps, 1)]
     current = state_lines(plan["current"])
     if (recorded_cost := finite_number(plan["current"].get("recordedColonyCost"))) is not None:
         current.insert(0, f"Colony cost in save - {reading(recorded_cost, precision=4)}")
@@ -318,6 +329,14 @@ def compose(body, plan, request, *, model=None):
         brief.append(f"Maximum colony cost — {reading(target['colonyCost'])}")
     if target.get("hydroPercent") is not None:
         brief.append(f"Target water coverage — {reading(target['hydroPercent'], '%')}")
+    if target.get("temperatureC") is not None:
+        brief.append(f"Ideal final temperature - {reading(target['temperatureC'], '°C')}")
+    if label := text(orbit.get("label"), 90):
+        brief.append(f"Orbital planning basis - {label}")
+    if position := text(orbit.get("selectedPosition"), 120):
+        distance = orbit.get("distanceAu")
+        suffix = f" ({reading(distance, 'AU', 5)})" if finite_number(distance) is not None else ""
+        brief.append(f"Orbital reference point - {position}{suffix}")
     if route := text(plan.get("route"), 120):
         brief.append(f"Selected route — {route}")
     if plan.get("effectiveRateAtmPerYear") is not None:
@@ -326,6 +345,9 @@ def compose(body, plan, request, *, model=None):
         brief.append(f"Total elapsed time — {reading(plan['years'], 'game years')}")
     if details := text(plan.get("details"), 1300):
         brief.append(details)
+    for reason in (plan.get("targetAssessment") or {}).get("blockingReasons") or ():
+        if (block := text(reason, 400)) and block != details:
+            brief.append(block)
     assumptions = [cleaned for line in plan.get("assumptions") or () if (cleaned := text(line, 400))]
     sections = [
         section("Project brief", "record", *brief),

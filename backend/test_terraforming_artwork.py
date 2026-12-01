@@ -119,6 +119,27 @@ class TerraformingArtworkTest(unittest.TestCase):
         self.assertEqual(removed["artwork"], [])
         self.assertEqual(self.source.read_bytes(), self.save_bytes)
 
+    def test_dossier_retains_the_temperature_and_orbital_basis_of_artwork(self):
+        scenario = self.scenario | {"targetTemperatureC": 12, "orbitMode": "apoapsis"}
+        orbital_target = self.target | {"scenario": scenario}
+        album = self.archive.importRecordArtwork(orbital_target | {"filePath": str(self.picture)})
+        [archived] = album["artwork"]
+        self.assertEqual(archived["settings"]["terraformingScenario"], scenario)
+        self.assertEqual(archived["settings"]["terraformingOrbit"]["label"], "Farthest point")
+        orbit = {"mode": "apoapsis", "label": "Farthest point", "selectedPosition": "Apoapsis", "distanceAu": 1.47}
+        preview = self.estimate | {"scenario": scenario, "plan": self.estimate["plan"] | {"orbit": orbit}}
+        reply = {"image_bytes": self.picture.read_bytes(), "provider": "openai", "model": "test-image"}
+        with patch("terraforming.calculate", return_value=preview), \
+                patch("dossier.provider_model", return_value="test-image"), \
+                patch("ai_provider.generate_artwork", return_value=reply) as provider:
+            prompt = self.archive.recordArtworkPrompt(orbital_target)["prompt"]
+            updated = self.archive.generateRecordArtwork(orbital_target | {"confirmRegeneration": True, "prompt": prompt})
+            self.assertIn('"selectedPosition": "Apoapsis"', provider.call_args.args[0])
+        generated = next(item for item in updated["artwork"] if item["id"] != archived["id"])
+        self.assertEqual(generated["settings"]["terraformingOrbit"], orbit)
+        dossier_art = {item["id"]: item for item in self.archive.dossier({"bodyId": 100})["artwork"]}
+        self.assertEqual(dossier_art[generated["id"]]["settings"]["terraformingScenario"], scenario)
+
     def test_dossier_keeps_each_plan_image_and_its_shared_artwork_controls(self):
         body = {"bodyId": 100}
         [survey] = self.archive.importArtwork(body | {"filePath": str(self.picture)})["artwork"]

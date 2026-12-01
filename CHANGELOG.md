@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.11.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.11.0)
+
+- Set an optional ideal surface temperature and plan for the nearest, farthest, or midpoint of a body's orbit. **Best orbital compromise** favours the lowest modelled worst-case colony cost and shows its reference point.
+- When a goal is out of reach, the Assistant shows the closest modelled outcome and the condition that limits it. Reports and artwork retain the temperature and orbital settings used to create them.
+- The body picker shows current colony costs from lowest to highest, with non-terraformable bodies at the bottom. Low-gravity infrastructure forecasts now use ordinary infrastructure at double the requirement.
+
+[Terraforming Assistant guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.11.0/USER-GUIDE.md#terraforming-assistant)
+
 ## [v2.10.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.10.1)
 
 - The body's dossier now shows generated and imported terraforming images in its **Artwork** tab. Existing images appear automatically, and new plans leave earlier images and their saved targets in the archive.

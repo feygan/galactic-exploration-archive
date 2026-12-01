@@ -184,7 +184,9 @@ function terraformingArtworkLabel(item) {
   const date = isoDate(settings.terraformingGameDate, true) || isoDate(item.createdAt);
   return ['Terraforming artwork', date,
     Number.isFinite(scenario?.targetCost) ? 'Target CC ' + scenario.targetCost : '',
-    Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '% water' : ''].filter(Boolean).join(' · ');
+    Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '% water' : '',
+    Number.isFinite(scenario?.targetTemperatureC) ? scenario.targetTemperatureC + ' °C target' : '',
+    settings.terraformingOrbit?.label].filter(Boolean).join(' · ');
 }
 
 function artworkList(record, activeId) {
@@ -205,6 +207,9 @@ function artworkMarkup(record, item, draft) {
     ['Source', 'Terraforming artwork'], ['Archived in-game date', gameDate],
     ['Target colony cost', Number.isFinite(scenario?.targetCost) ? String(scenario.targetCost) : ''],
     ['Target water coverage', Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '%' : ''],
+    ['Ideal final temperature', Number.isFinite(scenario?.targetTemperatureC) ? scenario.targetTemperatureC + ' °C' : ''],
+    ['Orbital planning basis', item.settings?.terraformingOrbit?.label],
+    ['Orbital reference point', item.settings?.terraformingOrbit?.selectedPosition],
   ].filter(([, value]) => value).map(([label, value]) =>
     '<div><dt>' + label + '</dt><dd>' + escape(value) + '</dd></div>').join('') : '';
   const settings = item?.settings && typeof item.settings === 'object' ? Object.entries(item.settings)
