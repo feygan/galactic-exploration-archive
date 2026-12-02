@@ -1,4 +1,5 @@
 import { escapeText as escape, icon } from './views.js';
+import { nextSort, sortHeader, sortRows } from './table-sort.js';
 
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
 const colonyCostFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
@@ -100,17 +101,29 @@ function valuesMarkup(rows, className = '') {
     `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
 }
 
-function facilityMarkup(items) {
-  if (!Array.isArray(items)) return '<p class="terraform-form-note">Installation data unavailable in this sync.</p>';
-  if (!items?.length) return '<p class="terraform-form-note">Terraforming installation list is empty.</p>';
-  return `<div class="terraform-table-wrap"><table class="terraform-table terraform-facility-table">
-    <caption>Ground installations</caption><thead><tr><th scope="col">Installation</th><th scope="col">Count</th>
-      <th scope="col">Terraforming value per unit</th><th scope="col">Workforce per unit</th><th scope="col">Workforce required</th>
-      <th scope="col">Workforce supported</th>
-    </tr></thead><tbody>${items.map(item => `<tr><th scope="row">${escape(item.name)}</th><td>${precise(item.count)}</td>
+function facilityContents(items, scope, sort) {
+  const rows = sortRows(items, sort, {
+    name: item => item.name, count: item => item.count, unitWeight: item => item.unitWeight,
+    workersMillionsPerUnit: item => item.workersMillionsPerUnit, workersDemandMillions: item => item.workersDemandMillions,
+    staffedWorkersMillions: item => item.staffedWorkersMillions,
+  });
+  return `<caption>Ground installations</caption><thead><tr>
+      ${sortHeader('Installation', 'name', sort, { scope })}${sortHeader('Count', 'count', sort, { scope })}
+      ${sortHeader('Terraforming value per unit', 'unitWeight', sort, { scope })}
+      ${sortHeader('Workforce per unit', 'workersMillionsPerUnit', sort, { scope })}
+      ${sortHeader('Workforce required', 'workersDemandMillions', sort, { scope })}
+      ${sortHeader('Workforce supported', 'staffedWorkersMillions', sort, { scope })}
+    </tr></thead><tbody>${rows.map(item => `<tr><th scope="row">${escape(item.name)}</th><td>${precise(item.count)}</td>
       <td>${precise(item.unitWeight)}</td><td>${precise(item.workersMillionsPerUnit, ' million')}</td>
       <td>${precise(item.workersDemandMillions, ' million')}</td>
-      <td>${precise(item.staffedWorkersMillions, ' million')}</td></tr>`).join('')}</tbody></table></div>`;
+      <td>${precise(item.staffedWorkersMillions, ' million')}</td></tr>`).join('')}</tbody>`;
+}
+
+function facilityMarkup(items, scope, sort) {
+  if (!Array.isArray(items)) return '<p class="terraform-form-note">Installation data unavailable in this sync.</p>';
+  if (!items.length) return '<p class="terraform-form-note">Terraforming installation list is empty.</p>';
+  return `<div class="terraform-table-wrap"><table class="terraform-table terraform-facility-table">
+    ${facilityContents(items, scope, sort)}</table></div>`;
 }
 
 function assignmentMarkup(assignment) {
@@ -165,7 +178,7 @@ function shipCapacityMarkup(ship, expanded) {
     ]))}` : ''}</details>`;
 }
 
-function colonyCapacityMarkup(colony, expanded, operatingId, multiple) {
+function colonyCapacityMarkup(colony, expanded, operatingId, multiple, sorts) {
   const id = 'colony-' + colony.colonyId;
   const title = colony.name || ('Colony #' + colony.colonyId);
   const workforce = colony.workforce || {};
@@ -176,7 +189,7 @@ function colonyCapacityMarkup(colony, expanded, operatingId, multiple) {
     colony.orbitalEffectiveUnits == null && colony.orbitalEstimatedUnits != null;
   return `<details class="terraform-colony-capacity" data-terraform-open="${escape(id)}" ${open ? 'open' : ''}>
     <summary><strong>${escape(title)}</strong><span>${precise(colony.effectiveRateAtmPerYear, ' atm/year')}${estimated ? ' estimate' : ''}</span></summary>
-    ${facilityMarkup(colony.groundInstallations)}
+    ${facilityMarkup(colony.groundInstallations, id, sorts.get(id))}
     ${valuesMarkup([
       ['Workforce available across colony', precise(workforce.availableMillions, ' million')],
       ['Workforce required across colony', precise(workforce.demandMillions, ' million')],
@@ -203,7 +216,7 @@ function colonyCapacityMarkup(colony, expanded, operatingId, multiple) {
   </details>`;
 }
 
-function capacityMarkup(body, capacity, operating, expanded) {
+function capacityMarkup(body, capacity, operating, expanded, sorts) {
   if (!body || !capacity) return '';
   const colonies = capacity.colonies || [];
   const gross = operating?.effectiveRateAtmPerYear ?? capacity.rate;
@@ -224,7 +237,8 @@ function capacityMarkup(body, capacity, operating, expanded) {
     ], 'terraform-rate-factors')}
     ${noModifiers ? '<p class="terraform-form-note">Some rate modifiers are unavailable in this sync. Missing values are marked below.</p>' : ''}
     ${colonies.length ? `<div class="terraform-capacity-colonies">
-      ${colonies.map(colony => colonyCapacityMarkup(colony, expanded, operating?.colonyId ?? capacity.operatingColonyId, colonies.length > 1)).join('')}
+      ${colonies.map(colony => colonyCapacityMarkup(colony, expanded, operating?.colonyId ?? capacity.operatingColonyId,
+        colonies.length > 1, sorts)).join('')}
     </div>` : '<p class="terraform-form-note">Synced colony list is empty.</p>'}
   </section>`;
 }
@@ -270,7 +284,7 @@ function availableProvider(creative) {
   return providers;
 }
 
-function forecastRows(current, projected, atPoint, mode) {
+function forecastRows(current, projected, atPoint, mode, sort) {
   const fixedPoint = atPoint && ['periapsis', 'apoapsis', 'midpoint'].includes(mode);
   const rows = [
     ['Colony cost at orbital position', 'currentColonyCost', '', 'pointColonyCost'],
@@ -285,7 +299,7 @@ function forecastRows(current, projected, atPoint, mode) {
   const display = (value, unit) => typeof value === 'string' ? escape(value) : amount(value, unit);
   const value = (metrics, key) => key === 'wholeOrbitColonyCost' && !atPoint && !Object.hasOwn(metrics ?? {}, key) ?
     metrics?.colonyCost : metrics?.[key];
-  return rows.map(([label, key, unit, pointKey]) => {
+  return sortRows(rows, sort, { measure: row => row[0] }).map(([label, key, unit, pointKey]) => {
     const supportAtPoint = fixedPoint && key === 'supportedPopulationMillions';
     const currentValue = supportAtPoint ? '—' : display(value(current, key), unit);
     const startKey = supportAtPoint ? key : pointKey;
@@ -298,6 +312,18 @@ function forecastRows(current, projected, atPoint, mode) {
 
 function hasProjection(plan) {
   return !!plan?.projected && (plan.status === 'ready' || (plan.status === 'unreachable' && Boolean(plan.route)));
+}
+
+function forecastAtPoint(plan, projected) {
+  return projected && plan.orbit?.available === true && Number.isFinite(projected.pointTemperatureC);
+}
+
+function forecastContents(plan, projected, atPoint, sort) {
+  return `<caption>Environmental and population forecast</caption>
+    <thead><tr>${sortHeader('Measure', 'measure', sort, { scope: 'forecast' })}<th scope="col">Current estimate</th>
+      ${atPoint ? '<th scope="col">Before work at planning point</th>' : ''}
+      ${projected ? `<th scope="col">${atPoint ? 'Projected at planning point' : 'Projected'}</th>` : ''}</tr></thead>
+    <tbody>${forecastRows(plan.current, projected, atPoint, plan.orbit?.mode, sort)}</tbody>`;
 }
 
 function orbitSummary(orbit) {
@@ -331,10 +357,18 @@ function targetOutcome(plan) {
   return goal;
 }
 
-function gasTable(gases) {
-  return Array.isArray(gases) && gases.length ? `<ul class="terraform-gas-list">${gases.map(gas =>
-    `<li><span>${escape(gas.name)}${gas.frozenOut ? ' · Frozen' : ''}</span><strong>${atm(gas.partialPressureAtm)}</strong></li>`).join('')}</ul>` :
-    '<p>No gas pressures shown.</p>';
+function gasContents(gases, scope, sort) {
+  const rows = sortRows(gases, sort, { name: gas => gas.name, pressure: gas => gas.partialPressureAtm });
+  return `<thead><tr>${sortHeader('Gas', 'name', sort, { scope })}
+    ${sortHeader('Partial pressure', 'pressure', sort, { scope })}</tr></thead><tbody>${rows.map(gas =>
+    `<tr><th scope="row">${escape(gas.name)}${gas.frozenOut ? ' · Frozen' : ''}</th>
+      <td>${atm(gas.partialPressureAtm)}</td></tr>`).join('')}</tbody>`;
+}
+
+function gasTable(gases, title, scope, sort) {
+  return `<div><h3 id="terraform-${scope}">${title}</h3>${Array.isArray(gases) && gases.length ?
+    `<div class="terraform-table-wrap"><table class="terraform-table" aria-labelledby="terraform-${scope}">
+      ${gasContents(gases, scope, sort)}</table></div>` : '<p>No gas pressures shown.</p>'}</div>`;
 }
 
 function waterCheckpoint(step) {
@@ -416,13 +450,13 @@ function fleetAlarmMarkup(steps, disabled) {
     ${alarms}</section>` : '';
 }
 
-function planMarkup(result, changed, busy) {
+function planMarkup(result, changed, busy, sorts) {
   if (!result?.plan) return '';
   const { plan, gameDate, bodyName } = result;
   const ready = plan.status === 'ready' && plan.reached !== false;
   const unavailable = plan.status === 'unavailable';
   const projected = hasProjection(plan) ? plan.projected : null;
-  const atPoint = projected && plan.orbit?.available === true && Number.isFinite(projected.pointTemperatureC);
+  const atPoint = forecastAtPoint(plan, projected);
   const headline = unavailable ? 'Forecast unavailable' : ready ? 'Recommended plan' :
     projected ? 'Closest modelled plan' : 'No viable terraforming plan';
   const ending = dateLabel(plan.finishDate) || dateLabel(gameDate, plan.years);
@@ -451,19 +485,17 @@ function planMarkup(result, changed, busy) {
     ${basis ? `<p class="terraform-plan-detail">${escape(basis)}</p>` : ''}
     ${targetOutcome(plan)}
     ${plan.current || projected ? `<div class="terraform-table-wrap"><table class="terraform-table ${atPoint ? 'terraform-orbit-table' : ''}">
-      <caption>Environmental and population forecast</caption>
-      <thead><tr><th scope="col">Measure</th><th scope="col">Current estimate</th>
-        ${atPoint ? '<th scope="col">Before work at planning point</th>' : ''}
-        ${projected ? `<th scope="col">${atPoint ? 'Projected at planning point' : 'Projected'}</th>` : ''}</tr></thead>
-      <tbody>${forecastRows(plan.current, projected, atPoint, plan.orbit?.mode)}</tbody></table></div>` : ''}
+      ${forecastContents(plan, projected, atPoint, sorts.get('forecast'))}</table></div>` : ''}
     ${plan.target?.hydroAutomatic && Number.isFinite(plan.target?.hydroPercent) ?
       `<p>Automatic water target <strong>${amount(plan.target.hydroPercent, '%')}</strong></p>` : ''}
     ${Number.isFinite(plan.effectiveRateAtmPerYear) ? `<p>Modelled terraforming output <strong>${atm(plan.effectiveRateAtmPerYear)} per year</strong></p>` : ''}
     ${planTable(plan.steps, gameDate, plan.orbit?.mode)}
     ${fleetAlarmMarkup(plan.steps, changed || busy)}
     ${plan.current?.gases?.length || projected?.gases?.length ? `<details>
-      <summary>Atmospheric gas breakdown</summary><div class="terraform-grid-two"><div><h3>Current gases</h3>${gasTable(plan.current?.gases)}</div>
-      ${projected ? `<div><h3>${atPoint ? 'Projected gases at planning point' : 'Projected gases'}</h3>${gasTable(projected.gases)}</div>` : ''}
+      <summary>Atmospheric gas breakdown</summary><div class="terraform-grid-two">
+      ${gasTable(plan.current?.gases, 'Current gases', 'current-gases', sorts.get('current-gases'))}
+      ${projected ? gasTable(projected.gases, atPoint ? 'Projected gases at planning point' : 'Projected gases',
+        'projected-gases', sorts.get('projected-gases')) : ''}
       </div></details>` : ''}
     ${alternativeRows ? `<details><summary>Other evaluated routes</summary><ul class="terraform-gas-list">${alternativeRows}</ul></details>` : ''}
     ${notes.length ? `<details><summary>Forecast assumptions and limits</summary><ul class="terraform-notes">
@@ -486,6 +518,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
   let notice = '', failed = false;
   let sequence = 0;
   const openCapacityDetails = new Map();
+  const sorts = new Map();
 
   function input() {
     return {
@@ -538,7 +571,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
 
   function redrawResults() {
     if (!root) return;
-    root.querySelector('[data-terraform-results]').innerHTML = planMarkup(result, !currentResult(), busy) + artisticPanel();
+    root.querySelector('[data-terraform-results]').innerHTML = planMarkup(result, !currentResult(), busy, sorts) + artisticPanel();
   }
 
   function draw() {
@@ -570,7 +603,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
         ${body ? `<div class="terraform-body-meta"><strong>${escape(body.name)}</strong>
           <span>${escape([body.speciesName || data.speciesName, synced].filter(Boolean).join(' · '))}</span></div>
           ${selectedBodyCost(body)}${body.terraformingReason ? `<p class="terraform-form-note">${escape(body.terraformingReason)}</p>` : ''}
-          ${orders}${capacityMarkup(body, capacity, operating, openCapacityDetails)}` : ''}
+          ${orders}${capacityMarkup(body, capacity, operating, openCapacityDetails, sorts)}` : ''}
         ${busy === 'loading' ? '<p role="status" class="terraform-form-note">Reading the synced world data.</p>' : ''}
         <form data-terraform-form>
           <fieldset ${busy || !body || data.syncRequired ? 'disabled' : ''}><div class="terraform-grid-two">
@@ -619,6 +652,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
         savedReport = selectedArtwork = null;
         fields.operatingColonyId = '';
         openCapacityDetails.clear();
+        sorts.clear();
       }
       data = update;
       scope = { systemId: update.systemId ?? next.systemId, starId: update.starId ?? next.starId, bodyId: update.body?.bodyId };
@@ -730,6 +764,11 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
   }
 
   function click(event) {
+    const heading = event.target.closest('[data-table-sort]');
+    if (heading) {
+      sortTable(heading);
+      return;
+    }
     if (event.target.closest('[data-terraform-retry]') && !busy) void load(scope);
     const copy = event.target.closest('[data-terraform-copy]');
     if (copy && !busy && currentResult()) {
@@ -743,6 +782,26 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
     if (event.target.closest('[data-terraform-open-report]') && savedReport?.savedReportId) {
       onOpenReport?.(savedReport.systemId, savedReport.bodyId, savedReport.savedReportId);
     }
+  }
+
+  function sortTable(heading) {
+    const { tableSort: key, tableSortScope: id } = heading.dataset;
+    const next = nextSort(sorts.get(id), key);
+    const table = heading.closest('table');
+    if (!table) return;
+    const capacity = data?.capacity ?? data?.body?.capacity;
+    const plan = result?.plan;
+    const projected = hasProjection(plan) ? plan.projected : null;
+    const colony = capacity?.colonies?.find(item => `colony-${item.colonyId}` === id);
+    let contents;
+    if (colony) contents = facilityContents(colony.groundInstallations, id, next);
+    else if (id === 'forecast' && plan) contents = forecastContents(plan, projected, forecastAtPoint(plan, projected), next);
+    else if (id === 'current-gases' && plan?.current?.gases) contents = gasContents(plan.current.gases, id, next);
+    else if (id === 'projected-gases' && projected?.gases) contents = gasContents(projected.gases, id, next);
+    if (!contents) return;
+    sorts.set(id, next);
+    table.innerHTML = contents;
+    table.querySelector('[aria-sort] [data-table-sort]')?.focus({ preventScroll: true });
   }
 
   async function copyFleetAlarm(control) {
@@ -798,6 +857,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       creativeFields = {};
       lore = false;
       openCapacityDetails.clear();
+      sorts.clear();
     }
     const recalculate = changedRevision && !changedCampaign && !start && currentResult();
     revision = nextRevision;

@@ -1,5 +1,5 @@
 import { confirmDirectoryRemoval } from './directory-removal.js';
-import { componentsCard, designCard } from './ship.js';
+import { componentsCard, designCard, sortComponentTable } from './ship.js';
 import { escapeText as e, icon } from './views.js';
 
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
@@ -57,7 +57,7 @@ function standardArtwork(standard) {
     : '<p class="ship-muted">Set a class standard in Class artwork or from an individual ship’s artwork.</p>'}</section>`;
 }
 
-function detailMarkup(data) {
+function detailMarkup(data, componentSorting) {
   const design = data.design;
   return `<section class="ship-banner" aria-labelledby="ship-class-title"><div class="ship-banner-title">
     <span class="ship-mark">${icon('fleet', 26)}</span><div><h2 id="ship-class-title">${e(design.name)}</h2>
@@ -65,11 +65,12 @@ function detailMarkup(data) {
     ${action('report', 'Class reports', 'reports', 'button-primary')}${action('artwork', 'Class artwork', 'image')}
     ${data.removed ? action('restore', 'Restore class', 'refresh') : action('remove', 'Delete class', 'close', 'button-text')}</div></section>
     <div class="ship-detail-grid">${designCard(design)}${standardArtwork(data.classStandard)}</div>
-    ${componentsCard(data.components ?? [], data.coverage ?? {})}${roster(data)}`;
+    ${componentsCard(data.components ?? [], data.coverage ?? {}, componentSorting)}${roster(data)}`;
 }
 
 export function createShipClassesView({ request, onOpenClassReport, onOpenArtwork, onOpenShip, onSelectClass, previewArtwork }) {
-  let root, directory, revision, campaign, routeId, selectedId, reveal;
+  const componentSorting = {};
+  let root, directory, revision, campaign, routeId, selectedId, reveal, details;
   let directoryToken = 0, detailToken = 0, query = '';
   let showRemoved = false;
   let pendingRemoval;
@@ -114,6 +115,7 @@ export function createShipClassesView({ request, onOpenClassReport, onOpenArtwor
 
   async function loadClass() {
     const task = ++detailToken;
+    details = null;
     const panel = root.querySelector('[data-class-details]');
     if (!panel) return;
     if (selectedId == null) {
@@ -128,7 +130,8 @@ export function createShipClassesView({ request, onOpenClassReport, onOpenArtwor
         panel.innerHTML = notice('Class unavailable', 'Sync Aurora to refresh the ship class catalogue.');
         return;
       }
-      panel.innerHTML = detailMarkup(data);
+      details = data;
+      panel.innerHTML = detailMarkup(data, componentSorting);
       void preview(data.classStandard, panel.querySelector('[data-class-standard-preview]'), task);
     } catch (error) {
       if (task === detailToken) panel.innerHTML = notice('Unable to load the class', error?.message || 'The class could not be read.', 'retry-class');
@@ -191,6 +194,11 @@ export function createShipClassesView({ request, onOpenClassReport, onOpenArtwor
   }
 
   function click(event) {
+    const header = event.target.closest('[data-table-sort]');
+    if (header) {
+      if (details) sortComponentTable(header, details.components ?? [], componentSorting);
+      return;
+    }
     const target = event.target.closest('[data-class-action]');
     switch (target?.dataset.classAction) {
       case 'retry': void loadDirectory(); break;
@@ -267,7 +275,7 @@ export function createShipClassesView({ request, onOpenClassReport, onOpenArtwor
     root?.removeEventListener('click', click);
     root?.removeEventListener('input', input);
     root?.removeEventListener('change', change);
-    root = directory = null;
+    root = directory = details = null;
   }
 
   return { mount, unmount };

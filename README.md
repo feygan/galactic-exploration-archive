@@ -6,14 +6,18 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.19.0**
+**Current release · v2.20.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.19.0/GalacticExplorationArchive-v2.19.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.19.0/GalacticExplorationArchive-v2.19.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.20.0/GalacticExplorationArchive-v2.20.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.20.0/GalacticExplorationArchive-v2.20.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.20.0
+
+- Select a table column heading to sort it, and select it again to reverse the order. The full filtered list sorts before the Archive shows a page or truncates a roster. [Sorting guide](USER-GUIDE.md#sort-table-columns)
 
 ## New in v2.19.0
 

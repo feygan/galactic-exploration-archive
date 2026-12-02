@@ -30,6 +30,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 }
 h1, h2, p { margin: 0; }
 svg { flex-shrink: 0; vertical-align: middle; }
+.table-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+.table-sort-button:hover, th[aria-sort] > .table-sort-button { color: var(--cyan); }
+.table-sort-direction { flex: none; min-inline-size: 1ch; font-variant-numeric: tabular-nums; opacity: .7; }
+th[aria-sort] .table-sort-direction { opacity: 1; }
 
 .app-shell {
   display: grid;

@@ -1,11 +1,19 @@
 import { commanderLink } from './commanders.js';
 import { createGovernorPanel } from './governors.js';
 import { escapeText as escape, icon } from './views.js';
+import { nextSort, sortHeader, sortRows } from './table-sort.js';
 
 const numbers = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
 const names = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' });
 const calendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 const validId = value => Number.isSafeInteger(value) && value > 0;
+const colonyAccessors = {
+  name: colony => colony.name,
+  system: colony => colony.systemName,
+  type: colony => colony.type,
+  population: colony => colony.populationMillions,
+  governor: colony => colony.governor,
+};
 
 function quantity(value, singular, plural = singular + 's') {
   return Number.isFinite(value) ? numbers.format(value) + ' ' + (value === 1 ? singular : plural) : '';
@@ -101,22 +109,26 @@ function systems(sector) {
     : missing(sector.coverage?.membership ? 'No member systems recorded.' : 'System membership is unavailable.'));
 }
 
-function colonies(sector) {
-  const matching = sector.colonies || [];
-  return card('Member colonies', 'colonies', 'sector-colonies', matching.length
-    ? `<div class="sector-table-wrap"><table class="sector-table" aria-labelledby="sector-colonies"><thead><tr>
-      <th scope="col">Colony</th><th scope="col">System</th><th scope="col">Type</th>
-      <th scope="col" class="sector-number">Surface population (millions)</th><th scope="col">Governor</th></tr></thead>
-      <tbody>${matching.map(colony => `<tr><th scope="row">${link('colony', colony.name, colony.linkAvailable === false ? null : colony.colonyId)}
-      ${colony.colonyId === sector.headquarters?.colonyId ? '<small>Headquarters</small>' : ''}</th>
-      <td>${colony.systemName ? link('system', colony.systemName, colony.systemId) : '—'}</td>
-      <td>${escape(colony.type || '—')}</td>
-      <td class="sector-number">${Number.isFinite(colony.populationMillions) ? numbers.format(colony.populationMillions) : '—'}</td>
-      <td>${colony.governor ? commanderLink(colony.governor, colony.governorId) : '—'}</td></tr>`).join('')}</tbody></table></div>`
+function colonyTableContents(sector, sort) {
+  return `<thead><tr>
+    ${sortHeader('Colony', 'name', sort)}${sortHeader('System', 'system', sort)}${sortHeader('Type', 'type', sort)}
+    ${sortHeader('Surface population (millions)', 'population', sort, { className: 'sector-number' })}
+    ${sortHeader('Governor', 'governor', sort)}</tr></thead>
+    <tbody>${sortRows(sector.colonies, sort, colonyAccessors).map(colony => `<tr><th scope="row">${link('colony', colony.name, colony.linkAvailable === false ? null : colony.colonyId)}
+    ${colony.colonyId === sector.headquarters?.colonyId ? '<small>Headquarters</small>' : ''}</th>
+    <td>${colony.systemName ? link('system', colony.systemName, colony.systemId) : '—'}</td>
+    <td>${escape(colony.type || '—')}</td>
+    <td class="sector-number">${Number.isFinite(colony.populationMillions) ? numbers.format(colony.populationMillions) : '—'}</td>
+    <td>${colony.governor ? commanderLink(colony.governor, colony.governorId) : '—'}</td></tr>`).join('')}</tbody>`;
+}
+
+function colonies(sector, sort) {
+  return card('Member colonies', 'colonies', 'sector-colonies', sector.colonies?.length
+    ? `<div class="sector-table-wrap"><table class="sector-table" aria-labelledby="sector-colonies">${colonyTableContents(sector, sort)}</table></div>`
     : missing(sector.coverage?.colonies ? 'No colonies recorded in this sector.' : 'Member colony data is unavailable.'));
 }
 
-function sectorDetails(sector, date) {
+function sectorDetails(sector, date, colonySort) {
   const observed = gameDate(date);
   return `<section class="widget sector-hero" aria-labelledby="sector-name"><div class="sector-hero-header">
     <div class="sector-identity"><span class="sector-emblem">${icon('sectors', 28)}</span><div>
@@ -127,12 +139,12 @@ function sectorDetails(sector, date) {
   <div class="sector-detail-grid">${administration(sector)}${roles(sector)}</div>
   <section class="widget sector-card colony-card colony-governor-panel" id="sector-governor-panel"
     aria-labelledby="sector-governor-title" data-sector-governor-panel hidden></section>
-  ${systems(sector)}${colonies(sector)}`;
+  ${systems(sector)}${colonies(sector, colonySort)}`;
 }
 
 export function createSectorsView({ request, onSelect, onOpenSystem, onOpenColony, onOpenCommander, onOpenReport, onOpenArtwork }) {
   const governorPicker = createGovernorPanel({ request, scope: 'sector' });
-  let root, directory, details, sectors, sector, selected, version, campaign;
+  let root, directory, details, sectors, sector, selected, version, campaign, colonySort;
   let query = '';
   let directoryRequest = 0, detailRequest = 0;
 
@@ -160,7 +172,7 @@ export function createSectorsView({ request, onSelect, onOpenSystem, onOpenColon
         return;
       }
       sector = datum.sector;
-      details.innerHTML = sectorDetails(sector, datum.gameDate);
+      details.innerHTML = sectorDetails(sector, datum.gameDate, colonySort);
       governorPicker.mount(details, sector, datum.sectorAppointment);
       if (focus) details.querySelector('#sector-name')?.focus();
     } catch (error) {
@@ -206,6 +218,17 @@ export function createSectorsView({ request, onSelect, onOpenSystem, onOpenColon
   }
 
   function click(event) {
+    const header = event.target.closest('[data-table-sort]');
+    if (header) {
+      const key = header.dataset.tableSort;
+      if (sector && Object.hasOwn(colonyAccessors, key)) {
+        const table = header.closest('table');
+        colonySort = nextSort(colonySort, key);
+        table.innerHTML = colonyTableContents(sector, colonySort);
+        table.querySelector(`[data-table-sort="${key}"]`)?.focus({ preventScroll: true });
+      }
+      return;
+    }
     const officer = event.target.closest('[data-commander-link]');
     if (officer) {
       onOpenCommander?.(Number(officer.dataset.commanderLink));

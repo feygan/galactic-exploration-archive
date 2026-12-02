@@ -2,6 +2,7 @@ import { escapeText as escape, icon } from './views.js';
 import { commanderLink } from './commanders.js';
 import { confirmDirectoryRemoval } from './directory-removal.js';
 import { createGovernorPanel } from './governors.js';
+import { nextSort, sortHeader, sortRows } from './table-sort.js';
 
 const amount = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
 const names = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' });
@@ -12,6 +13,12 @@ const roleNames = { extraction: 'Mineral extraction', terraforming: 'Terraformin
   manufacturing: 'Industrial production', fuel: 'Fuel processing', shipbuilding: 'Shipbuilding', logistics: 'Transport and servicing',
   surveillance: 'Sensor coverage', defence: 'Service and defence support', administration: 'Administration',
   'residential-support': 'Habitation support' };
+const amountTables = {
+  typeEvidence: { label: 'Facility', withRoles: true },
+  facilities: { label: 'Facility', withRoles: true },
+  stockpiles: { label: 'Resource', withRoles: false },
+};
+const amountAccessors = { name: item => item.name, amount: item => item.amount, roles };
 
 function numeric(value, suffix = '') {
   return Number.isFinite(value) ? amount.format(value) + suffix : '';
@@ -73,12 +80,18 @@ function roles(item) {
     .filter(Boolean).join(', ');
 }
 
-function amountsTable(items, firstColumn, withRoles = false) {
-  return `<div class="colony-table-wrap"><table class="colony-table"><thead><tr>
-    <th scope="col">${firstColumn}</th><th scope="col">${withRoles ? 'Count' : 'Quantity'}</th>${withRoles ? '<th scope="col">Function</th>' : ''}
-    </tr></thead><tbody>${items.map(item => `<tr><th scope="row">${escape(item.name)}</th>
+function amountsTableContents(items, scope, sort) {
+  const { label, withRoles } = amountTables[scope];
+  return `<thead><tr>${sortHeader(label, 'name', sort, { scope })}
+    ${sortHeader(withRoles ? 'Count' : 'Quantity', 'amount', sort, { scope })}
+    ${withRoles ? sortHeader('Function', 'roles', sort, { scope }) : ''}
+    </tr></thead><tbody>${sortRows(items, sort, amountAccessors).map(item => `<tr><th scope="row">${escape(item.name)}</th>
     <td>${escape(numeric(item.amount, item.unit ? ' ' + item.unit : '') || 'Unavailable')}</td>
-    ${withRoles ? `<td>${escape(roles(item) || '—')}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    ${withRoles ? `<td>${escape(roles(item) || '—')}</td>` : ''}</tr>`).join('')}</tbody>`;
+}
+
+function amountsTable(items, scope, sort) {
+  return `<div class="colony-table-wrap"><table class="colony-table">${amountsTableContents(items, scope, sort)}</table></div>`;
 }
 
 function card(title, symbol, contents, key) {
@@ -102,7 +115,7 @@ function overview(colony) {
   ]), 'overview');
 }
 
-function typeCard(colony, editor, canSuggest) {
+function typeCard(colony, editor, canSuggest, sort) {
   const reasons = colony.typeEvidence ?? [];
   const typeExplanation = colony.typeDescription ? `<p class="colony-type-explanation">${escape(colony.typeDescription)}</p>` : '';
   const secondary = (colony.secondaryRoles ?? []).map(role => typeof role === 'string' ? role : role?.name).filter(Boolean);
@@ -121,20 +134,20 @@ function typeCard(colony, editor, canSuggest) {
     ${colony.typeSource === 'manual' && colony.automaticType ? `<p class="colony-muted">Automatic type <strong>${escape(colony.automaticType)}</strong></p>` : ''}
     ${typeExplanation}
     ${secondary.length ? `<p class="colony-muted">Other functions <strong>${escape(secondary.join(', '))}</strong></p>` : ''}
-    ${reasons.length ? `<details class="colony-type-evidence"><summary>Facilities behind the automatic type</summary>${amountsTable(reasons, 'Facility', true)}</details>` : ''}
+    ${reasons.length ? `<details class="colony-type-evidence"><summary>Facilities behind the automatic type</summary>${amountsTable(reasons, 'typeEvidence', sort)}</details>` : ''}
     ${editing}${editor.notice ? `<p class="colony-type-notice${editor.error ? ' colony-type-error' : ''}" role="${editor.error ? 'alert' : 'status'}">${escape(editor.notice)}</p>` : ''}`, 'type');
 }
 
-function facilitiesCard(colony) {
+function facilitiesCard(colony, sort) {
   const facilities = colony.facilities ?? [];
   const empty = colony.hasFacilities === false ? 'No facilities recorded.' : 'Facility details are unavailable.';
-  return card('Facilities', 'colonies', facilities.length ? amountsTable(facilities, 'Facility', true) : `<p class="colony-muted">${empty}</p>`, 'facilities');
+  return card('Facilities', 'colonies', facilities.length ? amountsTable(facilities, 'facilities', sort) : `<p class="colony-muted">${empty}</p>`, 'facilities');
 }
 
-function stockpilesCard(colony) {
+function stockpilesCard(colony, sort) {
   const items = colony.stockpiles;
   if (!Array.isArray(items) || !items.length) return '';
-  return card('Stockpiles', 'database', amountsTable(items, 'Resource'), 'stockpiles');
+  return card('Stockpiles', 'database', amountsTable(items, 'stockpiles', sort), 'stockpiles');
 }
 
 function shipyardsCard(colony) {
@@ -146,7 +159,7 @@ function shipyardsCard(colony) {
   return card('Shipyards', 'fleet', `<ul class="colony-shipyards">${list}</ul>`, 'shipyards');
 }
 
-function detailMarkup(colony, editor, canSuggest, canTerraform) {
+function detailMarkup(colony, editor, canSuggest, canTerraform, tableSorts) {
   const subtitle = [location(colony), colony.removed ? 'Removed from directory' : null].filter(Boolean).join(' · ');
   return `<section class="widget colony-detail-banner" aria-labelledby="colony-name"><div class="colony-detail-title">
     <div class="colony-title-icon">${icon(colony.capital ? 'stars' : 'colonies', 24)}</div>
@@ -158,16 +171,18 @@ function detailMarkup(colony, editor, canSuggest, canTerraform) {
     ${canTerraform && Number.isSafeInteger(colony.bodyId) ? action('terraforming', 'Plan terraforming', 'terraforming') : ''}
     ${colony.removed ? action('restore', 'Restore colony', 'refresh', 'button button-text')
       : action('delete', 'Delete colony', 'close', 'button button-text')}
-    </div></section><div class="colony-detail-grid">${overview(colony)}${typeCard(colony, editor, canSuggest)}</div>
+    </div></section><div class="colony-detail-grid">${overview(colony)}${typeCard(colony, editor, canSuggest, tableSorts.typeEvidence)}</div>
     <section class="widget colony-card colony-governor-panel" id="colony-governor-panel"
       aria-labelledby="colony-governor-title" data-colony-governor-panel hidden></section>
-    ${facilitiesCard(colony)}<div class="colony-detail-grid colony-extra">${stockpilesCard(colony)}${shipyardsCard(colony)}</div>`;
+    ${facilitiesCard(colony, tableSorts.facilities)}<div class="colony-detail-grid colony-extra">
+    ${stockpilesCard(colony, tableSorts.stockpiles)}${shipyardsCard(colony)}</div>`;
 }
 
 export function createColoniesView({
   request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect, onOpenCommander, onOpenSector, onOpenTerraforming,
 }) {
   const governorPicker = createGovernorPanel({ request });
+  const tableSorts = {};
   let root, list, detailPanel, key, data, colony, selected, selectedInput, canSuggest, campaign, governorAppointment;
   let directoryRequest = 0, recordRequest = 0;
   let query = '', systemFilter = '';
@@ -189,7 +204,7 @@ export function createColoniesView({
   }
 
   function drawDetail() {
-    detailPanel.innerHTML = detailMarkup(colony, editor, canSuggest, typeof onOpenTerraforming === 'function');
+    detailPanel.innerHTML = detailMarkup(colony, editor, canSuggest, typeof onOpenTerraforming === 'function', tableSorts);
     governorPicker.mount(detailPanel, colony, governorAppointment);
   }
 
@@ -335,6 +350,17 @@ export function createColoniesView({
   }
 
   function click(event) {
+    const header = event.target.closest('[data-table-sort]');
+    if (header) {
+      const { tableSort: column, tableSortScope: scope } = header.dataset;
+      if (colony && Object.hasOwn(amountTables, scope) && Object.hasOwn(amountAccessors, column)) {
+        const table = header.closest('table');
+        tableSorts[scope] = nextSort(tableSorts[scope], column);
+        table.innerHTML = amountsTableContents(colony[scope], scope, tableSorts[scope]);
+        table.querySelector(`[data-table-sort="${column}"]`)?.focus({ preventScroll: true });
+      }
+      return;
+    }
     const commander = event.target.closest('[data-commander-link]');
     if (commander) {
       onOpenCommander?.(Number(commander.dataset.commanderLink));

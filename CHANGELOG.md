@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.20.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.20.0)
+
+- Sort tables by their column headings in System Explorer, Naval Organisation, Sectors, Colonies, Ships, Ship Classes and Terraforming.
+- Names with numbers sort naturally, quantities use their numeric values, and missing values stay at the bottom. The body catalogue and ship roster sort across all matching rows before pagination or **Show more**.
+
+[Sorting guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.20.0/USER-GUIDE.md#sort-table-columns)
+
 ## [v2.19.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.19.0)
 
 - **Cartography** groups Galaxy Map and System Explorer. Its landing page brings together survey coverage, discoveries and the jump network.

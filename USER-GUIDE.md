@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.19.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.20.0 interface.
 
 ## Contents
 
@@ -45,6 +45,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Dashboard and navigation](#dashboard-and-navigation)
   - [Move around the Archive](#move-around-the-archive)
   - [Reorder the sidebar](#reorder-the-sidebar)
+  - [Sort table columns](#sort-table-columns)
   - [Read the campaign snapshot](#read-the-campaign-snapshot)
   - [Customise the dashboard](#customise-the-dashboard)
   - [Review the latest sync](#review-the-latest-sync)
@@ -293,6 +294,14 @@ Choose **Reorder navigation** in the sidebar. Drag entries within their level or
 3. Choose **Save layout**. Select a custom section name to expand or collapse it. For **Cartography** and **Government**, select the name to open the landing page or use the arrow beside it to show or hide its pages. The Archive remembers the layout and which sections are collapsed.
 
 **Delete section** returns a custom section's pages to the main sidebar. You can move the two built-in groups and rearrange their pages. **Reset to default** restores the default grouping in the editor. Choose **Save layout** to apply either change. **Cancel** discards your edits.
+
+### Sort table columns
+
+Select a column heading with a sort arrow, or use **Tab** to focus it and press **Enter** or **Space**. The first selection sorts ascending. Select the same heading again to reverse it. The active arrow shows the direction, and unavailable values stay at the bottom. Names such as **Ship 2** and **Ship 10** follow natural number order.
+
+The body catalogue and fleet ship roster sort all matching rows, including those on later pages or behind **Show more**. Filters still apply. Other sortable tables include mineral deposits, sector member colonies, colony installations and stocks, fitted components on ships and ship classes, and terraforming installation and atmospheric data.
+
+Terraforming's environmental forecast can sort by **Measure** because its values use different units. The numbered **Orders to enter in Aurora** retain their execution sequence.
 
 ### Read the campaign snapshot
 

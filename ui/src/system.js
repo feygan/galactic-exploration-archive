@@ -2,6 +2,7 @@ import { escapeText, icon } from './views.js';
 import { stellarIconSlugs } from './celestial-stars.js';
 import { starTypeName } from './stellar-types.js';
 import { bodyAtlasPortrait, bodyIcon } from './body-icons.js';
+import { nextSort, sortHeader, sortRows } from './table-sort.js';
 
 const classes = new Map([[1, 'Planet'], [2, 'Moon'], [3, 'Asteroid'], [5, 'Comet']]);
 const bodyGroups = [
@@ -16,6 +17,13 @@ const maximumDrawnPlanets = 14;
 const maximumDrawnMoons = 14;
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 const numberFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
+const catalogueColumns = { name: 'Body', orbit: 'Orbits', surveyed: 'Geological survey' };
+const mineralColumns = { name: 'Mineral', amount: 'Tonnes', accessibility: 'Accessibility' };
+const mineralSortValues = {
+  name: mineral => mineral.name,
+  amount: mineral => mineral.amount,
+  accessibility: mineral => mineral.accessibility,
+};
 
 function valueLabel(value, unit = '', fractionalDigits = 4) {
   if (!Number.isFinite(value)) return 'Unavailable';
@@ -247,25 +255,33 @@ function matchesBody(body, model, view) {
   return [body.name, body.bodyType, bodyClass(body), model.byBody.get(body.parentBodyId)?.name, visibleStarName(model.stars.get(body.starId))].some(value => String(value ?? '').toLowerCase().includes(needle));
 }
 
+function orbitName(body, model) {
+  const parent = model.byBody.get(body.parentBodyId);
+  const host = model.stars.get(body.starId);
+  return parent?.name || (host ? visibleStarName(host) : null);
+}
+
 function catalogueResults(model, view) {
   const filtered = model.bodies.filter(body => matchesBody(body, model, view));
   const pageCount = Math.max(1, Math.ceil(filtered.length / maximumRows));
   const page = Math.max(0, Math.min(view.bodyPage, pageCount - 1));
   if (!filtered.length) return '<p class="system-small system-no-results" role="status">No known bodies match these filters.</p>';
   const start = page * maximumRows;
-  const visible = filtered.slice(start, start + maximumRows);
+  const ordered = sortRows(filtered, view.catalogueSort, {
+    name: body => body.name,
+    orbit: body => orbitName(body, model),
+    surveyed: body => typeof body.surveyed === 'boolean' ? surveyLabel(body.surveyed) : null,
+  });
+  const visible = ordered.slice(start, start + maximumRows);
   return `<div class="system-table-scroll"><table class="system-table">
-    <thead><tr><th scope="col">Body</th><th scope="col">Orbits</th><th scope="col">Geological survey</th></tr></thead>
-    <tbody>${visible.map(body => {
-      const parent = model.byBody.get(body.parentBodyId);
-      const host = model.stars.get(body.starId);
-      return `<tr class="${view.bodyId === body.bodyId ? 'system-row-active' : ''}">
+    <thead><tr>${Object.entries(catalogueColumns).map(([key, label]) =>
+      sortHeader(label, key, view.catalogueSort, { scope: 'catalogue' })).join('')}</tr></thead>
+    <tbody>${visible.map(body => `<tr class="${view.bodyId === body.bodyId ? 'system-row-active' : ''}">
         <td><button class="system-body-button" type="button" aria-pressed="${view.bodyId === body.bodyId}" data-system-action="body" data-origin="catalogue" data-body-id="${escapeText(body.bodyId)}">${celestialPortrait(body.art)}
           <span><strong>${escapeText(body.name)}</strong><small>${escapeText(body.bodyType || bodyClass(body))}</small></span></button></td>
-        <td>${escapeText(parent?.name || (host ? visibleStarName(host) : 'Unavailable'))}</td>
+        <td>${escapeText(orbitName(body, model) || 'Unavailable')}</td>
         <td><span class="system-survey-status ${body.surveyed ? 'system-survey-done' : ''}">${surveyLabel(body.surveyed)}</span></td>
-      </tr>`;
-    }).join('')}</tbody>
+      </tr>`).join('')}</tbody>
   </table></div>
   <div class="system-pagination">
     <span role="status">${valueLabel(start + 1)}–${valueLabel(start + visible.length)} of ${countLabel(filtered.length, 'body', 'bodies')}</span>
@@ -288,13 +304,14 @@ function catalogue(model, view) {
   </section>`;
 }
 
-function mineralSummary(body) {
+function mineralSummary(body, sort) {
   if (body.surveyed === false) return '<p class="system-small">Mineral results become available after this civilisation surveys the body.</p>';
   if (!Array.isArray(body.minerals)) return '<p class="system-small">Mineral information is unavailable for this body.</p>';
   if (!body.minerals.length) return '<p class="system-small">No known mineral deposits.</p>';
   return `<table class="system-table system-minerals">
-    <thead><tr><th scope="col">Mineral</th><th scope="col">Tonnes</th><th scope="col">Accessibility</th></tr></thead>
-    <tbody>${body.minerals.map(mineral => `<tr><td>${escapeText(mineral.name || 'Unnamed mineral')}</td><td>${escapeText(valueLabel(mineral.amount))}</td><td>${escapeText(valueLabel(mineral.accessibility))}</td></tr>`).join('')}</tbody>
+    <thead><tr>${Object.entries(mineralColumns).map(([key, label]) =>
+      sortHeader(label, key, sort, { scope: 'minerals' })).join('')}</tr></thead>
+    <tbody>${sortRows(body.minerals, sort, mineralSortValues).map(mineral => `<tr><td>${escapeText(mineral.name || 'Unnamed mineral')}</td><td>${escapeText(valueLabel(mineral.amount))}</td><td>${escapeText(valueLabel(mineral.accessibility))}</td></tr>`).join('')}</tbody>
   </table>`;
 }
 
@@ -412,7 +429,7 @@ function detail(model, view) {
     ${satellites.length ? `<section class="system-detail-section"><h3>Satellites</h3>
       <ul class="system-satellite-list">${satellites.map(item => `<li>${openOrbitTarget(item.name, 'body', item.bodyId, item.art)}</li>`).join('')}</ul>
     </section>` : ''}
-    <section class="system-detail-section"><h3>Known minerals</h3>${mineralSummary(body)}</section>
+    <section class="system-detail-section"><h3>Known minerals</h3><div data-system-region="minerals">${mineralSummary(body, view.mineralSort)}</div></section>
     ${colonies.length ? `<section class="system-detail-section"><h3>Own colonies</h3>${colonyList(colonies, view.canOpenColony)}</section>` : ''}
     <section class="system-detail-section">${noteForm('body', body.name, view.bodyNoteDrafts.get(body.bodyId) ?? body.note ?? '', body.note ?? '')}</section>`;
 }
@@ -562,6 +579,8 @@ export function createSystemView({
     group: 'all',
     hostFilter: null,
     bodyPage: 0,
+    catalogueSort: null,
+    mineralSort: null,
     note: '',
     bodyNoteDrafts: new Map(),
     savingNotes: new Set(),
@@ -660,6 +679,11 @@ export function createSystemView({
   }
 
   function activate(target) {
+    const sortControl = target.closest('[data-table-sort]');
+    if (sortControl) {
+      sortTable(sortControl);
+      return;
+    }
     const control = target.closest('[data-system-action]');
     if (!control || control.disabled) return;
     switch (control.dataset.systemAction) {
@@ -729,6 +753,27 @@ export function createSystemView({
         break;
       }
     }
+  }
+
+  function sortTable(control) {
+    if (!model) return;
+    const { tableSort: key, tableSortScope: scope } = control.dataset;
+    if (scope === 'catalogue' && Object.hasOwn(catalogueColumns, key)) {
+      const panel = region(scope);
+      const left = panel?.querySelector('.system-table-scroll')?.scrollLeft ?? 0;
+      view.catalogueSort = nextSort(view.catalogueSort, key);
+      view.bodyPage = 0;
+      refreshCatalogue();
+      const scroll = panel?.querySelector('.system-table-scroll');
+      if (scroll) scroll.scrollLeft = left;
+    } else if (scope === 'minerals' && Object.hasOwn(mineralColumns, key)) {
+      const body = model.byBody.get(view.bodyId);
+      const panel = region(scope);
+      if (!body || !panel) return;
+      view.mineralSort = nextSort(view.mineralSort, key);
+      panel.innerHTML = mineralSummary(body, view.mineralSort);
+    } else return;
+    region(scope)?.querySelector('[data-table-sort="' + key + '"]')?.focus({ preventScroll: true });
   }
 
   function applyFilter(control) {
@@ -841,6 +886,8 @@ export function createSystemView({
       view.group = 'all';
       view.hostFilter = null;
       view.bodyPage = 0;
+      view.catalogueSort = null;
+      view.mineralSort = null;
       view.note = result.note ?? '';
       view.bodyNoteDrafts = new Map();
       view.savingNotes = new Set();

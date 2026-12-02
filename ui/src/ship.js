@@ -1,9 +1,17 @@
 import { escapeText as e, icon } from './views.js';
 import { commanderLink } from './commanders.js';
+import { nextSort, sortHeader, sortRows } from './table-sort.js';
 
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 const gameCalendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 const localCalendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const componentAccessors = {
+  name: item => item.name,
+  type: item => item.type,
+  count: item => item.count,
+  size: item => item.sizeTons,
+  rating: item => item.rating,
+};
 
 function measure(value, unit = '') {
   return Number.isFinite(value) ? number.format(value) + unit : '';
@@ -117,28 +125,45 @@ function conditionCard(ship, design) {
     + damageMarkup(ship.damage) + '</div>' + notesMarkup('Ship notes', ship.notes), 'ship-condition-title', openSystem);
 }
 
-function componentTable(components) {
-  return '<div class="ship-table-scroll"><table class="ship-components-table"><thead><tr><th scope="col">Component</th>'
-    + '<th scope="col">Type</th><th scope="col">Fitted</th><th scope="col">Size each</th><th scope="col">Rating</th></tr></thead><tbody>'
-    + components.map(item => '<tr><th scope="row">' + e(item.name || 'Unidentified component') + '</th>'
+function componentTableContents(components, sort, scope) {
+  return '<thead><tr>' + sortHeader('Component', 'name', sort, { scope }) + sortHeader('Type', 'type', sort, { scope })
+    + sortHeader('Fitted', 'count', sort, { scope }) + sortHeader('Size each', 'size', sort, { scope })
+    + sortHeader('Rating', 'rating', sort, { scope }) + '</tr></thead><tbody>'
+    + sortRows(components, sort, componentAccessors).map(item => '<tr><th scope="row">' + e(item.name || 'Unidentified component') + '</th>'
       + '<td>' + e(item.type || 'Unavailable') + '</td><td>' + e(measure(item.count) || 'Unavailable') + '</td>'
       + '<td>' + e(measure(item.sizeTons, ' t') || 'Unavailable') + '</td><td>'
       + e([item.ratingLabel, measure(item.rating)].filter(Boolean).join(' ') || 'Unavailable') + '</td></tr>').join('')
-    + '</tbody></table></div>';
+    + '</tbody>';
 }
 
-export function componentsCard(components, coverage) {
+function componentTable(components, sort, scope) {
+  return '<div class="ship-table-scroll"><table class="ship-components-table">'
+    + componentTableContents(components, sort, scope) + '</table></div>';
+}
+
+export function componentsCard(components, coverage, sorting = {}) {
   const custom = components.filter(item => item.custom === true);
   const other = components.filter(item => item.custom !== true);
-  let content = custom.length ? componentTable(custom)
+  let content = custom.length ? componentTable(custom, sorting.custom, 'custom')
     : '<p class="ship-muted">' + (coverage.components === false || coverage.componentNames === false
       ? 'Campaign-designed component information is unavailable in this save.' : 'No campaign-designed components are identified for this class.') + '</p>';
   if (other.length) content += '<details class="ship-extra"><summary>Other fitted components (' + number.format(other.length)
-    + ')</summary>' + componentTable(other) + '</details>';
+    + ')</summary>' + componentTable(other, sorting.other, 'other') + '</details>';
   return card('Campaign-designed components', 'settings', content, 'ship-components-title');
 }
 
+export function sortComponentTable(header, components, sorting) {
+  const { tableSort: key, tableSortScope: scope } = header.dataset;
+  if ((scope !== 'custom' && scope !== 'other') || !Object.hasOwn(componentAccessors, key)) return;
+  const table = header.closest('table');
+  const items = components.filter(item => (item.custom === true) === (scope === 'custom'));
+  sorting[scope] = nextSort(sorting[scope], key);
+  table.innerHTML = componentTableContents(items, sorting[scope], scope);
+  table.querySelector(`[data-table-sort="${key}"]`)?.focus({ preventScroll: true });
+}
+
 export function createShipView({ request, onBack, onOpenReport, onOpenArtwork, onOpenSystem, onOpenClass, onOpenCommander }) {
+  const componentSorting = {};
   let root, shipId, revision, record, backLabel;
   let sequence = 0;
 
@@ -166,13 +191,18 @@ export function createShipView({ request, onBack, onOpenReport, onOpenArtwork, o
       record = data;
       root.innerHTML = button('back', backLabel, 'back', 'button-text') + titleMarkup(record)
         + '<div class="ship-detail-grid">' + designCard(record.design) + conditionCard(record.ship, record.design) + '</div>'
-        + componentsCard(record.components ?? [], record.coverage ?? {});
+        + componentsCard(record.components ?? [], record.coverage ?? {}, componentSorting);
     } catch (error) {
       if (token === sequence) drawMessage('Unable to load the ship', error?.message || 'The Archive could not read these ship details.', true);
     }
   }
 
   function click(event) {
+    const header = event.target.closest('[data-table-sort]');
+    if (header) {
+      if (record) sortComponentTable(header, record.components ?? [], componentSorting);
+      return;
+    }
     const commander = event.target.closest('[data-commander-link]');
     if (commander) {
       onOpenCommander?.(Number(commander.dataset.commanderLink));

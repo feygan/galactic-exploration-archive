@@ -1,5 +1,6 @@
 import { escapeText as e, icon } from './views.js';
 import { commanderLink } from './commanders.js';
+import { nextSort, sortHeader, sortRows } from './table-sort.js';
 
 const listPageSize = 60;
 const detailPageSize = 30;
@@ -14,6 +15,11 @@ const tabs = [
   { key: 'formationOrders', label: 'Formation orders', count: 'formationOrderCount' },
   { key: 'roster', label: 'Ship roster', count: 'shipCount' },
 ];
+const rosterColumns = {
+  name: ship => ship.name,
+  class: ship => ship.className,
+  commander: ship => ship.commanderName,
+};
 
 function counts(number, singular, plural = singular + 's') {
   return Number.isFinite(number) ? numberFormat.format(number) + ' ' + (number === 1 ? singular : plural) : '';
@@ -239,10 +245,11 @@ function detailMore(length, limit) {
     + 'Show more (' + numberFormat.format(length - limit) + ' remaining)</button>' : '';
 }
 
-function rosterMarkup(list, limit) {
+function rosterMarkup(list, limit, sort) {
   return '<div class="naval-table-scroll"><table class="naval-table"><thead><tr>'
-    + '<th scope="col">Ship</th><th scope="col">Class</th><th scope="col">Commander</th></tr></thead><tbody>'
-    + list.slice(0, limit).map(ship => {
+    + sortHeader('Ship', 'name', sort) + sortHeader('Class', 'class', sort)
+    + sortHeader('Commander', 'commander', sort) + '</tr></thead><tbody>'
+    + sortRows(list, sort, rosterColumns).slice(0, limit).map(ship => {
       const commander = [ship.commanderRankAbbreviation, ship.commanderName].filter(Boolean).join(' ');
       const name = Number.isSafeInteger(ship.shipId) && ship.shipId > 0
         ? '<button type="button" class="naval-ship-link" data-naval-action="ship" data-naval-key="' + ship.shipId + '">'
@@ -283,14 +290,14 @@ function orderNotes(tab, fleet, inherited, model) {
   return notes ? '<p class="naval-order-notes">' + e(notes) + '</p>' : '';
 }
 
-function fleetMarkup(model, node, detail, tab, limit) {
+function fleetMarkup(model, node, detail, tab, limit, rosterSort) {
   const fleet = { ...node, ...detail.fleet };
   const coverage = detail.coverage ?? {};
   const active = tabs.find(item => item.key === tab);
   const items = detail[tab] ?? [];
   let content;
   if (tab === 'overview') content = fleetOverview(node, fleet, detail, coverage, limit);
-  else if (items.length) content = tab === 'roster' ? rosterMarkup(items, limit) : ordersMarkup(items, limit, tab);
+  else if (items.length) content = tab === 'roster' ? rosterMarkup(items, limit, rosterSort) : ordersMarkup(items, limit, tab);
   else if (coverage[tab] === false) content = '<p class="naval-empty">This data is unavailable in the synced save.</p>';
   else content = '<p class="naval-empty">' + (tab === 'roster' ? 'No ships are listed for this fleet.' : 'No ' + active.label.toLowerCase() + ' are recorded.') + '</p>';
   return '<div class="naval-tabs" role="tablist" aria-label="Fleet details">'
@@ -330,6 +337,7 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
   let root, tree, detail, revision, campaignKey, showCivilianShipping, model, selected, pendingTargetKey;
   let indexSequence = 0, detailSequence = 0;
   let query = '', tab = 'overview', listLimit = listPageSize, detailLimit = detailPageSize;
+  let rosterSort = null;
   let detailError = '';
   const expanded = new Set();
   const fleetDetails = new Map();
@@ -368,7 +376,7 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
     if (node.kind === 'command') content = commandMarkup(node, detailLimit);
     else if (detailError) content = '<p class="naval-empty" role="alert">' + e(detailError) + '</p>'
       + '<button type="button" class="button button-text" data-naval-action="detail-retry">Try again</button>';
-    else if (fleetDetails.has(node.key)) content = fleetMarkup(model, node, fleetDetails.get(node.key), tab, detailLimit);
+    else if (fleetDetails.has(node.key)) content = fleetMarkup(model, node, fleetDetails.get(node.key), tab, detailLimit, rosterSort);
     else content = '<p class="naval-empty" role="status">Loading fleet details.</p>';
     const keepHeadingFocus = document.activeElement?.id === 'naval-selection-heading';
     detail.innerHTML = '<section class="widget naval-detail-card" aria-labelledby="naval-selection-heading">'
@@ -488,6 +496,17 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
   }
 
   function handleClick(event) {
+    const heading = event.target.closest('button[data-table-sort]');
+    if (heading && tab === 'roster' && detail.contains(heading)) {
+      const key = heading.dataset.tableSort;
+      if (!Object.hasOwn(rosterColumns, key)) return;
+      const scrollLeft = detail.querySelector('.naval-table-scroll').scrollLeft;
+      rosterSort = nextSort(rosterSort, key);
+      drawDetail();
+      detail.querySelector('.naval-table-scroll').scrollLeft = scrollLeft;
+      detail.querySelector(`button[data-table-sort="${key}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     const commander = event.target.closest('[data-commander-link]');
     if (commander) {
       onOpenCommander?.(Number(commander.dataset.commanderLink));
@@ -595,6 +614,7 @@ export function createNavalView({ request, onOpenSystem, onOpenReport, onOpenArt
       selected = null;
       query = '';
       tab = 'overview';
+      rosterSort = null;
       expanded.clear();
       campaignKey = nextCampaign;
     }
