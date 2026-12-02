@@ -188,3 +188,18 @@ class GovernorArtworkTest(unittest.TestCase):
         prompt_setting = json.loads(prompt.rsplit("\n\n", 1)[-1])["governed colony"]
         self.assertEqual(prompt_setting, {"environment": environment})
         self.assertEqual(portrait.manifest()["governorSetting"], setting)
+        reconstruction = {"sections": [{
+            "title": "Dramatised reconstruction", "kind": "fiction",
+            "paragraphs": ["The governor reached the inner lock just as the gauge fell.",
+                           "The pilot shifted the docking arms while they held the seal.",
+                           "The next boat came in on the sheltered side."],
+        }]}
+        illustrated = commander_artwork.portrait_prompt(
+            evidence, "working-portrait", theme="habitat-atrium", portrait=portrait, document=reconstruction,
+            visual_direction=franchise_styles.direction("space-battleship-yamato", "commander"),
+        )
+        self.assertLessEqual(len(illustrated), 3900)
+        self.assertIn("shifted the docking arms", illustrated)
+        self.assertIn("recorded age of 65 years", illustrated)
+        self.assertIn("sealed, pressurised room", illustrated)
+        self.assertIn('"surfaceTemperatureC":-97', illustrated)

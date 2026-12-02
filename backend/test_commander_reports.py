@@ -76,6 +76,10 @@ class CommanderReportTest(unittest.TestCase):
         report = self.archive.generateCommanderReport(self.request)["reports"][0]
         document = self.document(report)
         evidence = document["evidence"]
+        scene = document["sections"][-1]
+        self.assertEqual(scene["kind"], "fiction")
+        self.assertEqual(len(scene["paragraphs"]), 3)
+        self.assertIn("Ada Vale", scene["paragraphs"][1])
         self.assertEqual(document["archiveIdentity"], {"gameId": 8, "raceId": 123, "commanderId": 11})
         self.assertEqual(evidence["rank"], "Captain")
         self.assertEqual(evidence["skills"], [{"name": "Crew Training", "value": 25, "unit": "%"}])

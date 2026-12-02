@@ -6,6 +6,7 @@ from typing import NamedTuple
 from commander_appearance import appearance
 import governor_artwork
 import report_titles
+from report_art_scene import append_scene, scene_direction
 from commander_story import BRANCH_LABELS
 from creative_choices import selected
 from event_reports import text
@@ -184,7 +185,7 @@ def recorded_age(evidence):
     return age if type(age) is int and age > 0 else None
 
 
-def portrait_prompt(evidence, style, *, theme=None, visual_direction=None, portrait=None):
+def portrait_prompt(evidence, style, *, theme=None, visual_direction=None, portrait=None, document=None):
     style = LEGACY_TYPES.get(style, style)
     approved = {
         "subject": text(evidence.get("name"), 140), "branch": BRANCH_LABELS.get(evidence.get("branch")),
@@ -219,12 +220,29 @@ def portrait_prompt(evidence, style, *, theme=None, visual_direction=None, portr
                 approved["governed colony"] = portrait.governor.setting
     parts.append(json.dumps(approved, ensure_ascii=False))
     prompt = "\n\n".join(parts)
-    if len(prompt) > 4000 and (colony := approved.get("governed colony")):
+    has_scene = bool(scene_direction(document))
+    budget = 2850 if has_scene else 4000
+    if len(prompt) > budget and (colony := approved.get("governed colony")):
         # Keep the environmental readings in the brief. The full posting remains in the portrait metadata.
         approved["governed colony"] = {"environment": colony.get("environment")}
         parts[-1] = json.dumps(approved, ensure_ascii=False, separators=(",", ":"))
         prompt = "\n\n".join(parts)
-    return prompt
+        if has_scene and len(prompt) > 3340:
+            # The physical setting appears in both prose and data. Keep the readings
+            # and identity first, shortening secondary casting and inventory detail.
+            environment = approved["governed colony"]["environment"] or {}
+            approved["governed colony"]["environment"] = environment | {
+                "atmosphericGases": (environment.get("atmosphericGases") or [])[:3]
+            }
+            approved.pop("speciality", None)
+            for key in ("rank", "posting"):
+                if key in approved:
+                    approved[key] = text(approved[key], 80)
+            parts[-1] = json.dumps(approved, ensure_ascii=False, separators=(",", ":"))
+            prompt = "\n\n".join(parts)
+    return append_scene(prompt, document, staging=(
+        "Keep the named commander as the only recognisable figure. Use a compatible gesture, expression or object."
+    ))
 
 
 def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=None, visual_direction=None, include_inputs=False):
@@ -234,7 +252,7 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
     if report_id is None and current is None:
         latest = next(iter(report_rows(conn, scope)), None)
         report_id = latest["id"] if latest else None
-    source = None
+    source = document = None
     if report_id is None:
         evidence = facts(record, label, current) if current is not None else None
     else:
@@ -247,4 +265,5 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
         raise ArchiveError("report_unavailable", "Choose a synced commander or a saved commander report to prepare a portrait.")
     portrait = PortraitContext(recorded_age(evidence), appearance(evidence.get("name"), scope),
                                governor_artwork.context(conn, record, scope, evidence, include_inputs=include_inputs))
-    return portrait_prompt(evidence, style, theme=theme, visual_direction=visual_direction, portrait=portrait), source, portrait
+    return portrait_prompt(evidence, style, theme=theme, visual_direction=visual_direction, portrait=portrait,
+                           document=document), source, portrait

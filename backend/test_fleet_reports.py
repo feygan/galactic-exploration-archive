@@ -54,6 +54,13 @@ class FleetReportTest(unittest.TestCase):
         self.assertEqual([item["sequence"] for item in evidence["movementOrders"]], [2, 7])
         self.assertTrue(evidence["standingOrders"][1]["ignored"])
         self.assertEqual(evidence["formationOrders"][0]["destination"], "Fixture Support Fleet")
+        scene = document["sections"][-1]
+        self.assertEqual((scene["title"], scene["kind"]), ("Dramatised reconstruction", "fiction"))
+        self.assertEqual(len(scene["paragraphs"]), 3)
+        self.assertIn("Standard Transit", scene["paragraphs"][0])
+        self.assertIn("Fixture Captain", scene["paragraphs"][1])
+        self.assertIn("movement still ahead", scene["paragraphs"][-1])
+        self.assertNotIn("break in the shared plot", " ".join(document["sections"][0]["paragraphs"]))
         pdf = PdfReader(self.exported(saved, "pdf"))
         readable_pdf = "\n".join(page.extract_text() for page in pdf.pages)
         for expected in ("Fixture Survey Fleet", "Fleet composition", "Standard Transit", "Geological Survey",
@@ -111,6 +118,9 @@ class FleetReportTest(unittest.TestCase):
         self.assertIn("Write for a commander", instructions)
         source_report = json.loads(self.exported(initial, "json").read_text(encoding="utf-8"))
         self.assertEqual(initial["model"], "gpt-5-mini")
+        self.assertEqual(service.call_count, 1)
+        self.assertEqual(source_report["provenance"]["fiction"]["method"], "local")
+        self.assertIn("Fixture Support Fleet", source_report["sections"][-1]["paragraphs"][0])
 
         image = self.path / "Fleet.png"
         Image.new("RGB", (100, 100), "purple").save(image)

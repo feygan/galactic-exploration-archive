@@ -116,7 +116,7 @@ class ProviderTests(unittest.TestCase):
         self.assertFalse(transport.payload["store"])
         self.assertNotIn("tools", transport.payload)
         self.assertNotIn("reasoning", transport.payload)
-        self.assertEqual(transport.payload["max_output_tokens"], 2400)
+        self.assertEqual(transport.payload["max_output_tokens"], 3200)
         facts = json.loads(transport.payload["input"])
         self.assertEqual(facts, {
             "system": {"name": "Local System"},
@@ -222,6 +222,20 @@ class ProviderTests(unittest.TestCase):
                 with self.assertRaises(AIProviderError) as failure:
                     generate_narrative(EVIDENCE, model="configured-text", transport=transport)
                 self.assertEqual(failure.exception.code, "ai_response_invalid")
+
+    def test_survey_accepts_a_separate_multi_paragraph_reconstruction(self):
+        scene = ["Mara stopped the orbital scan after an incomplete reference frame.",
+                 "She fought to keep the receiver slot for a replacement scan.",
+                 "The next watch changed its pointing schedule after the repeat."]
+        result = SURVEY_SECTIONS | {"reconstruction": scene}
+        transport = FakeTransport({"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(result)},
+        ]}]})
+        response = generate_narrative(EVIDENCE, model="configured-text", transport=transport)
+        self.assertEqual(response["sections"], SURVEY_SECTIONS)
+        self.assertEqual(response["reconstruction"], scene)
+        self.assertNotIn("Mara", transport.payload["input"])
+        self.assertEqual(len(transport.calls), 1)
 
     def test_unsurveyed_body_never_passes_ruins_or_construct_information(self):
         transport = text_transport()

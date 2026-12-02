@@ -2,6 +2,8 @@
 
 from math import isfinite, sqrt
 
+from report_fiction import variant
+
 
 KNOWN_STELLAR_HOST_NEEDED = {None, "Host star unrecorded", "Stellar component unrecorded"}
 
@@ -335,3 +337,150 @@ def field_story(evidence, *, mode="initial", previous_observations=None):
             sections[0]["paragraphs"].insert(0, focus)
         sections.insert(-1, resurvey_synthesis(o, previous))
     return sections
+
+
+def orbital_reconstruction(body, observations, lead, partner):
+    if observations.get("gaseousBody"):
+        field = number(observations, "magneticFieldEarth")
+        symptom = (f"The particle counter was saturating on the limb pass. The archive estimated the field at "
+                   f"{amount(field)} times Earth standard, but the drift only appeared when the instrument opened its longer exposure."
+                   if field is not None and field >= 5 else
+                   "A broad stripe turned up on the reflected-light frame and disappeared from the thermal frame. "
+                   "The mark sat where the two observations should have shared a common latitude.")
+        return [
+            f"{lead} had asked for a second pass above the limb of {body} before the survey ship handed over the dish. "
+            f"{partner} was already threading the downlink through the night's schedule when the alarm sounded. {symptom} "
+            "The first pass was the only one that still fit the public briefing prepared for the return.",
+            f"{partner} offered to save the stronger frame and free the antenna on time. {lead} asked what would happen "
+            "when the relief crew tried to point at the stripe with a different sensor. They used the remaining slot to "
+            "repeat the latitude track and kept a separate record of the geometry. The briefing took the late berth.",
+            f"By the time the paired frames reached the relief crew, the disputed feature had lost its place in the "
+            f"proposed probe track. {partner} had to explain the delay to the person who had promised a simple picture. "
+            f"{lead} gave them both frames and stayed through the first readout. The next watch opened with a question "
+            "it knew how to test.",
+        ]
+    return [
+        f"The camera clock failed to advance on a long exposure of {body}’s nucleus. {lead} saw a thin fan in the saved "
+        f"frame. {partner} had already moved the instrument schedule on to a closer sightline and needed the team’s "
+        "approval before the new pointing began. A real plume would leave them a different observing window.",
+        f"{lead} kept the view remote and asked {partner} to take a shorter, timed exposure on the broad field. They "
+        "checked the shape against background stars and the point at which the earlier image had stuck. The fan "
+        "followed a fixed edge of the camera, though a weaker mark still moved against the background. It was enough "
+        "to cancel the close view and keep looking.",
+        f"{partner} gave the next team the timed frame and marked the weaker trace for a follow-up later in the "
+        f"stellar pass. {lead} walked the finished timing strip to the guidance bench in person. The approaching "
+        "watch inherited more work and room to choose a different approach before anyone had committed to it.",
+    ]
+
+
+def repeat_reconstruction(body, current, previous, lead, partner):
+    old_terrain, new_terrain = previous.get("dominantTerrain"), current.get("dominantTerrain")
+    subject, task, effect = None, None, None
+    if not current.get("gaseousBody") and old_terrain and new_terrain and old_terrain != new_terrain:
+        subject = f"the change from {old_terrain} to {new_terrain} in the catalogue"
+        task = "one transect over the old boundary, with the current map kept on a separate layer"
+        effect = "send a narrower search area to the next mapping shift"
+    else:
+        for key, label, unit, threshold, check, outcome in (
+            ("atmospherePressureAtm", "pressure", " atm", 0.05, "a comparison at the original reference elevation",
+             "mark the difference for the crew preparing the pressure profile"),
+            ("hydrospherePercent", "hydrosphere coverage", "%", 2, "a second view of the same coverage boundary at a matched local time",
+             "flag the boundary for the crew booking the next observation"),
+            ("surfaceTemperatureC", "mean temperature", " °C", 0.05, "a comparison from the earlier viewing geometry",
+             "set a follow-up track for the relief crew"),
+        ):
+            if current.get("gaseousBody") and key != "surfaceTemperatureC":
+                continue
+            before, after = number(previous, key), number(current, key)
+            if before is not None and after is not None and abs(after - before) >= threshold:
+                subject = f"the {label} difference from {amount(before)}{unit} to {amount(after)}{unit}"
+                task, effect = check, outcome
+                break
+    if not subject:
+        return None
+    return [
+        f"{lead} was halfway through the handover for the repeat survey of {body} when {partner} asked for a single "
+        f"answer on {subject}. Another team wanted that answer before committing its own instrument time. "
+        "The early survey had used a different reference. The two readings looked precise enough side by side to hide "
+        "the difficulty of making them comparable.",
+        f"{lead} opened the previous survey and proposed {task}. {partner} pulled the planned new pass from the queue "
+        "to make room. At first the checks only made the disagreement look worse. They worked back through the order of "
+        "the original observations and found where to begin the comparison. By then they had missed their first slot.",
+        f"They separated the clear results from the sections that still needed work. They could {effect} without "
+        f"discarding the original survey. {partner} stayed to explain the revised handover to the other team. "
+        f"{lead} left a copy of the old track beside the new one so the next shift could decide where to take up the work.",
+    ]
+
+
+def ground_reconstruction(body, observations, lead, partner):
+    pressure = number(observations, "atmospherePressureAtm")
+    temperature = number(observations, "surfaceTemperatureC")
+    sites = [item["name"] for item in observations.get("colonies", []) if item.get("name") and (item.get("population") or 0) > 0]
+    if observations.get("ruins") or observations.get("constructs"):
+        site = "a recorded ruin site" if observations.get("ruins") else "a recorded construct"
+        return [
+            f"At the survey console for {body}, {lead} found the telltale signal again, this time just beside {site}. "
+            f"{partner} wanted to mark it for the next recovery window. A previous exposure, taken with a smaller "
+            "field of view, had cropped out the stretch of terrain where an ordinary reflection might have started.",
+            f"{lead} asked for an undisturbed control outside the marked area. The two readings had to be taken while "
+            f"the instrument was still set up the same way, so {partner} asked the waiting team to hold its slot open. "
+            "The signal showed up over the control as well. That left them with a more delicate piece of work and "
+            "a different question about what the original instrument had registered.",
+            f"The handover for {body} retained the site in the catalogue and removed the extra recovery recommendation. "
+            f"{partner} showed the next team where to repeat the sweep. When a junior specialist asked what had gone "
+            f"wrong with the first view, {lead} brought up the control frame and let her run the comparison herself.",
+        ]
+    if pressure is not None and pressure >= 8:
+        problem = (f"The {amount(pressure)} atm pressure in the record had sent the crew looking for a clean return above the ground. "
+                   "The longer limb sweep swallowed a feature the short overhead view had shown.")
+        choice = "trade the final image slot for a second sounding at a known elevation"
+        result = "The closer approach moved back a watch. The new profile gave the next flight team a defensible corridor to check"
+    elif pressure == 0 or temperature is not None and temperature < -75:
+        environment = ("the zero pressure recorded for the body" if pressure == 0
+                       else f"the recorded mean of {amount(temperature)} °C")
+        problem = (f"Working against {environment}, the team expected a sharp thermal contrast. "
+                   "An equipment fault had left the shaded control warmer on the display than its exposed neighbour.")
+        choice = "leave the suspected patch off the priority map until a second pass could follow its shadow line"
+        result = "One proposed descent target dropped off the list. The next team had time to add a second control along the same track"
+    elif temperature is not None and temperature > 85:
+        problem = (f"The mean of {amount(temperature)} °C had left the crew with a narrow window for its measurements. "
+                   "One temperature channel stopped changing halfway through the sunlit track.")
+        choice = "shorten the run and take a side-by-side reading across the shelter boundary with a fresh channel"
+        result = "The map identified which part of the track could be used for a later pass. The next crew asked for two shorter runs"
+    elif (water := number(observations, "hydrospherePercent")) is not None and water > 0:
+        problem = (f"The catalogue gives {body} {amount(water)}% hydrosphere coverage. "
+                   "At one boundary the wide-angle view and the higher-resolution map disagreed about which side of the relief a candidate feature lay on.")
+        choice = "give up a wider strip of coverage to compare the same edge at a second viewing angle"
+        result = "The next watch received a narrower boundary map and a section it could check for movement at the same local time"
+    else:
+        terrain = observations.get("dominantTerrain")
+        place = f"the region listed under {terrain}" if terrain else "the first observation track"
+        problem = f"On the approach to {place}, one frame put a clear boundary across a patch the comparison image showed as uniform."
+        choice = "use the last scheduled pass to check the boundary against a neighbouring control"
+        result = "The open question went to the next crew with a return track it could repeat before making commitments"
+    audience = (f"The scheduler for {sites[0]} kept its crew on standby until the two accounts agreed."
+                if sites else "The operations desk kept the relief crew on standby while they sorted it out.")
+    return [
+        f"{lead} was putting the finishing marks on the survey of {body} when {partner} brought the comparison view "
+        f"back up. {problem} They had a slot left before the instrument was due for its next job. {audience}",
+        f"{lead} decided to {choice}. {partner} had spent the previous shift laying out the programme and would have "
+        "to tell the people waiting for the replacement data. They moved the new frame beside the old one and spent "
+        "the following pass watching the reference treatment as closely as the subject of the survey.",
+        f"{result}. {partner} wrote down why the last slot had gone missing and signed it with {lead}. "
+        "When they turned the console over, both stayed within earshot until the relief operator had made the first comparison.",
+    ]
+
+
+def survey_reconstruction(evidence, *, mode="initial", previous_observations=None):
+    o = evidence["observations"]
+    body = evidence["bodyName"]
+    lead, partner = variant({"body": body, "system": evidence.get("systemName"), "date": evidence.get("gameDate"), "mode": mode},
+                            (("Elin Rook", "Bai"), ("Isak Merren", "Sorel"), ("Una Malik", "Chen"),
+                             ("Asha Folke", "Danjuma")), salt="survey-crew")
+    if mode == "resurvey":
+        if repeat := repeat_reconstruction(body, o, previous_observations or {}, lead, partner):
+            return repeat
+    category = (o.get("bodyType") or "").casefold()
+    if o.get("gaseousBody") or "comet" in category:
+        return orbital_reconstruction(body, o, lead, partner)
+    return ground_reconstruction(body, o, lead, partner)

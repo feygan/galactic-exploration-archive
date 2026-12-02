@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import report_titles
+from report_art_scene import scene_direction
 from history import table_exists
 from ship_hull_roles import hull_design
 from source import ArchiveError, clean_text
@@ -168,7 +169,7 @@ def specification_rows(design):
 
 
 def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geometry=None, role_direction=None,
-                 hull=None, representative=False):
+                 hull=None, representative=False, document=None):
     style = LEGACY_TYPES.get(style, style)
     design = evidence.get("design") or {}
     hull = hull if hull is not None else hull_design(evidence)
@@ -176,6 +177,7 @@ def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geomet
     evidence_summary = {
         "ship class": clean_text(design.get("name") or evidence.get("className"))[:120],
         "recorded hull type": clean_text(design.get("hullType"))[:100],
+        "in-game date": clean_text(evidence.get("snapshotDate"))[:32],
         "recorded fitted components": hull["fittings"],
         "recorded design specifications": dict(specification_rows(design)),
     }
@@ -224,7 +226,12 @@ def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geomet
     if representative:
         parts.append("This is the standard design of a ship class. Depict a representative serviceable vessel with the recorded class fittings.")
     instructions = "\n\n".join(parts)
-    budget = min(2200, 3900 - len(instructions) - 2)
+    scene = scene_direction(document, limit=max(0, min(430, 3900 - len(instructions) - 950)), staging=(
+        "Keep the selected hull in view. Translate crew decisions into compatible exterior motion, spacing, signalling, "
+        "lighting or visible handling of recorded equipment."
+    )) if not schematic and style != "museum-model" else ""
+    excerpt = "\n\n" + scene if scene else ""
+    budget = min(2200, 3900 - len(instructions) - len(excerpt) - 2)
     bounded = {}
     for label, value in evidence_summary.items():
         if value is None or value == "" or value == [] or value == {}:
@@ -232,7 +239,7 @@ def scene_prompt(evidence, style, theme, *, visual_direction=None, sci_fi_geomet
         entry = bounded | {label: value}
         if len(json.dumps(entry, ensure_ascii=False)) <= budget:
             bounded = entry
-    return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False)
+    return instructions + "\n\n" + json.dumps(bounded, ensure_ascii=False) + excerpt
 
 
 def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, visual_direction=None,
@@ -243,7 +250,7 @@ def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, vi
     if report_id is None and current is None:
         latest = next(iter(report_rows(conn, scope)), None)
         report_id = latest["id"] if latest else None
-    source = None
+    source = document = None
     if report_id is not None:
         report_id = report_titles.report_id({"reportId": report_id})
         document = report_document(conn, scope, report_id)
@@ -255,7 +262,7 @@ def prepared_prompt(conn, record, selection, style, theme, report_id=None, *, vi
         raise ArchiveError("report_unavailable", "Choose a synced ship or a saved ship report to prepare artwork.")
     hull = hull_design(evidence)
     prompt = scene_prompt(evidence, style, theme, visual_direction=visual_direction, sci_fi_geometry=sci_fi_geometry,
-                          role_direction=role_direction, hull=hull)
+                          role_direction=role_direction, hull=hull, document=document)
     return prompt, source, evidence, hull
 
 

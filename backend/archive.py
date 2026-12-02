@@ -999,9 +999,10 @@ class Archive:
             return dossier.read_dossier(conn, record, request.get("bodyId"))
 
     def dossierPrompt(self, request):
-        _, record = self.read_previous()
-        self.require_record(record)
-        return dossier.dossier_prompt(record, request)
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return dossier.dossier_prompt(conn, record, request)
 
     def dossierFile(self, request):
         with self.connect() as conn:
@@ -1081,9 +1082,10 @@ class Archive:
         return self.save_dossier_result(revision, record, selection, asset, is_report=False)
 
     def generateArtwork(self, request):
-        revision, record = self.read_previous()
-        self.require_record(record)
-        selection, asset = dossier.generate_artwork(record, request)
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            selection, asset = dossier.generate_artwork(conn, record, request)
         return self.save_dossier_result(revision, record, selection, asset, is_report=False)
 
     def renameArtwork(self, request):

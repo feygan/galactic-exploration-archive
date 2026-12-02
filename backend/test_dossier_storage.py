@@ -108,6 +108,27 @@ class DossierStorageTest(unittest.TestCase):
         self.assertTrue(prompt.startswith(f"Known location: {moon}, Home, hosted by Star A."))
         self.assertIn(f"Recorded parent body: {planet}.", prompt)
 
+    def test_report_reconstruction_artwork_keeps_the_selected_planetary_snapshot(self):
+        first = self.generate()["reports"][0]
+        request = {"bodyId": 100, "sourceReportId": first["id"], "style": "Report reconstruction"}
+        before = self.archive.dossierPrompt(request)["prompt"]
+        self.assertIn("Fictional scene:", before)
+        self.assertIn(first["gameDate"], before)
+        self.assertIn("12.0 °C", before)
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 345600;
+                UPDATE FCT_SystemBody SET SurfaceTemp = 289.15 WHERE SystemBodyID = 100;
+            """)
+        updated = self.source.read_bytes()
+        self.archive.sync({})
+        self.assertEqual(before, self.archive.dossierPrompt(request)["prompt"])
+        self.assertIn("16.0 °C", self.archive.dossierPrompt({"bodyId": 100})["prompt"])
+        with self.assertRaises(ArchiveError) as cross_body:
+            self.archive.dossierPrompt(request | {"bodyId": 101})
+        self.assertEqual(cross_body.exception.code, "report_unavailable")
+        self.assertEqual(updated, self.source.read_bytes())
+
     def test_survey_presets_are_optional_scoped_to_reports_and_saved_per_revision(self):
         scope = {"bodyId": 100}
         dossier = self.archive.dossier(scope)
@@ -153,8 +174,11 @@ class DossierStorageTest(unittest.TestCase):
             "investigation": ["Compare each candidate site with the nearby control area."],
             "operations": ["Use the resulting maps to choose the next reconnaissance track."],
         }
+        scene = ["Rook stopped the second scan when its tracking clock slipped.",
+                 "The team gave up its full contour map to acquire one strip at the earlier geometry.",
+                 "The repeat told the relief staff which results to stand behind the following morning."]
         response = {"id": "survey_fixture", "model": "configured-text-snapshot", "output": [
-            {"type": "message", "content": [{"type": "output_text", "text": json.dumps(paragraphs)}]},
+            {"type": "message", "content": [{"type": "output_text", "text": json.dumps(paragraphs | {"reconstruction": scene})}]},
         ]}
         transport = FakeTransport(response)
         with patch.dict(os.environ, {"OPENAI_API_KEY": MOCK_AUTH_VALUE}), patch("ai_provider.build_opener") as opener:
@@ -181,12 +205,16 @@ class DossierStorageTest(unittest.TestCase):
         self.assertEqual(document["ai"], {"provider": "openai", "model": "configured-text-snapshot",
                                          "request_id": "req_fixture", "response_id": "survey_fixture"})
         self.assertIn("OpenAI field narrative", document["provenance"]["composition"])
+        self.assertIn("AI-assisted", document["provenance"]["fiction"])
         self.assertEqual(document["baseline"], self.document(original["files"])["baseline"])
         self.assertEqual(document["artworkId"], art["id"])
         hosted_parts = [part for part in document["sections"] if part.get("key") in paragraphs]
         self.assertEqual({part["key"]: part["paragraphs"] for part in hosted_parts}, paragraphs)
         self.assertTrue({part["title"] for part in hosted_parts} <= {brief["title"] for brief in evidence["fieldBriefs"]})
         self.assertTrue(any(part["kind"] == "record" for part in document["sections"]))
+        self.assertEqual(document["sections"][-1], {
+            "kind": "fiction", "title": "Dramatised reconstruction", "paragraphs": scene,
+        })
         hosted_asset = next(file for file in hosted["files"] if file["kind"] == "pdf")
         hosted_pdf = Path(self.archive.dossierFile(scope | {"fileId": hosted_asset["id"]})["path"])
         pages = PdfReader(hosted_pdf).pages

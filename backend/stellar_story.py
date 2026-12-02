@@ -5,6 +5,7 @@ from math import isfinite
 
 from ai_provider import AIProviderError, generate_stellar_narrative
 from event_reports import render_event_pdf, text
+from report_fiction import fiction_paragraphs, reconstruction, variant
 from source import ArchiveError
 from survey_report import calendar, display_date, section
 
@@ -195,20 +196,12 @@ def two_planet_story(facts, close, far):
             f"Those distances put two different tasks on an observer’s schedule. A close look belongs to {near}; a wider view brings {outside} into the account. "
             f"On a watch centred on {name}, it is easy to let the first successful exposure determine the next one. "
             "The change of scale is part of the expedition. It is what keeps one good picture from setting the limits of the whole passage."]
-        scene = (f"A cooling unit rattled under the camera bench while navigator Ione Venn kept the view centred on {near} at {inner_distance}. "
-            f"Their last full exposure had room for a second world, {outside} at {outer_distance}, if she let go of the magnification she had spent the watch refining. "
-            "The technician watched her thumb over the switch. “Keep the close frame,” she said. “Open the next one.” She heard the motor lift into a different pitch. "
-            "As the wider view arrived, the first world shrank to a mark she could cover with her finger. Beyond it, another mark held its place.")
     elif style == "gazetteer":
         headline = f"Two stops in the reader’s guide to {name} of {system}"
         account = [origin + " " + contrast,
             f"A traveller learning this part of {system} would do well to give each world its own line in the itinerary. "
             f"Begin with {near}, the closer marker. Leave room on the page for {outside}, whose recorded orbit sets the wider scale. "
             "The value of the itinerary lies in the space between the entries. Each world changes the size of the journey the reader has in mind."]
-        scene = (f"A passenger had one place at the viewing rail and two names on her ticket envelope. {near}, she read, {inner_distance}. "
-            f"Below it, {outside}, {outer_distance}. The man beside her had a pocket scope pressed so tightly to his eye that its rubber cup left a red circle. "
-            "She asked him to set it on the rail. Together they tipped it upward a little at a time, arguing over whose finger had shifted the base. "
-            "At last he laughed and drew his hand back. She could feel the faint buzz of the rail through the scope while the mark settled.")
     else:
         headline = (f"A dwarf and a giant around {system}’s {name}"
                     if "dwarf" in close["bodyType"].lower() and "jovian" in far["bodyType"].lower()
@@ -217,11 +210,7 @@ def two_planet_story(facts, close, far):
             f"A single stellar entry can tempt the reader to give its worlds one character. The pairing of {near} and {outside} gives {name} a more varied portrait. "
             "In one column the change is a different class of world. In another it is the distance the observer has to put between the centre and edge of the frame. "
             "Taken together they give the smaller view a reason to open out."]
-        scene = (f"In a cramped camera bay, apprentice photographer Mara Saye had room for one print under the light. It showed {near} at {inner_distance}, "
-            f"and for twenty minutes she had been trying to find space for {outside} at {outer_distance} within the same crop. Her supervisor laid a second sheet on the bench. "
-            "“Try them together.” Mara pushed a wrench aside to make room. In the close print she could follow the small mark with a fingertip. In the wider one she could "
-            "feel the distance between the marks in the stretch of her hand. She moved the sheets until their edges touched.")
-    return {"headline": headline, "account": account, "vignette": scene}
+    return {"headline": headline, "account": account}
 
 
 def inhabited_story(facts, places):
@@ -238,30 +227,25 @@ def inhabited_story(facts, places):
             "An expedition map has to carry both scales at once. Each populated place is one mark in the local field and the centre of a different working day.",
             f"A watch concerned with {first} and {second} consequently has several clocks in mind. Which place needs an answer first is a practical question about the people on the other end. "
             "The moment after the call arrives can give a better sense of an inhabited system than any count of its worlds."]
-        scene = (f"Two call timers flashed over the bridge officer’s knee, {first} on one channel and {second} on the other. A newcomer reached for the nearer switch. "
-            "The officer held up a finger and listened through the engine hum. One voice was asking for a time check; the other had lost the end of a sentence in the noise. "
-            "She put the second through to the quiet speaker by the forward glass. The newcomer heard a laugh at the other end, then a voice starting over. "
-            "By the time he marked the response, the first caller had already offered to wait.")
     elif style == "gazetteer":
         headline = f"Several homes under the {system} chart"
         account = [status + f" The colony register places residents at {anchors}." + count_line +
             " To set these names beside one another is to make a small map of ordinary life in the system before knowing anything about the route between them.",
             f"For a traveller, {first} comes alive through particular errands and replies; so does {second}. The colony register records people at both, a factual starting point. "
             "A guide to the system has to leave enough space for the visitor to build a more personal geography around those names."]
-        scene = (f"The parcel clerk had two labels in her hand, one for {first}, the other for {second}. A man across the counter was trying to fit both addresses on a single package. "
-            "She slid a second carton from the shelf and showed him where to brace the corner. He protested that the contents belonged together, then went quiet and opened the original box. "
-            "There were two mugs inside, wrapped in the sleeves of an old shirt. She helped him divide the cloth between them. He packed the mugs again, more slowly this time, turning the handles toward the centre.")
     else:
         headline = f"The many centres of {system}"
         account = [status + count_line + f" The own-colony register records residents at {anchors}. "
             "A broad image can make these places seem like small variations on a single theme. The fact of residence puts a different centre into each local view.",
             f"Look toward {first} and then toward {second}. The frame changes with the selected place, and so does the set of people for whom the other world is far away. "
             "The richness of the system lies in the coexistence of those views. One publication can set them side by side and give each a scale of its own."]
-        scene = (f"The canteen window ran with condensation, and someone had drawn a line with a fingertip between {first} and {second} on the glass. "
-            "A cook brought out two bowls and set them by the names while an off-duty steward opened a folded note from home. She read it once, then beckoned the cook over. "
-            "It contained a recipe they had both been claiming for different places. He leaned close enough to fog the glass again. When he finished reading, he carried one bowl to the stove "
-            "and returned with the extra seasoning tucked into the palm of his hand.")
-    return {"headline": headline, "account": account, "vignette": scene}
+    return {"headline": headline, "account": account}
+
+
+def orbiting_planets(facts):
+    return sorted((body for body in facts["bodies"] if body.get("bodyClass") == 1 and body["bodyType"]
+                   and body.get("orbits") == facts["name"] and body.get("orbitalDistanceUnit") == "AU"),
+                  key=lambda body: body["orbitalDistance"])
 
 
 def offline_story(facts):
@@ -270,9 +254,7 @@ def offline_story(facts):
     title_name = f"{star['name']} of {system}" if star else system
     style = facts["template"]
     if star:
-        planets = sorted((body for body in facts["bodies"] if body.get("bodyClass") == 1 and body["bodyType"]
-            and body.get("orbits") == star["name"] and body.get("orbitalDistanceUnit") == "AU"),
-            key=lambda body: body["orbitalDistance"])
+        planets = orbiting_planets(facts)
         if len(planets) > 1 and planets[0]["bodyType"] != planets[-1]["bodyType"]:
             return two_planet_story(facts, planets[0], planets[-1])
     else:
@@ -280,7 +262,6 @@ def offline_story(facts):
         if len(places) > 1:
             return inhabited_story(facts, places)
     world_names = [row["name"] for row in facts["bodies"][:3]]
-    world = world_names[0] if world_names else title_name
     if star:
         opening = f"The {system} catalogue records {star['name']}" + (
             f" with the spectral classification {star['spectralType']}." if star["spectralType"] else "."
@@ -308,8 +289,6 @@ def offline_story(facts):
         route = f"The system chart shows an inbound connection from {inbound['name']}."
     else:
         route = "The chart and the body catalogue answer different questions about the same place."
-    location = f"an observation of {world}" if world_names else f"the field around {title_name}"
-    traveller_place = facts["colonies"][0]["name"] if facts["colonies"] else world
 
     if style == "expedition":
         title = f"Across the charts of {title_name}" if not star else f"A bearing on {title_name}"
@@ -322,31 +301,16 @@ def offline_story(facts):
             "The system name stays in the corner of the display while the places that fill the watch begin to separate. "
             "For a long watch, a handful of legible local names can carry more weight than the crowded regional view.",
         ]
-        leg = f"the departure toward {outbound['name']}" if outbound and not star else (
-            f"the approach from {inbound['name']}" if inbound and not star else location
-        )
-        scene = (
-            f"The junior navigator asked for a wider view of {leg}. The watch officer slid her own chair aside and let him take the centre display. "
-            "He brought the chart out one step at a time until the runs between marks stopped looking equal. “Pick the one you’re going to watch,” she said. "
-            "He set a tiny amber cross, then waited as the rest of the overlay went dark. The point held its place. On the edge of the glass he could see "
-            "the reflection of the officer’s cup, trembling faintly in the heat from the console. He checked the bearing again."
-        )
     elif style == "gazetteer":
         title = f"A traveller’s compass for {title_name}"
         account = [
             f"For an arriving traveller, {title_name} is a name on a larger chart and the beginning of a much smaller map. "
             + opening + " " + anchor,
-            route + (f" In the system’s colonial register, {traveller_place} carries a place of its own." if facts["colonies"] else "") +
+            route + (f" In the system’s colonial register, {facts['colonies'][0]['name']} carries a place of its own." if facts["colonies"] else "") +
             " The most useful page in a travelling book is often the one with generous space around the names. "
             "That is where the reader can mark which part of the chart the journey is actually about. "
             "A fold in that paper can become a private border between the journey one planned and the place one comes to know.",
         ]
-        scene = (
-            f"A passenger waiting near the viewing rail had folded the section of her chart that dealt with {title_name} until it fit in one hand. "
-            "The child beside her wanted to know what came after the crease. She opened the paper across the warm metal rail, holding down the corner with a knuckle. "
-            f"Together they found {traveller_place} on the broader sheet. He moved his finger toward the next mark and frowned at the gap. "
-            "She gave him the pencil. When the cabin lights dimmed he was still drawing the route in little strokes, lifting the point at each turn."
-        )
     else:
         title = f"The distance inside {title_name}" if not star else f"The reach of {title_name}"
         account = [
@@ -356,13 +320,145 @@ def offline_story(facts):
             "Switching between the two is part of learning to see this part of space, with its short labels and its much longer intervals. "
             "Read at that scale, even a spare catalogue can suggest where an observer would turn the instrument next.",
         ]
-        scene = (
-            f"A camera technician on a late watch was trying to fit the bright part of {location} and the darker field beyond it into a single exposure. "
-            "Every setting flattened one of the two. She saved a short exposure and followed it with a long one, then dimmed the console and called her relief over. "
-            "He looked at the short frame first and reached for the focus ring. She laid a finger on his hand and brought up the long exposure beside it. "
-            "He sat back. In the second frame the edges had opened out, and what he had taken for empty glass now had depth."
-        )
-    return {"headline": title, "account": account, "vignette": scene}
+    return {"headline": title, "account": account}
+
+
+def star_reconstruction(facts, observer, partner):
+    star = facts["star"]
+    name, system = star["name"], facts["systemName"]
+    orbits = orbiting_planets(facts)
+    if len(orbits) > 1 and orbits[0]["bodyType"] != orbits[-1]["bodyType"]:
+        inner, outer = orbits[0], orbits[-1]
+        near = f"{inner['name']} at {measurement(inner['orbitalDistance'], 'AU')}"
+        far = f"{outer['name']} at {measurement(outer['orbitalDistance'], 'AU')}"
+        if facts["template"] == "gazetteer":
+            return [
+                f"The guide left out the second viewing stop. {observer} could still see {near} on the folded chart "
+                f"for {name}, while {far} lay outside the printed margin. {partner} had brought two pupils on the "
+                "observation deck to sketch the different worlds. Both had copied the guide's cramped gap between "
+                "them so precisely that their sketches made the second stop look like a brief turn of the lens.",
+                f"The deck was due to close for calibration. {observer} could send the pupils back with a neat "
+                f"diagram or trade the last close-up of the {inner['bodyType'].lower()} for a wide look towards "
+                f"the {outer['bodyType'].lower()}. {partner} put the second diagram on the rail with the blank "
+                "side up. “Let them decide how much room they need.”",
+                f"They drew the same inner world again at a smaller scale. One pupil measured out the new gap with "
+                f"her thumb before she made the second mark. {observer} asked to borrow the drawings for the next "
+                f"edition of the {system} guide. {partner} kept the discarded close-up in their folder so the class "
+                "could hold both scales in view when they went back inside.",
+            ]
+        return [
+            f"{observer} stopped the telescope's tracking motor halfway through the last watch around {name}. "
+            f"The programme gave {near} and {far} one exposure each. The first frame showed the faint "
+            f"{inner['bodyType'].lower()} against a trail of stray light. The outer "
+            f"{outer['bodyType'].lower()} had come back clean enough for the printer. {partner} had already put "
+            "that print in the envelope for the relief crew.",
+            f"One more turn at the controls would cost the team its scheduled wide-field image. {observer} had argued "
+            f"for that image at the start of the run. They took the envelope back and laid the two proofs side by side. "
+            f"“Give me your spare calibration frame,” {observer} told {partner}. “If the streak turns with the camera, "
+            f"we still have a view of {inner['name']}. Make the relief crew watch the raw view with us.”",
+            f"The streak turned. {partner} crossed out the joint framing on the handover and drew two exposure boxes "
+            f"for the next watch. That meant one less picture for the {system} atlas and a later breakfast for both of "
+            f"them. When a trainee came to collect the envelope, {observer} handed over the failed frame as well as the "
+            "clean one. The trainee asked to try the calibration on the next pass.",
+        ]
+    band = f"the {star['spectralType']} spectrum of {name}" if star["spectralType"] else f"the light from {name}"
+    companion = star.get("parentStarName")
+    source = f"light leaking in from {companion}" if companion else "light leaking in around the baffle"
+    return [
+        f"The comparison screen showed a bright shoulder in {band}. {observer}, responsible for that night's scan "
+        f"in {system}, had just watched a reference lamp flicker out. {partner} was ready to send the result ashore. "
+        "By morning the team was supposed to give up this instrument to another watch. The question was whether "
+        f"the bright shoulder belonged to the star, or to {source}.",
+        f"{observer} remembered that the previous crew had kept one spare dark frame in its cache. It was old enough to "
+        f"draw an objection from {partner}, who would have to sign the calibration sheet. They agreed to rotate the "
+        "instrument once and take the new frame for comparison. Reporting a delay together would be easier than asking "
+        "the next watch to defend a result they had never seen.",
+        f"The feature shifted with the instrument. {partner} took back the dispatch and booked ten minutes with the "
+        f"next crew. {observer} kept both frames under the same observation number and left the provisional reading "
+        "out of the catalogue. At handover they sat on either side of the trainee who had found the first trace and "
+        "let the trainee show them exactly where it had started.",
+    ]
+
+
+def system_reconstruction(facts, observer, partner):
+    system = facts["systemName"]
+    places = list(dict.fromkeys(colony["bodyName"] or colony["name"] for colony in facts["colonies"]
+                                if colony["populationMillions"]))
+    if len(places) > 1:
+        first, second = places[:2]
+        return [
+            f"Two calls arrived during {observer}’s watch in {system}, {first} on one channel and {second} on the other. "
+            f"A temperature recorder on a box of clinic samples had stopped moving. {partner} had until the end of the "
+            f"watch to tell both laboratories whether to begin processing. The samples had come from patients who "
+            f"would have to lose another day of work if they were called back.",
+            f"{partner} proposed asking for fresh samples while there was still time to book the appointments. "
+            f"{observer} asked {first} for the loading log and {second} for the time stamped by its receiving bench. "
+            "The recorder had stopped before the clinic handed over the box. No one had asked the person who signed "
+            "for it whether the little display was already blank. They called her on the channel and waited while "
+            "she went back to find the paper copy.",
+            f"She had written down the temperature by hand. That was enough for a laboratory on {second} to "
+            f"accept the duplicate set, and the receiving clerk booked a fresh logger for {first}. {observer} "
+            "sent the appointment team the list of people it could stand down. When the station relief came in, "
+            f"{partner} pulled out a chair and asked for five minutes to put the two loading clocks on the same reference.",
+        ]
+    links = facts["connections"]
+    outgoing = next((item["name"] for item in links if item["direction"] in ("outbound", "both")), None)
+    incoming = next((item["name"] for item in links if item["direction"] in ("inbound", "both")), None)
+    if outgoing or incoming:
+        leg = f"the departing watch for {outgoing}" if outgoing else f"an arrival from {incoming}"
+        consequence = f"the outbound crew bound for {outgoing}" if outgoing else f"the local reception watch taking the arrival from {incoming}"
+        return [
+            f"{observer} was preparing {leg} in {system} when the reference beacon dropped out. The second receiver "
+            f"still showed a trace. It was early enough that {partner} could have waved the bearing through "
+            "and made the watch look punctual. The trace kept falling half a tick behind every time someone "
+            "restarted the first set.",
+            f"{observer} asked for one independent fix. {partner} made the delay call, then pulled the old lead "
+            "out of the cabinet by hand. Someone had marked a crack in its insulation with a strip of tape "
+            "and filed the fault against the spare set. The strip had slid around to the underside. They "
+            "checked the timing against a portable receiver while the line stayed open.",
+            f"The fresh fix went to {consequence}. It had cost a watch slot, and {partner} stayed late to sign out "
+            f"a replacement lead for the next crew. {observer} offered to take the first hour of the relief shift. "
+            "They were still there when the trainee on the next watch pulled the new lead out far enough to check both ends.",
+        ]
+    if places:
+        place = places[0]
+        return [
+            f"{observer} brought the telescope round to {place} just before its scheduled pass over the station at "
+            f"{system}. A member of the evening maintenance crew had asked for a wide view to take home after "
+            f"the shift. {partner} was covering that section of the watch and needed the narrow camera for "
+            "an instrument check. The schedule had left them one pointing.",
+            f"{observer} heard the maintenance crew testing the shutters while {partner} adjusted the focus. "
+            "The watch had used an old strip of sky clear of their window as a reference. They tried tightening "
+            "the check to the reference stars on one side of the field, leaving the other side open. If it held, "
+            "the camera would have enough room for the wide frame while the check ran.",
+            f"The reference held long enough. {partner} kept the check as a separate file and released the wide "
+            f"view to {place} with the watch's timestamp. On the next shift {observer} had to explain why an ordinary "
+            "request from the maintenance team was on the pointing plan. Two of its members came up to show the "
+            "relief crew where on the print they had marked their own station.",
+        ]
+    world = facts["bodies"][0]["name"] if facts["bodies"] else system
+    assignment = (f"checking an unconnected jump-point mark in {system}" if facts["chartedOnlyJumpPointCount"]
+                  else f"running an observation of {world}")
+    return [
+        f"{observer} was {assignment} when a repair on the ranging set ate the last half of the duty window. "
+        f"{partner} called from the next console. The first run had already gone into the outgoing packet with the "
+        "wrong clock reference, and the copy on the set was the only one carrying both time stamps.",
+        f"Sending it as it stood would give the next watch a neat-looking file with a fix they could not repeat. "
+        f"{observer} stopped the transfer and asked {partner} to call the receiving team. They worked from separate "
+        "clocks, one reading the stamps aloud and one marking a fresh sheet, until they could agree on which "
+        "part of the run deserved to survive.",
+        f"The team in {system} used the corrected segment for a repeat pass and held the rest back. The new run "
+        f"would begin after {observer}’s relief arrived. They stayed long enough to show the relief operator how to "
+        "spot the two clocks drifting apart. The first packet remained in the folder with its cancelled transfer receipt.",
+    ]
+
+
+def offline_reconstruction(facts):
+    observer, partner = variant(facts, (
+        ("Ione Venn", "Reed"), ("Mara Saye", "Leung"), ("Tomas Vale", "Esra"), ("Nadi Okoro", "Hale"),
+    ), salt="stellar-watch")
+    writer = star_reconstruction if facts["star"] else system_reconstruction
+    return writer(facts, observer, partner)
 
 
 def compose_report(*, target, campaign, report_metadata=None, template=None,
@@ -388,6 +484,11 @@ def compose_report(*, target, campaign, report_metadata=None, template=None,
                          "requestId": story.get("request_id"), "responseId": story.get("response_id")}
     else:
         story, model = offline_story(evidence), None
+    scene = fiction_paragraphs(story.get("vignette"))
+    if len(scene or ()) < 3:
+        scene = offline_reconstruction(evidence)
+        if provider == "openai":
+            details["fiction"] = "Offline dramatisation from the archived evidence"
     label, account_title = STYLES[template]
     briefing, support = ledger(evidence)
     subtitle = f"{evidence['name']}, {evidence['systemName']}" if evidence["star"] else evidence["systemName"]
@@ -403,7 +504,7 @@ def compose_report(*, target, campaign, report_metadata=None, template=None,
         "artworkTitle": "Star artwork" if evidence["star"] else "System artwork",
         "artworkCaption": "An artistic impression of the selected star." if evidence["star"] else
                            "Illustration from the system's artwork collection.",
-        "sections": [section(account_title, "account", *story["account"]),
-                     section("An imagined passage", "fiction", story["vignette"]), *support],
+        "sections": [section(account_title, "account", *story["account"]), *support,
+                     reconstruction(*scene)],
     }
-    return {"document": document, "pdf": render_event_pdf(document, artwork=artwork, emblem=emblem, narrative_first=True), "model": model}
+    return {"document": document, "pdf": render_event_pdf(document, artwork=artwork, emblem=emblem), "model": model}

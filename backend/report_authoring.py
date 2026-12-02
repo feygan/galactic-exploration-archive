@@ -243,6 +243,10 @@ def render_pdf(document, picture=None, *, emblem=None):
             blocks.append(para(report_type.upper(), styles["eyebrow"]))
         blocks.extend([para(document["title"], styles["title"]), *title_branding(document, styles), Spacer(1, 8)])
         for part in document["sections"]:
+            if part.get("kind") == "fiction":
+                label = para("FICTIONAL SCENE", styles["eyebrow"])
+                label.keepWithNext = True
+                blocks.append(label)
             if part["title"]:
                 blocks.append(para(part["title"], styles["section"]))
             blocks.extend(para(text, styles["body"]) for text in part["paragraphs"])

@@ -37,7 +37,7 @@ REPORT_STYLES = {
     "watch-log": ("Watch log", "Write concise entries for the single documented snapshot. Present observations in order without inventing times, witnesses, or earlier entries."),
     "service-register": ("Service register", "Write in terse registry language. Identify the subject, posting and dated state with consistent terminology."),
     "public-bulletin": ("Public information bulletin", "Use plain language for civilian readers and explain specialist terms on first use where relevant."),
-    "documentary-profile": ("Documentary profile", "Use continuous, readable third-person prose with a well-grounded opening. Connect the facts without fictional scenes or dialogue."),
+    "documentary-profile": ("Documentary profile", "Use continuous, readable third-person prose with a well-grounded opening. Connect the facts without fictional scenes or dialogue in the account."),
     "catalogue-entry": ("Exhibition catalogue", "Write a short accessible catalogue entry that explains the context and calls attention to characteristic documented features."),
     "evidence-audit": ("Evidence audit", "Use precise, source-conscious language. Make the known observations and gaps in the records easy to distinguish."),
     "fact-sheet": ("Fact sheet", "Use short, self-contained statements that a reader can scan. Keep exact units where they are relevant."),

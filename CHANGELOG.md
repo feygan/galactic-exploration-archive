@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.21.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.21.0)
+
+- Write fuller **Dramatised reconstruction** scenes for events, surveys, system and star reports, naval reports, government and personnel profiles, and terraforming plans. Each scene gives people an incident to deal with, a choice and a consequence.
+- Keep Aurora's original observations, chronology and recorded outcomes distinct from invented connective details. The separate reconstructions work with offline and hosted writing.
+- Use the chosen report revision to guide a single visible moment in report artwork. Technical illustration styles still follow the recorded specifications.
+
 ## [v2.20.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.20.0)
 
 - Sort tables by their column headings in System Explorer, Naval Organisation, Sectors, Colonies, Ships, Ship Classes and Terraforming.

@@ -51,6 +51,12 @@ class ShipReportTest(unittest.TestCase):
         self.assertEqual(evidence["condition"]["damage"]["armourDamage"], 3)
         self.assertEqual(sister_evidence["condition"]["damage"]["status"], "clear")
         self.assertEqual([(row["name"], row["count"]) for row in evidence["majorComponents"]], [("Fixture Survey Drive", 3)])
+        scene, sister_scene = document["sections"][-1], second["sections"][-1]
+        self.assertEqual((scene["kind"], sister_scene["kind"]), ("fiction", "fiction"))
+        self.assertIn("damaged Fixture Survey Drive", scene["paragraphs"][0])
+        self.assertIn("Fixture Stock Fuel Tank", scene["paragraphs"][1])
+        self.assertIn("junior observer", sister_scene["paragraphs"][0])
+        self.assertNotIn("apprentice", " ".join(document["sections"][0]["paragraphs"]))
         readable_pdf = "\n".join(page.extract_text() for page in PdfReader(self.exported(report, "pdf")).pages)
         for expected in ("Fixture Explorer", "Class design", "5,000 t", "Campaign-designed components", "Fixture Survey Drive",
                          "Individual ship condition", "Damage and repair queue", "2 damaged columns", "3 recorded damage points"):

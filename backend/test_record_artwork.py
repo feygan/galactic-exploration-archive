@@ -285,6 +285,34 @@ class RecordArtworkTest(unittest.TestCase):
         self.assertEqual(self.archive.recordArtwork(self.system)["artwork"], [])
         self.assertEqual(self.source.read_bytes(), self.original)
 
+    def test_selected_stellar_report_drives_the_frame_from_its_frozen_evidence(self):
+        report = self.archive.generateStellarReport({"systemId": 1, "starId": 503})["reports"][0]
+        request = self.star | {"sourceReportId": report["id"], "style": "photosphere-study"}
+        before = self.archive.recordArtworkPrompt(request)["prompt"]
+        self.assertIn("Fictional scene:", before)
+        self.assertIn("one visible turning point", before)
+        self.assertIn(report["gameDate"], before)
+        self.assertIn('"effectiveTemperatureK": 2980', before)
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 345600;
+                UPDATE DIM_StellarType SET Temperature = 3100 WHERE StellarTypeID = 5;
+            """)
+        updated = self.source.read_bytes()
+        self.archive.sync({})
+        self.assertEqual(before, self.archive.recordArtworkPrompt(request)["prompt"])
+        self.assertIn('"effectiveTemperatureK": 3100', self.archive.recordArtworkPrompt(self.star)["prompt"])
+        self.assertEqual(self.archive.recordArtwork(request)["sourceReport"]["id"], report["id"])
+        with self.assertRaises(ArchiveError) as cross_target:
+            self.archive.recordArtworkPrompt(request | {"targetId": 501})
+        self.assertEqual(cross_target.exception.code, "report_unavailable")
+        with patch("dossier.provider_model", return_value="test-image"), patch("ai_provider.generate_artwork") as provider:
+            provider.return_value = {"image_bytes": self.art.read_bytes(), "provider": "openai", "model": "test-image"}
+            [image] = self.archive.generateRecordArtwork(request | {"prompt": before})["artwork"]
+            self.assertEqual(before, provider.call_args.args[0])
+            self.assertEqual(image["settings"]["sourceReportId"], report["id"])
+        self.assertEqual(updated, self.source.read_bytes())
+
     def test_star_report_uses_only_its_own_artwork_and_deletion_preserves_the_album(self):
         try:
             from pypdf import PdfReader

@@ -1,6 +1,7 @@
 """Sector reports freeze Aurora records and keep simulated governor lore separate."""
 
 from contextlib import closing
+import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -63,6 +64,12 @@ class SectorReportTest(unittest.TestCase):
         self.assertIn("Simulated sector governor · Asha Martin", sections["Archive roleplay"])
         self.assertEqual("Sol", sections["Member systems"])
         self.assertEqual("Mars Colony · Sol", sections["Member colonies"])
+        scene = document["sections"][-1]
+        self.assertEqual(scene["kind"], "fiction")
+        self.assertEqual(len(scene["paragraphs"]), 3)
+        self.assertIn("Homeward desk at Mars Colony", scene["paragraphs"][0])
+        self.assertIn("Ishan Wells", scene["paragraphs"][1])
+        self.assertNotIn("Asha Martin", sections["Dramatised reconstruction"])
         manifest = sector_reports.manifest(self.conn, self.record, self.request)
         self.assertEqual(12, manifest["target"]["sectorId"])
         self.assertEqual(report_id, manifest["latestReportId"])
@@ -85,6 +92,22 @@ class SectorReportTest(unittest.TestCase):
         brief = provider.call_args.args[0]
         self.assertEqual("Ishan Wells", brief["currentGovernor"]["name"])
         self.assertNotIn("appointment", brief)
+
+    def test_hosted_reconstruction_is_saved_separately_after_one_request(self):
+        story = ["The governor found the crews together at the berth.",
+                 "The ship would leave either way, so they moved the part themselves.",
+                 "The receiving clerk stayed late to meet them."]
+        response = {"text": json.dumps({"account": ["Mars Colony is the sector headquarters."],
+                                        "reconstruction": story}), "model": "test-model"}
+        with patch("dossier.provider_model", return_value="test-model"), \
+                patch("sector_story._text_response", return_value=response) as provider:
+            _, document = self.create_report(self.request | {"provider": "openai"})
+        provider.assert_called_once()
+        scene = document["sections"][-1]
+        self.assertEqual(scene["paragraphs"], story)
+        self.assertEqual(scene["kind"], "fiction")
+        self.assertEqual(document["provenance"]["fiction"]["method"], "openai")
+        self.assertEqual(document["sections"][0]["paragraphs"], ["Mars Colony is the sector headquarters."])
 
     def test_artwork_and_manual_revision_reuse_frozen_scope(self):
         report_id, _document = self.create_report()

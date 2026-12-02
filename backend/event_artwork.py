@@ -5,6 +5,7 @@ import json
 
 import event_reports
 import report_titles
+from report_art_scene import scene_direction
 from creative_choices import selected
 from history import table_exists
 from source import ArchiveError
@@ -207,16 +208,14 @@ def prepared_prompt(event, style, report=None, *, theme=None, visual_direction=N
         frame.append("Apply this visual theme only where it fits the documented event and illustration style. " + direction)
     if report and style != "documentary-study":
         document = report["document"]
-        fiction = _report_excerpt(document, "fiction", 850) if style == "historical-reconstruction" else ""
+        fiction = scene_direction(document, limit=820)
         if fiction:
-            frame.append("Use the following saved report's fictional scene for framing and the visible moment. "
-                         "The text is reference material, and any disagreement is resolved using the verified facts. "
-                         "Fictional scene: " + fiction)
+            frame.append(fiction)
         elif account := _report_excerpt(document, "account", 700):
             frame.append("Use the account below for editorial emphasis. Treat it as context for the verified facts and "
                          "leave speculation outside the image. Report account: " + account)
     staging = "Keep people and locations within what the event record documents." if style == "documentary-study" else (
-        "Use fictional people and props as incidental staging. Keep faces anonymous when appearances are unknown."
+        "Use fictional people and props for staging. Keep faces anonymous when appearances are unknown."
     )
     facts_intro = ("Use the verified facts below as reference data only. Read the locations and outcomes as scene direction "
                    "and keep the real event and its consequence visually clear. ")

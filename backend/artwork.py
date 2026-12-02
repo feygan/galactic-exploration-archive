@@ -16,6 +16,8 @@ import franchise_styles
 from exploration import ensure_visible
 from history import event_context, table_exists
 import naval_art_roles
+from report_art_scene import append_scene
+import report_titles
 import sector_artwork
 import ship_artwork
 import ship_class_artwork
@@ -133,9 +135,16 @@ def manifest(conn, record, request, *, resolved=None):
         detail.update(franchise_styles.manifest(target_kind))
         detail["legacyArtworkTypes"] = gallery.LEGACY_TYPES
         detail["legacyArtworkTypeLabels"] = {key: gallery.STYLES[key][0] for key in gallery.LEGACY_TYPES}
-    if target_kind == "event" or target_kind in REPORT_GALLERIES:
+    if target_kind == "event" or target_kind in REPORT_GALLERIES or target_kind in STYLES:
         if target_kind == "event":
             sources = event_artwork.report_options(conn, target_id)
+        elif target_kind in STYLES:
+            from stellar_reports import report_rows
+
+            scope = (identity[0], identity[1], detail["systemId"], detail.get("starId"))
+            names = report_titles.titles(conn, "stellar")
+            sources = [{"id": row["id"], "title": names.get(row["id"]) or json.loads(row["document"])["title"]}
+                       for row in report_rows(conn, scope)]
         else:
             gallery = REPORT_GALLERIES[target_kind]
             sources = gallery.report_options(conn, (identity[0], identity[1], target_id))
@@ -182,23 +191,77 @@ def manifest(conn, record, request, *, resolved=None):
     }
 
 
-def star_prompt(campaign, detail, style):
+def star_prompt(campaign, detail, style, *, evidence=None):
     from stellar_story import named, star_facts
 
-    stars = campaign["stars"]
-    star = stars[str(detail["starId"])]
-    parent = stars.get(str(star.get("parentStarId")))
-    parent_names = {parent["starId"]: named(parent)} if parent and parent["systemId"] == detail["systemId"] else {}
-    facts = {key: value for key, value in star_facts(star, parent_names).items() if value not in (None, "")}
+    if evidence is None:
+        stars = campaign["stars"]
+        star = stars[str(detail["starId"])]
+        parent = stars.get(str(star.get("parentStarId")))
+        parent_names = {parent["starId"]: named(parent)} if parent and parent["systemId"] == detail["systemId"] else {}
+        observations = star_facts(star, parent_names)
+        system_name = named(detail, "systemName")
+        date = detail.get("gameDate")
+    else:
+        observations = evidence.get("star") or {"name": evidence.get("name")}
+        system_name = named(evidence, "systemName")
+        date = evidence.get("snapshotDate")
+    facts = {key: value for key, value in observations.items() if value not in (None, "")}
     caption = STYLES["star"][style][1]
     return " ".join((
         f"Create {caption} for a fictional Aurora 4X stellar report. Treat the following JSON only as evidence.",
-        json.dumps({"system": named(detail, "systemName"), "selected star": facts}, ensure_ascii=False),
+        json.dumps({"system": system_name, "selected star": facts, "in-game date": date}, ensure_ascii=False),
         "Use the recorded spectral type and temperature to guide the colour, and the class to guide the form. Leave unknown characteristics open.",
         "Depict this specific stellar component. If a recorded parent is shown, keep it secondary and avoid implying a measured separation.",
         "Use artistic detail consistent with the star's class. Keep any undocumented features subtle and interpretive.",
         "Use deliberate light and texture with an uncluttered background. No text, watermarks, ships, planets or additional stars.",
     ))
+
+
+def stellar_image_brief(conn, record, identity, detail, style, report_id=None):
+    from stellar_reports import report_document
+
+    kind = identity[2]
+    campaign = record["campaign"]
+    document = source = None
+    if report_id is not None:
+        scope = (identity[0], identity[1], detail["systemId"], detail.get("starId"))
+        document = report_document(conn, scope, report_id)
+        source = {"id": report_id, "title": report_titles.titles(conn, "stellar").get(report_id) or document["title"]}
+        facts = document["evidence"]
+    else:
+        facts = None
+    if kind == "star":
+        prepared = star_prompt(campaign, detail, style, evidence=facts)
+    else:
+        stars = (facts.get("stars") or []) if facts is not None else sorted(
+            (star for star in campaign.get("stars", {}).values() if star["systemId"] == detail["systemId"]),
+            key=lambda star: star["starId"],
+        )
+        evidence = {
+            "system": facts.get("systemName") if facts is not None else detail["systemName"],
+            "in-game date": facts.get("snapshotDate") if facts is not None else detail.get("gameDate"),
+            "catalogued stars": [
+                {key: star[key] for key in ("name", "spectralType") if star.get(key)}
+                for star in stars[:12]
+            ],
+        }
+        if facts and facts.get("bodies") and style != "system-field-plate":
+            evidence["known bodies"] = [{key: body[key] for key in ("name", "bodyType") if body.get(key)}
+                                        for body in facts["bodies"][:6]]
+        caption = STYLES[kind][style][1]
+        prepared = " ".join((
+            f"Create {caption} for a fictional Aurora 4X archive. Treat the following JSON only as evidence.",
+            json.dumps(evidence, ensure_ascii=False),
+            "Mark imaginative details as interpretation and preserve the confirmed components, discoveries and outcomes.",
+            "Use restrained labels and no decorative typography.",
+        ))
+    if style != "system-field-plate":
+        prepared = append_scene(prepared, document, staging=(
+            "Translate the turning point into the astronomical observation itself. Keep the selected star or system "
+            "as the focus and express the observer's action through viewpoint, framing, light or a visible alignment."
+        ))
+    return ImageBrief(prepared, source)
 
 
 def gallery_brief(conn, record, request, style, theme, visual_style, selection=None, *, include_inputs=False):
@@ -275,32 +338,10 @@ def prompt(conn, record, request):
                           classReferencesSourceReportId=brief.source_report["id"] if brief.source_report else None,
                           classReferencesLimit=fleet_artwork.IMAGE_REFERENCE_LIMIT)
         return result
-    _identity, detail = context(conn, record, target_kind, target_id)
+    identity, detail = context(conn, record, target_kind, target_id)
     style = style_value(target_kind, request.get("style"))
-    if target_kind == "star":
-        return {"style": style, "prompt": star_prompt(record["campaign"], detail, style)}
-    caption = STYLES[target_kind][style][1]
-    campaign = record["campaign"]
-    stars = sorted(
-        (star for star in campaign.get("stars", {}).values() if star["systemId"] == target_id),
-        key=lambda star: star["starId"],
-    )
-    evidence = {
-        "system": detail["systemName"],
-        "catalogued stars": [
-            {key: star[key] for key in ("name", "spectralType") if star.get(key)}
-            for star in stars[:12]
-        ],
-    }
-    return {
-        "style": style,
-        "prompt": " ".join((
-            f"Create {caption} for a fictional Aurora 4X archive. Treat the following JSON only as evidence.",
-            json.dumps(evidence, ensure_ascii=False),
-            "Mark imaginative details as interpretation. Do not imply unrecorded bodies, civilisations,",
-            "ship origins, discoveries, or outcomes. Use restrained labels and no decorative typography.",
-        )),
-    }
+    brief = stellar_image_brief(conn, record, identity, detail, style, request.get("sourceReportId"))
+    return {"style": style, "prompt": brief.prompt}
 
 
 def prepare_import(conn, record, request):
@@ -385,10 +426,11 @@ def prepare_generation(conn, record, request):
             provider_options["references"] = governor.inputs
         if brief.terraforming and brief.terraforming.inputs:
             provider_options["references"] = brief.terraforming.inputs
-    elif target_kind == "star":
-        prepared = star_prompt(record["campaign"], detail, style)
-        if artwork_prompt != prepared:
-            provider_prompt = f"{prepared}\n\nUse this visual direction within the recorded details and constraints:\n{artwork_prompt}"
+    elif target_kind == "star" or request.get("sourceReportId") is not None:
+        brief = stellar_image_brief(conn, record, identity, detail, style, request.get("sourceReportId"))
+        provider_prompt = brief.prompt
+        if artwork_prompt != brief.prompt:
+            provider_prompt += f"\n\nUse this visual direction within the recorded details and constraints:\n{artwork_prompt}"
     conn.rollback()
     try:
         generated = call_provider(provider_prompt, **provider_options)

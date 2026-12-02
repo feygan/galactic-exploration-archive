@@ -23,6 +23,7 @@ STYLES = {
     "Scientific survey plate": "a natural planetary-science survey plate with restrained annotation",
     "Orbital panorama": "a regional orbital panorama with diagnostic terrain and natural illumination",
     "Terrain cutaway": "an educational terrain cutaway with conjectural structure expressly marked as interpretive",
+    "Report reconstruction": "a cinematic reconstruction of a moment from a planetary dossier",
 }
 ARTWORK_FORMATS = {"PNG": (".png", "image/png"), "JPEG": (".jpg", "image/jpeg"), "WEBP": (".webp", "image/webp")}
 MAX_BYTES = 32 * 1024 * 1024
@@ -494,29 +495,65 @@ def known_parent(campaign, body):
     return None
 
 
-def dossier_prompt(record, request):
+def report_artwork_observations(document):
+    evidence = document.get("evidence") or {}
+    if isinstance(evidence.get("observations"), dict):
+        return evidence["observations"]
+    observations = dict(document.get("archiveObservations") or {})
+    if archived := observations.pop("gases", None):
+        observations["gases"] = [{"name": name, "percentage": values[0], "partialPressureAtm": values[1],
+                                  "frozenOut": values[2]} for name, values in archived.items()]
+    observations["dominantTerrain"] = observations.get("terrain")
+    observations["spectralType"] = observations.get("hostType")
+    plan = document.get("terraformingPlan") or {}
+    current = plan.get("current") or {}
+    if current:
+        observations = observations | {"surfaceTemperatureC": current.get("temperatureC"),
+                                       "hydrospherePercent": current.get("hydroPercent"),
+                                       "atmospherePressureAtm": current.get("atmosphereAtm")}
+    return observations
+
+
+def dossier_prompt(conn, record, request):
+    from report_art_scene import append_scene
     from survey_report import observations_for, priorities
 
-    campaign, body, star, system, _selection, _ready = context(record, request.get("bodyId"), generating=True)
+    report_id = request.get("sourceReportId")
+    campaign, body, star, system, selection, _ready = context(record, request.get("bodyId"), generating=report_id is None)
     style = request.get("style") or next(iter(STYLES))
     if not isinstance(style, str) or style not in STYLES:
         raise ArchiveError("input_invalid", "Choose a supported planetary artwork style.")
-    observations = observations_for(body, star, system, None)
-    focus, _plan = priorities(observations)
-    pressure = observations["atmospherePressureAtm"]
-    parent = known_parent(campaign, body)
-    giant = observations["gaseousBody"]
+    document = None
+    if report_id is None:
+        observations = observations_for(body, star, system, None)
+        focus, _plan = priorities(observations)
+        body_name, system_name, host_name = body["name"], system["name"], star["name"]
+        date, parent = campaign.get("gameDate"), known_parent(campaign, body)
+    else:
+        row = require_report(conn, selection, report_titles.report_id({"reportId": report_id}))
+        document = json.loads(row["document"] or "{}")
+        evidence = document.get("evidence") or {}
+        observations = report_artwork_observations(document)
+        focus = "the visible observation at the recorded site"
+        body_name = evidence.get("bodyName") or observations.get("bodyName") or body["name"]
+        system_name = evidence.get("systemName") or observations.get("systemName") or system["name"]
+        host_name = evidence.get("hostName")
+        date, parent = row["game_date"], evidence.get("parentBodyName")
+    pressure = observations.get("atmospherePressureAtm")
+    giant = observations.get("gaseousBody", body.get("bodyTypeId") in (4, 5))
     temperature_label = "Recorded model temperature" if giant else "Mean surface temperature"
-    atmosphere = [gas["name"] for gas in observations["gases"] if not gas["frozenOut"] and
+    atmosphere = [gas["name"] for gas in observations.get("gases", []) if not gas["frozenOut"] and
                   (gas["partialPressureAtm"] or gas["percentage"] or 0) > 0][:3]
     facts = [
-        f"Body type: {body['bodyType']}." if body.get("bodyType") else "",
-        f"Dominant terrain in the game record: {observations['dominantTerrain']}." if observations["dominantTerrain"] else "",
-        f"{temperature_label}: {rounded(body.get('surfaceTemperatureC'), 1)} °C." if body.get("surfaceTemperatureC") is not None else "",
+        f"Body type: {observations['bodyType']}." if observations.get("bodyType") else "",
+        f"Dominant terrain in the game record: {observations['dominantTerrain']}." if observations.get("dominantTerrain") else "",
+        f"{temperature_label}: {rounded(observations.get('surfaceTemperatureC'), 1)} °C."
+        if observations.get("surfaceTemperatureC") is not None else "",
         f"Total atmosphere pressure: {rounded(pressure, 4)} atm." if pressure is not None else "",
         "Principal recorded gases: " + ", ".join(atmosphere) + "." if (giant or pressure) and atmosphere else "",
-        f"Hydrosphere coverage: {rounded(observations['hydrospherePercent'], 2)}%." if observations["hydrospherePercent"] is not None else "",
-        f"Stellar illumination: type {star['spectralType']}." if star.get("spectralType") else "",
+        f"Hydrosphere coverage: {rounded(observations['hydrospherePercent'], 2)}%."
+        if observations.get("hydrospherePercent") is not None else "",
+        f"Stellar illumination: type {observations['spectralType']}." if observations.get("spectralType") else "",
     ]
     if giant:
         view = "Use a wide orbital or atmospheric-limb view. Illustrate large-scale atmospheric structure without depicting solid ground."
@@ -524,16 +561,28 @@ def dossier_prompt(record, request):
         view = "Show sharp illumination and shadows under a dark sky. Avoid haze, clouds or weather. Depict any volatile deposits as hypothetical."
     else:
         view = "Give the main view a regional scale. Keep atmospheric colour and any fluid phase consistent with the observations."
+    narrative = style == "Report reconstruction" and document is not None
+    direction = (
+        "Use protective equipment or an enclosed observing station for people whenever conditions are unsafe or unknown. "
+        "Treat equipment and incidental crew as fictional staging." if narrative else
+        "Keep the world itself in view, using the observer's chosen perspective without people, settlements or equipment."
+    )
     prompt = " ".join((
-        f"Known location: {body['name']}, {system['name']}, hosted by {star['name']}.",
+        f"Known location: {body_name}, {system_name}" + (f", hosted by {host_name}." if host_name else "."),
+        *((f"In-game record date: {date}.",) if date else ()),
         *((f"Recorded parent body: {parent}.",) if parent else ()),
         f"Create {STYLES[style]} for a fictional Aurora 4X scientific archive.",
         f"Focus the plate on {focus.lower()}.",
         *(value for value in facts if value),
         view,
         "Keep the scene consistent with the recorded environment and mark invented geography as interpretation.",
-        "Do not show people, settlements, spacecraft, machinery, or equipment. Avoid unverified terrain materials, gases, or native life.",
+        direction, "Avoid unverified terrain materials, gases or native life.",
     ))
+    if style != "Terrain cutaway":
+        prompt = append_scene(prompt, document, staging=(
+            "Show the visible moment with the observing crew or equipment framed safely." if narrative else
+            "Express the scene through the selected viewpoint and the physical subject being observed."
+        ))
     return {"prompt": prompt, "style": style}
 
 
@@ -631,6 +680,9 @@ def generated_report(conn, record, request):
         for part in parts:
             if part.get("key") in result["sections"]:
                 part["paragraphs"] = result["sections"][part["key"]]
+            elif part["kind"] == "fiction" and result.get("reconstruction"):
+                part["paragraphs"] = result["reconstruction"]
+                document["provenance"]["fiction"] = "AI-assisted dramatisation from the archived evidence"
         document["provenance"]["composition"] = "OpenAI field narrative with offline survey evidence and assessments"
         document["ai"] = {key: result[key] for key in ("provider", "model", "request_id", "response_id") if key in result}
         model = result["model"]
@@ -806,10 +858,11 @@ def import_artwork(record, request):
     return selection, asset
 
 
-def generate_artwork(record, request):
+def generate_artwork(conn, record, request):
     from ai_provider import AIProviderError, generate_artwork as call_provider
 
-    _campaign, body, _star, _system, selection, _ready = context(record, request.get("bodyId"), generating=True)
+    source_id = request.get("sourceReportId")
+    _campaign, body, _star, _system, selection, _ready = context(record, request.get("bodyId"), generating=source_id is None)
     model = provider_model(record, "imageModel")
     prompt = prompt_text(request.get("prompt"), required=True)
     style = request.get("style") or next(iter(STYLES))
@@ -818,8 +871,15 @@ def generate_artwork(record, request):
         raise ArchiveError("input_invalid", "Choose a supported planetary artwork style.")
     if not isinstance(size, str) or size not in SIZES or not isinstance(quality, str) or quality not in QUALITIES:
         raise ArchiveError("input_invalid", "Choose a supported image size and quality.")
+    provider_prompt = prompt
+    if source_id is not None:
+        prepared = dossier_prompt(conn, record, request)["prompt"]
+        provider_prompt = prepared if prompt == prepared else (
+            prepared + "\n\nApply these additional composition notes within the recorded constraints. " + prompt
+        )
+    conn.rollback()
     try:
-        generated = call_provider(prompt, model=model, size=size, quality=quality)
+        generated = call_provider(provider_prompt, model=model, size=size, quality=quality)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
     suffix, mime, width, height = verify_art(generated["image_bytes"])
@@ -827,5 +887,7 @@ def generate_artwork(record, request):
         "provider": generated["provider"], "requestId": generated.get("request_id"), "size": size,
         "quality": quality, "style": style, "width": width, "height": height,
     }
+    if source_id is not None:
+        metadata["sourceReportId"] = source_id
     name = f"{body['name'].replace(' ', '_')}_Survey_Plate{suffix}"
     return selection, new_asset("artwork", name, generated["image_bytes"], mime, suffix, model=generated["model"], prompt=prompt, settings=metadata)

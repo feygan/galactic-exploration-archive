@@ -94,6 +94,12 @@ class ColonyReportTest(unittest.TestCase):
                 self.assertEqual(doc["evidence"]["governorAppointment"]["source"], "archive-lore")
                 sections = {part["title"]: part for part in doc["sections"]}
                 self.assertIn("Governor in Aurora · Recorded Incumbent", sections["Settlement record"]["paragraphs"])
+                scene = sections["Dramatised reconstruction"]
+                self.assertEqual(scene["kind"], "fiction")
+                self.assertEqual(len(scene["paragraphs"]), 3)
+                self.assertIn("Automated Mine", scene["paragraphs"][0])
+                self.assertIn("Recorded Incumbent", scene["paragraphs"][1])
+                self.assertEqual(doc["provenance"]["fiction"]["method"], "local")
                 lore = sections["Simulated governor appointment"]
                 self.assertEqual(lore["kind"], "interpretation")
                 self.assertIn("Transfer from · Fixture Shoal", lore["paragraphs"])

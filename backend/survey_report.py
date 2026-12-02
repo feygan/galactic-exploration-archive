@@ -9,9 +9,10 @@ import sys
 
 import survey_choices
 from creative_choices import report_selection
+from report_fiction import reconstruction
 from source import ArchiveError
 from survey_ecology import assess_native, habitat_for, solvent_strength
-from survey_field_story import field_story
+from survey_field_story import field_story, survey_reconstruction
 
 
 SCHEMA = 1
@@ -592,6 +593,7 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
         section_order = {key: index for index, key in enumerate(emphasis)}
         tail = sorted(sections[lead:], key=lambda part: section_order.get(part.get("key", part["title"]), len(emphasis)))
         sections = [*sections[:lead], focus, *tail]
+    sections.append(reconstruction(*survey_reconstruction(evidence, mode=mode, previous_observations=previous_observations)))
 
     return {
         "schemaVersion": SCHEMA, "mode": mode, "title": f"{body['name']} · {report_type}",
@@ -600,7 +602,8 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
         or "Planetary Survey Directorate",
         "baseline": baseline, "evidence": evidence, "sections": sections,
         "generatedAtUtc": now if isinstance(now, str) else (now or datetime.now(timezone.utc)).isoformat(),
-        "provenance": {"observations": "player-visible Aurora archive", "composition": "offline survey rules"},
+        "provenance": {"observations": "player-visible Aurora archive", "composition": "offline survey rules",
+                       "fiction": "Offline dramatisation from the archived evidence"},
     } | report_metadata | {key: choices[key] for key in (
         "reportTheme", "reportThemeLabel", "reportStyle", "reportStyleLabel",
     )}

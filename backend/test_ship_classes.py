@@ -158,7 +158,13 @@ class ShipClassTest(unittest.TestCase):
         target = {"classId": 63}
         manifest = self.archive.shipClassReport(target)
         self.assertEqual([group["id"] for group in manifest["navalRoleGroups"]], ["military", "logistics", "science"])
-        response = {"text": "The class records one campaign-designed engine.", "model": "gpt-5-mini"}
+        scene = [
+            "The workshop borrowed a set of gloves before trying to reach the Fixture Survey Drive.",
+            "The designer asked the people wearing the gloves to mark exactly where their wrists caught.",
+            "On the next test the apprentice could reach the drive without handing the job back.",
+        ]
+        response = {"text": json.dumps({"account": ["The class records one campaign-designed engine."],
+                                        "reconstruction": scene}), "model": "gpt-5-mini"}
         request = {"provider": "openai", "navalRoles": {"logistics": "jump-point-stabiliser"}}
         with patch("ship_class_reports.dossier.provider_model", return_value="gpt-5-mini"), \
                 patch("ship_class_story._text_response", return_value=response) as service:
@@ -172,6 +178,11 @@ class ShipClassTest(unittest.TestCase):
         document = json.loads(Path(exported["path"]).read_text(encoding="utf-8"))
         self.assertEqual(document["navalRoleLabels"], {"logistics": focus_label})
         self.assertEqual([fitting["name"] for fitting in document["evidence"]["components"]], ["Fixture Survey Drive"])
+        self.assertEqual(service.call_count, 1)
+        self.assertEqual(document["provenance"]["fiction"]["method"], "openai")
+        self.assertEqual(document["sections"][0]["paragraphs"], ["The class records one campaign-designed engine."])
+        self.assertEqual(document["sections"][-1]["kind"], "fiction")
+        self.assertEqual(document["sections"][-1]["paragraphs"], scene)
 
 
 if __name__ == '__main__':

@@ -24,7 +24,9 @@ CAMPAIGN = {"gameId": 400, "raceId": 91, "identity": {"raceTitle": "United Earth
 
 def account_transport():
     payload = json.dumps({"account": ["The science team logged a completion on Earth."],
-                          "vignette": "An unnamed reader traced the new entry with a fingertip."})
+                          "reconstruction": ["The incoming scientist mistook the substitute sample for the original.",
+                                             "The team lead stopped the run and chose to use the last available sample.",
+                                             "By relief, the new researcher could explain which reading changed their plans."]})
     return FakeTransport({"id": "resp_fixture", "status": "completed", "output": [
         {"type": "message", "content": [{"type": "output_text", "text": payload}]},
     ]})
@@ -117,6 +119,7 @@ class EventReportTests(unittest.TestCase):
                 transport = account_transport()
                 note = generate_event_narrative(evidence, model=model, transport=transport)
                 self.assertEqual(note["provider"], "openai")
+                self.assertEqual(len(note["vignette"]), 3)
                 facts = json.loads(transport.payload["input"])
                 self.assertEqual(set(facts), {"source", "systemName", "template", "gameDate", "kind", "title", "summary",
                                              "logEntry", "bodyName", "participants", "currentContext", "relatedRecords"})
@@ -130,7 +133,7 @@ class EventReportTests(unittest.TestCase):
                     self.assertEqual(transport.payload["max_output_tokens"], 4096)
                 else:
                     self.assertNotIn("reasoning", transport.payload)
-                    self.assertEqual(transport.payload["max_output_tokens"], 768)
+                    self.assertEqual(transport.payload["max_output_tokens"], 1500)
             with self.assertRaises(AIProviderError):
                 generate_event_narrative(evidence | {"source": "unapproved"}, model="gpt-4.1-mini", transport=text_transport())
             with self.assertRaisesRegex(AIProviderError, "usable event account"):
@@ -209,6 +212,56 @@ class EventReportTests(unittest.TestCase):
         self.assertNotIn("closed", str(report["sections"][0]))
         limited = prepare_event_report(event=event | {"evidence": event["evidence"] | {"eventTypeId": 66}}, campaign=CAMPAIGN)
         self.assertNotIn("all mineral deposits", str(limited["sections"][0]))
+
+    def test_long_term_health_story_gives_the_commandant_a_cause_choice_and_consequence(self):
+        name = "Rear Admiral Ellis Vale"
+        log = f"{name} has developed a significant medical problem that will affect their long-term health."
+        assignment = "Academy Commandant- Luna"
+        health = EVENT | {
+            "kind": "commander-health", "title": "Commander health event", "systemName": None,
+            "evidence": {
+                "source": "save-log", "commanderName": name,
+                "healthObservation": "developed a significant medical problem with expected long-term health effects",
+                "healthOutcome": "ongoing-health-impact", "logText": log,
+                "recordDetails": [{"label": "Assignment recorded in the health entry", "value": assignment}],
+                "currentContext": {"gameDate": "2255-04-19", "facts": [{"label": "Later assignment", "value": "Mars"}]},
+            },
+        }
+        report = prepare_event_report(event=health, campaign=CAMPAIGN)
+        self.assertEqual(report["sections"][0]["kind"], "account")
+        self.assertIn("expected long-term health effects", report["sections"][0]["paragraphs"][0])
+        self.assertIn(assignment, report["sections"][0]["paragraphs"][0])
+        self.assertEqual(next(part["paragraphs"] for part in report["sections"] if part["kind"] == "source"), [log])
+        scene = report["sections"][-1]
+        self.assertEqual(scene["kind"], "fiction")
+        opening, choice, after = scene["paragraphs"]
+        self.assertIn(name, opening)
+        self.assertIn("academy on Luna", opening)
+        self.assertIn("fall", opening)
+        self.assertIn("An examination pointed to", opening)
+        self.assertIn("senior instructor", choice)
+        self.assertIn("a cadet raised a hand", after)
+        self.assertNotIn("Mars", " ".join(scene["paragraphs"]))
+        self.assertNotIn("fall", str(report["sections"][:-1]))
+        aboard = health | {"evidence": health["evidence"] | {
+            "recordDetails": [{"label": "Assignment recorded in the health entry", "value": "Commanding officer of Tidewatch"}],
+        }}
+        new_scene = prepare_event_report(event=aboard, campaign=CAMPAIGN)["sections"][-1]["paragraphs"]
+        self.assertIn("Tidewatch", " ".join(new_scene))
+        self.assertNotEqual(new_scene, scene["paragraphs"])
+
+    def test_short_hosted_scene_uses_local_reconstruction_without_changing_the_account(self):
+        transport = FakeTransport({"id": "resp_fixture", "output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps({"account": ["The factual account."], "vignette": "A short scene."})},
+        ]}]})
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "fake-event-report-test-key"}):
+            narrative = generate_event_narrative(EVENT | {"source": "save-log", "template": "scientific"},
+                                                 model="gpt-4.1-mini", transport=transport)
+        self.assertIsNone(narrative["vignette"])
+        report = prepare_event_report(event=EVENT, campaign=CAMPAIGN, narrative=narrative)
+        self.assertEqual(report["sections"][0]["paragraphs"], ["The factual account."])
+        self.assertEqual(len(report["sections"][-1]["paragraphs"]), 3)
+        self.assertEqual(report["provenance"]["fiction"]["method"], "local")
 
     def test_mineral_exhaustion_direction_and_boolean_are_sent_to_provider(self):
         evidence = EVENT | {"source": "save-log", "template": "colonial", "kind": "mineral-exhaustion", "mineral": "Neutronium",

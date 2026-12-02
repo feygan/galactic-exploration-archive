@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.20.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.21.0 interface.
 
 ## Contents
 
@@ -546,7 +546,7 @@ The timer forecasts the dose using synced capacity and the modelled construction
 
 ### Write a report and illustrate the plan
 
-Turn on **Enable lore, fleet alarms, reports and artwork** after selecting a body. The report controls let you choose a scientist or planetary engineer voice, theme, style, and writing method. Choose **Offline writing** for a locally written in-universe recommendation alongside the planned orders, timings, population figures, and forecast assumptions. Choose your configured hosted model when you want AI-assisted prose. Open the saved report in the body's dossier to edit, rename, print, export, or delete a revision.
+Turn on **Enable lore, fleet alarms, reports and artwork** after selecting a body. The report controls let you choose a scientist or planetary engineer voice, theme, style, and writing method. The engineering readout gives the planned orders, timings, population figures, and forecast assumptions. **Dramatised reconstruction** imagines a decision during the planned work and the effect it has on the people responsible. Choose **Offline writing** for a locally written version or choose your configured hosted model. Open the saved report in the body's dossier to edit, rename, print, export, or delete a revision.
 
 Open **Terraforming artwork** to illustrate the plan. Choose an artwork type, theme, sci-fi visual style, and the usual image settings. Prepared prompts use the selected body and forecast and can be edited before generation. You can prepare a prompt, import your own image and manage saved artwork in the gallery without an API key. Turn the checkbox off to return to the calculator.
 
@@ -680,6 +680,10 @@ For a planetary survey whose data needs to be checked against the body and used 
 
 Choose **Offline template** in planetary dossiers and event reports, or **Offline writing** for other report types. The Archive combines the selected subject’s synced evidence with its built-in writing templates to create the report locally. If the configured OpenAI text model is available, **Writing method** also offers that model. Choosing it sends the evidence prepared for that report to OpenAI for the narrative. The Archive builds and saves the PDF and JSON for either writing method.
 
+Read the factual account and **Dramatised reconstruction** separately. The reconstruction uses the recorded setting, assignments, discoveries, equipment and outcomes as its starting points. It invents details between them and follows a character through an incident, a choice and a consequence. For a health event, the game log may record a long-term illness while the fictional scene supplies a possible diagnosis, how symptoms emerged, and what changes for the officer and their colleagues. Read the source log and dated evidence for what Aurora actually recorded.
+
+Regenerate an existing report to write a new reconstruction. Your earlier report and its artwork remain available through their revision history.
+
 If the **Generate** action is disabled or the viewer asks for a sync, save your progress in Aurora and choose **Sync** in the Archive. A planetary survey also needs a confirmed host star. Existing files can still be opened if the viewer is waiting for updated survey evidence.
 
 ### Initial planetary surveys and resurveys
@@ -698,7 +702,7 @@ Choose **Offline template** to build the account without an API key. If you choo
 
 In the generation form, select **Cover artwork** to use an image from that body's **Artwork** tab. Choose **No artwork** to omit it. Use **Classification** to change the label for this document.
 
-If you want an illustration before generating the PDF, open **Artwork** and use **Load prepared prompt**. The planetary prompt draws on fields such as the body's type, terrain, atmosphere, hydrosphere, and host-star illumination when available. Choose **Scientific survey plate**, **Orbital panorama**, or **Terrain cutaway**. Review and edit the prompt before passing it to an image model, or import your own image and return to **Survey reports** to select it.
+If you want an illustration before generating the PDF, open **Artwork** and use **Load prepared prompt**. The planetary prompt draws on fields such as the body's type, terrain, atmosphere, hydrosphere, and host-star illumination when available. For a scene from an existing survey or terraforming report, choose that revision under **Illustration source** and select **Report reconstruction**. Review and edit the prompt before passing it to an image model, or import your own image and return to **Survey reports** to select it.
 
 ### Link an existing survey
 
@@ -718,7 +722,7 @@ Use **System report** for an account of the whole system, or **Open star report*
 | **Traveller's gazetteer** | A guide to the system or star as seen by an in-universe traveller. |
 | **Deep-space feature** | A longer-view feature focused on the known characteristics of the subject. This is the default for star reports. |
 
-Choose **Offline writing** to build the account locally from the known system or star record. These reports open with the account, include a fictional section titled **An imagined passage**, and present the supporting recorded facts separately. Choose **System artwork** or **Star artwork** in the report viewer to open the gallery for that subject. If it has images, the generation form offers **Report artwork**. Choose **Override default classification** to apply a different classification to this revision.
+Choose **Offline writing** to build the account from the known system or star record. **Dramatised reconstruction** imagines what observers have to decide or do under the recorded conditions. The supporting measurements and discoveries appear separately. Choose **System artwork** or **Star artwork** in the report viewer to open the gallery for that subject. If it has images, the generation form offers **Report artwork**. Choose **Override default classification** to apply a different classification to this revision.
 
 ### Fleet reports
 
@@ -831,6 +835,8 @@ Themes set the subject or setting independently, and colony galleries also offer
 | Commander | A formal portrait, portrait on assignment, or archive study can draw on known career details and interpret the person's look. |
 
 The proposed text draws on the Archive's available evidence. Body prompts can include the body type, terrain, atmosphere, water coverage, and host star. System prompts use the catalogued stars. Star prompts use catalogue details such as spectral type and temperature when known. Event prompts use the recorded subject, site, participants and outcome where available. The image prompt asks for a single scene that can sit alongside the report's own captions.
+
+When illustrating a saved report, use its selected revision as the source. A scenic prompt can draw on the report's reconstruction for who is present, where the scene takes place, and which moment to show. The report's date, physical conditions and recorded facts guide the result. Choose a documentary or technical composition for an evidence-led illustration.
 
 You can edit the prompt or write your own, up to 4,000 characters. Load a fresh prompt after changing the style to use that style's suggested wording. A body dossier labels this action **Reset to prepared prompt** once the field contains text. Imports and prepared prompts work offline, so you can copy the prompt into another tool and import the finished picture later.
 

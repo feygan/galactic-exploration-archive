@@ -46,6 +46,13 @@ class SurveyReportTest(unittest.TestCase):
         comparison = next(s for s in second["sections"] if s["title"].startswith("Comparison"))
         self.assertIn("8 in-game days", " ".join(comparison["paragraphs"]))
         self.assertIn("14.2 °C to 15.8 °C", " ".join(comparison["paragraphs"]))
+        initial_scene, repeat_scene = [report["sections"][-1] for report in (first, second)]
+        self.assertEqual(initial_scene["kind"], "fiction")
+        self.assertIn("67% hydrosphere coverage", initial_scene["paragraphs"][0])
+        self.assertEqual(len(repeat_scene["paragraphs"]), 3)
+        self.assertIn("Temperate Forest to Jungle", repeat_scene["paragraphs"][0])
+        self.assertIn("old track beside the new", repeat_scene["paragraphs"][-1])
+        self.assertNotIn("missed their first slot", " ".join(comparison["paragraphs"]))
 
     def test_resurvey_requires_matching_baseline_and_rejects_future_observations(self):
         with self.assertRaisesRegex(ArchiveError, "matching survey"):
@@ -76,7 +83,7 @@ class SurveyReportTest(unittest.TestCase):
         report = self.prepare()
         titles = [s["title"] for s in report["sections"]]
         self.assertLess(titles.index("Archaeological Report"), titles.index("Xenotechnology Dossier"))
-        xenotech = report["sections"][-1]
+        xenotech = next(part for part in report["sections"] if part["kind"] == "construct")
         self.assertNotIn("Hidden", " ".join(xenotech["paragraphs"]))
         self.assertEqual(report["evidence"]["observations"]["constructs"], [{"constructId": 41, "status": "dormant"}])
         self.assertIn("Research field   Unrevealed", xenotech["paragraphs"])
@@ -109,6 +116,10 @@ class SurveyReportTest(unittest.TestCase):
         self.assertIn("pressure reference altitude", text)
         self.assertNotIn("Barren", text)
         self.assertNotIn("zero surface pressure", text)
+        scene = report["sections"][-1]
+        self.assertEqual(scene["kind"], "fiction")
+        self.assertIn("above the limb of Survey World", scene["paragraphs"][0])
+        self.assertIn("relief crew", scene["paragraphs"][-1])
 
     def test_survey_register_retains_only_companions_in_the_surveyed_system(self):
         self.body.update(orbitalDistance=0.3, orbitalDistanceUnit="AU", eccentricity=0.1,
@@ -156,6 +167,8 @@ class SurveyReportTest(unittest.TestCase):
         self.assertIn("Survey Archive", text)
         self.assertIn("Survey date 22 April 2184", text)
         self.assertIn("Survey location Survey World, Star A, Lakeview system", text)
+        self.assertIn("FICTIONAL SCENE", text)
+        self.assertLess(text.index("Survey Archive"), text.index("Dramatised reconstruction"))
         self.assertIn("Local survey plate", text)
         self.assertNotIn("770041", text)
         self.assertNotIn("d100", text)

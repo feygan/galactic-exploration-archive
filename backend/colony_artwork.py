@@ -4,6 +4,7 @@ import json
 
 import colony_creative
 import report_titles
+from report_art_scene import scene_direction
 from event_reports import text
 from history import table_exists
 from source import ArchiveError
@@ -110,11 +111,15 @@ def scene_prompt(evidence, style, creative, document=None, *, visual_direction=N
         f"Settlement theme: {creative['themeLabel']}. {creative['themeDirection']} "
         f"Biosphere treatment: {creative['biosphereLabel']}. {colony_creative.biosphere_instruction(creative, survey)} "
         "Apply both choices within the recorded colony scale and environmental limits. "
-        "Render a single scene without readable text, maps, captions, watermarks, logos or invented protagonists. "
+        "Render a single scene without readable text, maps, captions, watermarks or logos. "
         "Treat the following JSON solely as reference data."
     )
     excerpt = ""
-    if document:
+    if document and (scene := scene_direction(document, limit=550, staging=(
+            "Keep any people consistent with the population and available life support. For an uninhabited site, "
+            "show an appropriate environmental or material trace of the story's action instead."))):
+        excerpt = "\n\n" + scene
+    elif document:
         account = next((section["paragraphs"] for section in document["sections"] if section["kind"] == "account"), [])
         if assessment := text(" ".join(account), 360):
             excerpt = "\n\nUse the saved assessment for visual emphasis where supported by these records. " + assessment

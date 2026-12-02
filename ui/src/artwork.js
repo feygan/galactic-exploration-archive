@@ -13,7 +13,7 @@ const sizes = [
 const qualities = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['auto', 'Automatic']];
 const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot', ship: 'Ship snapshot', colony: 'Colony snapshot',
   'ship-class': 'Class design', commander: 'Commander record', academy: 'Academy record', sector: 'Sector snapshot', terraforming: 'Terraforming plan' };
-const snapshotSources = new Set(['fleet', 'ship', 'colony', 'ship-class', 'commander', 'academy', 'sector']);
+const snapshotSources = new Set(['fleet', 'ship', 'colony', 'ship-class', 'commander', 'academy', 'sector', 'system', 'star']);
 const shipGalleries = new Set(['ship', 'ship-class']);
 const galleryLabels = { 'ship-class': 'ship class', commander: 'commander' };
 const icons = {
@@ -300,7 +300,10 @@ function generationContext(kind, reportId) {
   if (kind === 'academy') return ' with the academy’s location and role' + (reportId ? ' and report passage' : '');
   if (kind === 'sector') return ' with the selected headquarters, systems and colony evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'terraforming') return ' with the calculated plan and recorded world conditions';
-  return kind === 'star' ? ' with the selected star’s catalogue details' : '';
+  if (kind === 'star' || kind === 'system') {
+    return reportId ? ' with the selected catalogue details and report passage' : ' with the current catalogue details';
+  }
+  return '';
 }
 
 function approvedImageUrl(value) {

@@ -288,6 +288,10 @@ def render(document, artwork=None, *, emblem=None):
         subheadings = item.get("subheadings", [])
         if subheadings:
             elements.append(CondPageBreak(235))
+        if kind == "fiction":
+            eyebrow = para("FICTIONAL SCENE", style["eyebrow"])
+            eyebrow.keepWithNext = True
+            elements.append(eyebrow)
         elements.append(para(item["title"], style["section"]))
         if kind in ("interpretation", "creative"):
             eyebrow = para("SURVEY INTERPRETATION", style["eyebrow"])

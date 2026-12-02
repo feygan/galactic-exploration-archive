@@ -672,7 +672,7 @@ function renderExploration(previousMount) {
       targetKind: view.artworkKind, targetId: view.artworkId,
       scenario: view.page === 'artwork' ? view.artworkScenario : null,
       start: view.page === 'terraforming' ? view.terraformingScope : null,
-      sourceReportId: ['event-report', 'fleet-report', 'ship-report', 'colony-report', 'commander-report', 'academy-report', 'ship-class-report', 'sector-report']
+      sourceReportId: ['event-report', 'stellar-report', 'fleet-report', 'ship-report', 'colony-report', 'commander-report', 'academy-report', 'ship-class-report', 'sector-report']
         .includes(view.artworkReturn?.page) ? view.artworkReturn.reportId : null,
       returnPage: view.artworkReturn?.page,
       query: view.searchQuery,

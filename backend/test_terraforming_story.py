@@ -29,7 +29,7 @@ PLAN = {
 
 
 class TerraformingStoryTests(unittest.TestCase):
-    def test_offline_report_interleaves_six_paragraphs_and_retains_exact_orders(self):
+    def test_offline_report_keeps_exact_orders_then_dramatises_a_working_decision(self):
         with patch("terraforming_story._text_response") as call:
             fields = story.compose(BODY, PLAN, {"loreEnabled": True, "voice": "scientist",
                                                "reportTheme": "water-and-climate", "reportStyle": "field-dispatch"})
@@ -38,10 +38,16 @@ class TerraformingStoryTests(unittest.TestCase):
         self.assertIn("Cinder", fields["title"])
         sections = fields["sections"]
         fictional = [part for part in sections if part["kind"] == "fiction"]
-        self.assertEqual([len(part["paragraphs"]) for part in fictional], [2, 2, 2])
-        self.assertGreater(sum(len(line.split()) for part in fictional for line in part["paragraphs"]), 300)
-        self.assertEqual(fictional[0]["title"], "From the survey station")
-        self.assertIn("Aether-fed radar buoys", str(fictional[1]["paragraphs"]))
+        self.assertEqual(fictional, sections[-1:])
+        self.assertEqual(fictional[0]["title"], "Dramatised reconstruction")
+        scene = fictional[0]["paragraphs"]
+        self.assertEqual(len(scene), 4)
+        self.assertGreater(sum(len(line.split()) for line in scene), 170)
+        self.assertIn("Cinder", scene[0])
+        self.assertIn("Aether-fed radar buoys", scene[1])
+        self.assertIn("condensation", scene[1])
+        self.assertIn("add aestusium", scene[2])
+        self.assertIn("incoming officer", scene[3])
         orders = next(part["paragraphs"] for part in sections if part["title"] == "Aurora terraforming orders")
         for value in ("Add Water vapour", "Maximum Atm 0.01234567 atm", "switch manually at 28%", "15.5 game years"):
             self.assertIn(value, orders[0])
@@ -113,10 +119,15 @@ class TerraformingStoryTests(unittest.TestCase):
         paragraph = ("I would ask the observation watches to trace this change in a series of carefully dated passes. "
                      "The project has a clear place for comparison and a sound reason to preserve the work of previous "
                      "departure crews. Our field copy will carry the record into the next season.")
-        response = {"text": json.dumps({key: [paragraph, paragraph] for key in story.STORY_PARTS})}
+        response = {"text": json.dumps({"reconstruction": [
+            paragraph, paragraph.replace("observation watches", "relay crew"), paragraph.replace("field copy", "handover record"),
+        ]})}
         with patch("terraforming_story._text_response", return_value=response) as call:
             fields = story.compose(BODY, PLAN, {"loreEnabled": True, "provider": "openai"}, model="gpt-4.1-mini")
-            self.assertEqual(len([part for part in fields["sections"] if part["kind"] == "fiction"]), 3)
+            fiction = [part for part in fields["sections"] if part["kind"] == "fiction"]
+            self.assertEqual(len(fiction), 1)
+            self.assertEqual(len(fiction[0]["paragraphs"]), 3)
+            self.assertEqual(fiction[0]["paragraphs"][0], paragraph)
             self.assertNotIn(BODY["databasePath"], str(call.call_args))
             self.assertIn("Maximum Atm 0.01234567 atm", str(call.call_args.args[0]["agreedOrder"]))
             call.return_value = {"text": "{}"}

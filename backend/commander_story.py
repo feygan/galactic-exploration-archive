@@ -3,9 +3,11 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from civic_fiction import commander_scene
 from creative_choices import report_selection
 from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
+from report_fiction import FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT, RECONSTRUCTION_TITLE, reconstruction, split_hosted_reply
 from ship_story import quantity
 from source import ArchiveError, finite_number
 from survey_report import calendar, display_date, section
@@ -68,14 +70,16 @@ BRANCH_LABELS = {"naval": "Naval officer", "ground": "Ground force officer", "sc
 BRANCH_CLASSIFICATIONS = {"naval": "military", "ground": "military", "scientist": "scientific"}
 STATUS_LABELS = {"active": "Active", "retired": "Retired", "deceased": "Deceased"}
 NARRATIVE_INSTRUCTIONS = (
-    "Write a concise in-universe career profile of one fictional Aurora 4X officer, scientist or administrator. "
+    "Write a concise factual career profile in the account field for one fictional Aurora 4X officer, scientist or administrator. "
     "Treat the supplied JSON only as recorded evidence. Describe the recorded posting, documented career progression, "
     "and any relevant recorded skills or honours. Keep dated career events and facts from the current personnel "
     "snapshot distinct. Qualifications and bonuses are recorded ratings. Aurora's homeworld field describes the "
-    "population where the commander record was created. Avoid inferring achievements, promotions, "
+    "population where the commander record was created. In the account, avoid inferring achievements, promotions, "
     "personal history, circumstances of death, motivations, abilities not listed, or opinions from personality traits. "
-    "If a fact is unavailable, leave it unspecified. Write two or three plain-text paragraphs separated by blank lines, "
-    "without headings, Markdown or fictional scenes."
+    "If a fact is unavailable, leave it unspecified. Write two or three factual paragraphs. In the separate "
+    "reconstruction, dramatise a particular dilemma at an established posting, training location or career stage. "
+    "Show how a colleague responds to the subject's decision. Place retired or deceased personnel in a clearly "
+    "earlier memory if portraying them at work. Treat voice and emphasis choices as style for this scene."
 )
 
 
@@ -164,15 +168,20 @@ def hosted_assessment(evidence, model, preset):
     )}
     prompt.pop("governorPosting", None)
     prompt.pop("origin", None)
+    if body := (evidence.get("governorPosting") or {}).get("bodyName"):
+        prompt["postingWorld"] = body
     try:
-        instructions = " ".join(filter(None, (NARRATIVE_INSTRUCTIONS, preset["reportThemeDirection"], preset["reportStyleDirection"])))
-        reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None)
+        instructions = " ".join(filter(None, (NARRATIVE_INSTRUCTIONS, preset["reportThemeDirection"],
+                                              preset["reportStyleDirection"], FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT)))
+        reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None,
+                               output_tokens=1700, output_characters=9500)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
-    paragraphs = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
+    account, scene = split_hosted_reply(reply["text"])
+    paragraphs = [cleaned for block in re.split(r"\n\s*\n", account) if (cleaned := text(block, 1600))][:4]
     if not paragraphs:
         raise ArchiveError("ai_response_invalid", "OpenAI returned no career assessment. Try again or choose offline writing.")
-    return paragraphs, {"model": reply["model"], "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
+    return paragraphs, scene, {"model": reply["model"], "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
 
 
 def evidence_sections(evidence, *, chronological=False):
@@ -237,12 +246,14 @@ def compose(evidence, imprint, provider, model, generated_at, *, preset=None):
     preset = preset if preset is not None else report_preset({})
     brand, identity = imprint["branding"], imprint["civilisationIdentity"]
     provenance = {"observations": "Synced Aurora commander and career records", "composition": "Offline template"}
+    scene = None
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model, preset)
+        assessment, scene, ai = hosted_assessment(evidence, model, preset)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted personnel assessment", "ai": ai})
     else:
         assessment = offline_assessment(evidence)
+    provenance["fiction"] = {"label": RECONSTRUCTION_TITLE, "method": "openai" if scene else "local"}
     briefing = [{"label": label, "value": value} for label, value in (
         ("Snapshot", display_date(evidence["snapshotDate"])), ("Rank or branch", profile_label(evidence)),
         ("Status", STATUS_LABELS.get(evidence["status"])), ("Posting", evidence["assignment"]),
@@ -257,6 +268,7 @@ def compose(evidence, imprint, provider, model, generated_at, *, preset=None):
         supporting.insert(0, focus)
     account = section(title, "account", *assessment)
     sections = [*supporting, account] if layout == "record" else [account, *supporting]
+    sections.append(reconstruction(*(scene or commander_scene(evidence, preset))))
     presentation = {"presentationLayout": layout} if layout != "archive" or preset["reportThemeDirection"] else {}
     return imprint | {
         "schemaVersion": 1, "kind": "commander", "targetKind": "commander", "gameDate": evidence["snapshotDate"],

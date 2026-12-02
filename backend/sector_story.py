@@ -3,8 +3,10 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from civic_fiction import sector_scene
 from creative_choices import report_selection
 from event_reports import text
+from report_fiction import FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT, RECONSTRUCTION_TITLE, reconstruction, split_hosted_reply
 from source import ArchiveError
 from survey_report import display_date, section
 
@@ -106,22 +108,28 @@ def hosted_profile(evidence, preset, model):
         )
     } | {"systems": (evidence.get("systems") or [])[:20], "colonies": (evidence.get("colonies") or [])[:20]}
     instructions = " ".join((
-        "Write two or three plain-text in-universe paragraphs for a fictional Aurora sector report.",
+        "Write two or three factual in-universe paragraphs for the account of a fictional Aurora sector report.",
         "Use the JSON strictly as evidence. Treat null or incomplete coverage as unknown.",
         "Ground the report in recorded membership, colony roles, headquarters and governor.",
-        "Avoid inventing territory, facilities, appointments, population, ranks, threats or policy decisions.",
-        "Label any inferences as interpretations, and do not refer to a simulated appointment.",
+        "Keep the actual territory, facilities, appointments, population and ranks within the record in both parts.",
+        "Keep the account grounded in the supplied record and independent of simulated appointments.",
+        "For the reconstruction, stage a believable decision which links the headquarters or governor with a",
+        "confirmed member colony or system where available. Follow a person affected by the decision. Invent",
+        "only modest problems and actions compatible with the sector's recorded economic and administrative role.",
         preset["reportThemeDirection"], preset["reportStyleDirection"],
+        FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT,
     ))
     try:
-        reply = _text_response(brief, instructions, model=_model_id(model), timeout=60, transport=None)
+        reply = _text_response(brief, instructions, model=_model_id(model), timeout=60, transport=None,
+                               output_tokens=1700, output_characters=9500)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
-    paragraphs = [paragraph for block in re.split(r"\n\s*\n", reply["text"])
+    account, scene = split_hosted_reply(reply["text"])
+    paragraphs = [paragraph for block in re.split(r"\n\s*\n", account)
                   if (paragraph := text(block, 1600))][:4]
     if not paragraphs:
         raise ArchiveError("ai_response_invalid", "OpenAI returned no sector profile. Try again or use offline writing.")
-    return section("Interpretive sector profile", "account", *paragraphs), reply
+    return section("Interpretive sector profile", "account", *paragraphs), reply | {"reconstruction": scene}
 
 
 def compose(evidence, imprint, provider, model, generated_at, preset):
@@ -133,16 +141,20 @@ def compose(evidence, imprint, provider, model, generated_at, preset):
         "interpretation": "Archive appointment simulation, where supplied",
     }
     sections = []
+    scene = None
     if provider == "openai":
         profile, reply = hosted_profile(evidence, preset, model)
         sections.append(profile)
         model = reply["model"]
+        scene = reply["reconstruction"]
         provenance["composition"] = "AI-assisted sector profile"
         provenance["ai"] = {"model": model, "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
     sections.append(section("Aurora sector record", "record", *recorded_facts(evidence)))
     sections.extend(member_sections(evidence))
     if appointment := appointment_section(evidence.get("appointment")):
         sections.append(appointment)
+    sections.append(reconstruction(*(scene or sector_scene(evidence, preset))))
+    provenance["fiction"] = {"label": RECONSTRUCTION_TITLE, "method": "openai" if scene else "local"}
 
     return imprint | {
         "schemaVersion": 1, "kind": "sector", "targetKind": "sector",

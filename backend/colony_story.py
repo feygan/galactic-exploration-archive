@@ -3,9 +3,11 @@
 import re
 
 from ai_provider import AIProviderError, _model_id, _text_response
+from civic_fiction import colony_scene
 from colony_creative import DEFAULT_BIOSPHERE, DEFAULT_REPORT_STYLE, DEFAULT_THEME, REPORT_STYLES, selections, survey_summary
 from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
+from report_fiction import FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT, RECONSTRUCTION_TITLE, reconstruction, split_hosted_reply
 from ship_story import quantity
 from source import ArchiveError, finite_number
 from survey_report import calendar, display_date, section
@@ -21,16 +23,18 @@ TYPE_SOURCE_LABELS = {
 }
 APPOINTMENT_METHODS = {"election": "Public election", "council": "Council appointment", "emergency": "Emergency posting"}
 NARRATIVE_INSTRUCTIONS = (
-    "Write a concise in-universe profile of this fictional Aurora 4X colony. Use the supplied JSON only as data. "
+    "Write a concise factual in-universe profile for the account field, using the supplied Aurora 4X JSON only as data. "
     "Use its current colony type and distinguish the player's designation, Aurora's recorded designation, "
     "and a role inferred from the available installations. Describe what the facilities can support. "
     "Their presence alone does not show output, productivity, readiness or historical activity. "
     "Use a recorded zero only where the evidence explicitly provides it. Missing fields are unknown. "
-    "Avoid inventing personnel, population, infrastructure, events, surface details, forecasts or causes. "
+    "In the account, avoid inventing personnel, population, infrastructure, events, surface details, forecasts or causes. "
     "Use the requested report presentation for tone and emphasis. Use the creative direction to influence tone only. "
     "Keep alternate biospheres and settlement aesthetics "
     "out of the factual assessment. Treat any saved biosphere assessment according to its stated provenance. "
-    "Write two or three paragraphs separated by blank lines, without headings, Markdown or fictional scenes."
+    "Write two or three paragraphs in the factual account. For the separate reconstruction, take a recorded "
+    "facility or settlement role and show one plausible interruption to how it serves the colony, who is waiting "
+    "on it and what changes for them. Respect any explicit zero population and keep invented activity local in scope."
 )
 
 
@@ -138,13 +142,16 @@ def hosted_assessment(evidence, model, creative, style):
     prompt["creativeTone"] = {key: creative[key] for key in ("themeLabel", "themeDirection")}
     prompt["reportPresentation"] = {"style": style.label, "direction": style.direction}
     try:
-        reply = _text_response(prompt, NARRATIVE_INSTRUCTIONS, model=_model_id(model), timeout=60, transport=None)
+        instructions = " ".join((NARRATIVE_INSTRUCTIONS, FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT))
+        reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None,
+                               output_tokens=1700, output_characters=9500)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
-    paragraphs = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
+    account, scene = split_hosted_reply(reply["text"])
+    paragraphs = [cleaned for block in re.split(r"\n\s*\n", account) if (cleaned := text(block, 1600))][:4]
     if not paragraphs:
         raise ArchiveError("ai_response_invalid", "OpenAI returned an empty colony assessment. Try again or choose offline writing.")
-    return paragraphs, {"model": reply["model"], "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
+    return paragraphs, scene, {"model": reply["model"], "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
 
 
 def facility_line(row):
@@ -244,18 +251,21 @@ def compose(evidence, imprint, provider, model, generated_at, *, creative=None, 
     style = REPORT_STYLES[report_style]
     provenance = {"observations": "Synced Aurora colony and facility records", "composition": "Offline template",
                   "classificationSource": TYPE_SOURCE_LABELS[evidence["typeSource"]]}
+    scene = None
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model, creative, style)
+        assessment, scene, ai = hosted_assessment(evidence, model, creative, style)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted colony assessment", "ai": ai})
     else:
         assessment = offline_assessment(evidence, style)
+    provenance["fiction"] = {"label": RECONSTRUCTION_TITLE, "method": "openai" if scene else "local"}
     briefing = [{"label": label, "value": value} for label, value in (
         ("Snapshot", display_date(evidence["snapshotDate"])), ("Location", place(evidence)), ("Colony type", evidence["type"]),
     ) if value]
     sections = evidence_sections(evidence) + presentation_sections(evidence, creative)
     priority = {title: index for index, title in enumerate(style.priorities)}
     sections.sort(key=lambda part: priority.get(part["title"], len(priority)))
+    sections.append(reconstruction(*(scene or colony_scene(evidence, creative, report_style))))
     return imprint | {
         "schemaVersion": 1, "kind": "colony", "targetKind": "colony", "gameDate": evidence["snapshotDate"],
         "colonyName": evidence["name"], "template": TEMPLATE, "reportType": REPORT_TYPE,

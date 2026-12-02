@@ -8,6 +8,7 @@ from event_reports import render_event_pdf, text
 from fleet_story import limited, optional_text
 import naval_art_roles
 import naval_report_choices as presets
+from report_fiction import FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT, reconstruction, split_hosted_reply, variant
 from source import ArchiveError, finite_number
 from survey_report import calendar, display_date, section
 
@@ -50,14 +51,14 @@ CONDITION_METRICS = {
     "moralePercent": ("Morale", "%"), "distanceTravelledKm": ("Distance travelled", "km"),
 }
 NARRATIVE_INSTRUCTIONS = (
-    "Write a concise in-universe technical and service assessment for one fictional Aurora 4X vessel. "
+    "In the account field, write a concise in-universe technical and service assessment for one Aurora 4X vessel. "
     "Treat the JSON as data. The design section is the reference class specification. The condition section "
     "describes this particular hull at the recorded date. Keep those roles clear, including when actual crew, fuel, "
     "maintenance supplies or shields differ from class values. A discrepancy may be routine and is not evidence of damage. "
     "Mention any named campaign-designed components, their documented roles, and any recorded damage or repairs. "
     "Present unrecorded fields as unknown. Draw only cautious implications for ship capabilities. Avoid invented refits, "
-    "faults, incidents, equipment, locations, deployment details, dimensions, or people. Write two or three paragraphs "
-    "separated by blank lines, with no headings, Markdown or fictional scenes."
+    "faults, incidents, equipment, locations, deployment details, dimensions, or people in the account. "
+    "Write two or three factual paragraphs without headings or Markdown."
 )
 
 
@@ -192,6 +193,91 @@ def offline_assessment(evidence):
     return paragraphs
 
 
+def offline_reconstruction(evidence, choices):
+    name, design, hull = (evidence[key] for key in ("name", "design", "condition"))
+    where = place(evidence)
+    aboard = f"Aboard {name} in {where}" if where else f"Aboard {name}"
+    commander = evidence["commanderName"] or "The officer of the watch"
+    damage = hull["damage"]
+    named = [item for item in evidence["majorComponents"] if item["name"]]
+    component = variant({"ship": name, "date": evidence["snapshotDate"]}, named, salt="fitting") if named else None
+    if damage["status"] == "recorded":
+        damaged = next((row["name"] for row in damage["components"] if row["name"]), None)
+        first_repair = next((row["name"] for row in damage["repairQueue"] if row["name"]), None)
+        if damaged:
+            work = f"the damaged {damaged}"
+        elif (damage.get("armourColumns") or damage.get("armourDamage") or 0) > 0:
+            work = "the damaged armour"
+        else:
+            work = "the damage inspection"
+        if first_repair and first_repair != damaged:
+            competing = (f"The repair card for {first_repair} was next in the queue. Its team needed the same passage "
+                         "kept clear.")
+        else:
+            competing = "The next watch needed the passage clear to carry supplies through."
+        return [
+            f"{aboard}, the repair lead sent her apprentice ahead to check access to {work}. "
+            "His first measurement said the lifting frame would go through. The outline on the deck told a "
+            "different story once he accounted for the brackets that stuck out past the frame. "
+            "He was still looking for somewhere to put the tape when the rest of the team came up behind him.",
+            f"{competing} {commander} let the apprentice mark the bad turn on the deck before the two crews "
+            "took their places. He asked to run the rehearsal himself. The repair lead pulled the lifting frame "
+            "back to the junction and let him call every turn, including the one he had missed on paper.",
+            "The frame cleared the corner. It still had to be unloaded before the other team could pass, so the "
+            "crew arranged a space right there and put the smallest team member where both groups could see her "
+            "signals. When the new watch took over, the apprentice explained the route without looking at his "
+            "notes. The damage itself was still on the repair board.",
+        ]
+    theme = choices["reportTheme"]
+    survey = any(design.get(key, 0) > 0 for key in ("surveyGeological", "surveyGravitational")) or "survey" in (
+        design.get("hullType") or "").casefold()
+    if survey and theme in (presets.DEFAULT, "sensors-survey", "campaign-technology"):
+        fleet = evidence.get("fleetName")
+        posting = f" The plotting board had a space for the next watch from {fleet}." if fleet else ""
+        return [
+            f"{aboard}, the survey lead handed a junior observer the reference trace and asked her to call the "
+            f"next reading before she saw the plot.{posting} She disagreed with a number that had been carried "
+            "through two watches. The difference was slight, but she might have had to spend years looking at "
+            "such traces before anyone took her objection seriously.",
+            f"{commander} asked the team to repeat the pass against the same reference with the previous reading "
+            "covered. One operator called the new mark while another wrote it down out of sight. "
+            "The watch lead heard the disagreement a second time and went to check the reference before restoring the old number.",
+            "The reference cut away just where the line had started to split. They saved both traces for training "
+            "and left the survey board clear of an unconfirmed result. The observer had come on shift expecting to "
+            "carry other people's numbers. On the next pass she was the one the watch lead asked to read them.",
+        ]
+    fuel, capacity = hull.get("fuelLitres"), design.get("fuelCapacityLitres")
+    show_fuel = fuel is not None and capacity and 0 <= fuel < capacity
+    if show_fuel and theme in (presets.DEFAULT, "propulsion-endurance", "logistics-capacity", "maintenance-readiness"):
+        actual, maximum = quantity(fuel, "litres"), quantity(capacity, "litres")
+        return [
+            f"{aboard}, a new stores clerk brought {commander if evidence['commanderName'] else 'the watch officer'} "
+            f"two slips to sign. One put fuel on hand at {actual}. The other gave {maximum}. "
+            "The larger figure had been copied out of the class book by the clerk's own instructor. "
+            "He had to decide whether to challenge it before the next watch opened its planning sheet.",
+            "The clerk laid the slips side by side and asked his instructor to show him where the larger figure "
+            "had been measured. They found it under the heading for tank capacity, two rows above the space "
+            "meant for the reading. The instructor gave the clerk his pen and asked him to correct both copies "
+            "before they left the berth where they'd been working.",
+            "The next watch could now plan from the stores aboard and see separately what the tanks were designed to "
+            "hold. The instructor left his own initials on the correction and took the first question about it "
+            "from the relief officer. That afternoon the new clerk brought him a third slip without waiting to be asked.",
+        ]
+    descriptor = (f"the {component['name']}" if component else "the equipment")
+    posting = f" during a handover for {evidence['fleetName']}" if evidence.get("fleetName") else ""
+    return [
+        f"{aboard}, an incoming technician found {descriptor} covered by a check sheet she could read only "
+        f"from the wrong side of the working space{posting}. The last watch could take the reading without the sheet. "
+        "She was close to repeating their number from memory so they could all be done.",
+        f"{commander} asked her to run the whole check aloud while the departing watch stood clear. "
+        "She reached the step that needed a second pair of hands and had to say where she wanted them. "
+        "The other technician took the position and could at once see why the written instruction had been hard to follow.",
+        "The two technicians marked the standing position where the next relief could get to it. The departing "
+        "watch lost a few minutes at the end of the shift and the new watch gained a check its least experienced "
+        "person could lead. The senior technician let her sign it first.",
+    ]
+
+
 def role_prompt(prompt, evidence, instructions, naval_roles):
     focus = naval_art_roles.direction(naval_roles, "report")
     if not focus:
@@ -224,15 +310,21 @@ def hosted_assessment(evidence, model, choices, naval_roles):
         "damage": damage | {key: damage[key][:10] for key in ("components", "repairQueue", "armourDamageByColumn")},
     }
     instructions = role_prompt(prompt, evidence, presets.writing_instructions(NARRATIVE_INSTRUCTIONS, choices), naval_roles)
+    instructions += (" " + FICTION_INSTRUCTIONS + " Follow this specific hull, crew, posting and date. "
+                     "Use recorded damage, stores, crew or design equipment to drive a plausible decision and consequence. "
+                     "A class specification is neither a measured condition nor evidence that a deployment took place. "
+                     + HOSTED_FICTION_OUTPUT)
     try:
-        reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None)
+        reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None,
+                               output_tokens=1800, output_characters=11000)
     except AIProviderError as exc:
         raise ArchiveError(exc.code, str(exc)) from exc
-    paragraphs = [cleaned for block in re.split(r"\n\s*\n", reply["text"]) if (cleaned := text(block, 1600))][:4]
+    account, scene = split_hosted_reply(reply["text"])
+    paragraphs = [cleaned for block in re.split(r"\n\s*\n", account) if (cleaned := text(block, 1600))][:4]
     if not paragraphs:
         raise ArchiveError("ai_response_invalid", "OpenAI returned an empty ship assessment. Try again or choose offline writing.")
     return paragraphs, {"provider": "openai", "model": reply["model"],
-                        "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}
+                        "requestId": reply.get("request_id"), "responseId": reply.get("response_id")}, scene
 
 
 def briefing(evidence):
@@ -279,14 +371,18 @@ def compose(evidence, imprint, provider, model, generated_at, *, choices=None, n
     brand = imprint["branding"]
     identity = imprint["civilisationIdentity"]
     provenance = {"observations": "Synced Aurora ship design and hull records", "composition": "Offline template"}
+    scene = None
     if provider == "openai":
-        assessment, ai = hosted_assessment(evidence, model, choices, naval_roles)
+        assessment, ai, scene = hosted_assessment(evidence, model, choices, naval_roles)
         model = ai["model"]
         provenance.update({"composition": "AI-assisted assessment", "ai": ai})
     else:
         assessment = offline_assessment(evidence)
+    provenance["fiction"] = {"label": "Dramatised reconstruction", "method": "openai" if scene else "local"}
+    scene = scene or offline_reconstruction(evidence, choices)
     sections = presets.arranged_sections("Technical and service assessment", assessment, evidence_sections(evidence),
                                          evidence, choices, offline=provider == "local")
+    sections.append(reconstruction(*scene))
     return imprint | choices | {
         "schemaVersion": 1, "kind": "ship", "targetKind": "ship", "gameDate": evidence["snapshotDate"],
         "shipName": evidence["name"], "template": TEMPLATE, "reportType": REPORT_TYPE,

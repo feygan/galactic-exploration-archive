@@ -51,6 +51,7 @@ def prepared_prompt(conn, record, selection, style, theme, source_id=None, *, vi
     from ship_class_reports import facts, report_document, report_rows
 
     scope, detail, current = selection
+    document = None
     if source_id is None and current is None:
         latest = next(iter(report_rows(conn, scope)), None)
         source_id = latest["id"] if latest else None
@@ -66,7 +67,7 @@ def prepared_prompt(conn, record, selection, style, theme, source_id=None, *, vi
     hull = hull_design(evidence)
     prompt = ship_artwork.scene_prompt(evidence, style, theme, visual_direction=visual_direction,
                                        sci_fi_geometry=sci_fi_geometry, role_direction=role_direction,
-                                       hull=hull, representative=True)
+                                       hull=hull, representative=True, document=document)
     return prompt, source, evidence, hull
 
 

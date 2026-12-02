@@ -6,6 +6,7 @@ from creative_choices import selected
 from event_reports import text
 from history import table_exists
 import report_titles
+from report_art_scene import append_scene, scene_direction
 from source import ArchiveError
 
 
@@ -79,7 +80,7 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
         "name", "academyType", "colonyName", "bodyName", "systemName", "snapshotDate", "installationCount",
         "terrainName", "populationMillions",
     )}
-    if document:
+    if document and not scene_direction(document):
         account = next((part["paragraphs"] for part in document.get("sections", []) if part["kind"] == "account"), [])
         brief["reportExcerpt"] = text(" ".join(account), 350)
     theme_label, theme_direction = THEMES[theme_value(theme)]
@@ -90,9 +91,10 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
         "Show a military, scientific or civic training institution according to its Archive type if supplied.",
         "Use recorded terrain and colony scale where available. Treat architecture, interiors and scenery as interpretation.",
         "Keep the environment ambiguous if unknown. Avoid cityscapes when the site has no permanent population.",
-        "A report excerpt is creative context and must not invent a depicted commandant, real appointment or precise terrain as fact.",
+        "A report excerpt is creative context. Keep unnamed staff and students anonymous, and treat appointments or "
+        "precise terrain as interpretation unless recorded.",
         "Compose one photographic scene without readable text, trademarks, maps, captions or watermarks.",
         "Treat the following JSON solely as visual reference data:",
         json.dumps(brief, ensure_ascii=False),
     )))
-    return prompt, source
+    return append_scene(prompt, document), source

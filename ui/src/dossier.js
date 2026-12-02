@@ -5,7 +5,7 @@ import { openReportEditor } from './report-editor.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-const styles = ['Scientific survey plate', 'Orbital panorama', 'Terrain cutaway'];
+const styles = ['Scientific survey plate', 'Orbital panorama', 'Terrain cutaway', 'Report reconstruction'];
 const reports = { initial: 'Initial survey', resurvey: 'Resurvey', imported: 'Imported report', manual: 'Manually written' };
 const printPageLimit = 40;
 
@@ -197,7 +197,7 @@ function artworkList(record, activeId) {
       escape(terraformingArtworkLabel(item) || item.model || isoDate(item.createdAt) || 'Artwork') + '</small></span></button>').join('') + '</div>';
 }
 
-function artworkMarkup(record, item, draft) {
+function artworkMarkup(record, item, draft, sourceReportId) {
   const provider = record.providers?.openai;
   const available = provider?.available === true && Boolean(provider.imageModel);
   const terraforming = item?.sourceKind === 'terraforming';
@@ -245,10 +245,13 @@ function artworkMarkup(record, item, draft) {
           ['low', 'medium', 'high'].map(value => option(value, value[0].toUpperCase() + value.slice(1), draft.quality)).join('') +
           option('auto', 'Automatic', draft.quality) + '</select></label>' +
       '</div>' +
+      (record.reports.length ? '<label><span>Illustration source</span><select name="sourceReportId">' +
+        option('', 'Current Aurora snapshot', sourceReportId) + record.reports.map(report =>
+          option(report.id, report.title, sourceReportId)).join('') + '</select></label>' : '') +
       '<label><span>Image prompt</span><textarea name="prompt" rows="7" maxlength="4000" data-dossier-prompt required placeholder="Load a prompt from this body’s visible Aurora data.">' +
         escape(draft.prompt) + '</textarea></label>' +
       '<div class="dossier-artwork-actions">' + command('load-prompt', draft.prompt ? 'Reset to prepared prompt' : 'Load prepared prompt', '') +
-        (available && !record.needsSync ? '<button class="dossier-button dossier-primary" type="submit">' + icon('spark') +
+        (available && (!record.needsSync || sourceReportId) ? '<button class="dossier-button dossier-primary" type="submit">' + icon('spark') +
           '<span>Generate image</span></button>' : '') + '</div>' +
       '<p class="dossier-muted">' + (available ?
         'Generation uses ' + escape(provider.imageModel) + '. Each image is kept as a new entry.' :
@@ -323,6 +326,7 @@ export function createDossierView({
 
   const find = selector => root?.querySelector(selector);
   const activeReport = () => record?.reports.find(report => report.id === selectedReportId);
+  const illustrationSource = () => draft.sourceReportId ?? activeReport()?.id ?? '';
   const activeFile = () => activeReport()?.files?.find(file => file.id === selectedFileId);
   const activeArtwork = () => record?.artwork.find(item => item.id === selectedArtworkId);
 
@@ -366,6 +370,10 @@ export function createDossierView({
 
   function adopt(data, selectCurrent = false, selectNewestImage = false) {
     record = { reports: [], artwork: [], ...data };
+    if (draft.sourceReportId && !record.reports.some(report => report.id === draft.sourceReportId)) {
+      delete draft.sourceReportId;
+      if (draft.prompt === draft.preparedPrompt) draft.prompt = '';
+    }
     if (selectCurrent || !record.reports.some(report => report.id === selectedReportId)) {
       selectedReportId = record.savedReportId || record.latestReportId || record.reports[0]?.id || null;
       selectedFileId = mainFile(activeReport())?.id || null;
@@ -411,7 +419,7 @@ export function createDossierView({
         (feedback ? '' : ' hidden') + '>' + escape(feedback) + '</p>' +
       tabMarkup(tab) +
       '<div id="dossier-panel-' + tab + '" role="tabpanel" aria-labelledby="dossier-tab-' + tab + '">' +
-        (tab === 'reports' ? reportPanel : artworkMarkup(record, activeArtwork(), draft)) + '</div>' +
+        (tab === 'reports' ? reportPanel : artworkMarkup(record, activeArtwork(), draft, illustrationSource())) + '</div>' +
       '<dialog class="dossier-dialog" data-dossier-dialog aria-labelledby="dossier-dialog-title"></dialog></div>';
     if (tab === 'reports' && report) void loadReportPreview();
     if (tab === 'artwork' && activeArtwork()) void loadImagePreview();
@@ -421,7 +429,12 @@ export function createDossierView({
   function selectTab(next) {
     if (!record || tab === next) return;
     tab = next;
+    if (tab === 'artwork' && draft.prompt && draft.prompt === draft.preparedPrompt &&
+        draft.preparedSource !== illustrationSource()) {
+      draft.prompt = '';
+    }
     draw();
+    if (tab === 'artwork' && draft.open && !draft.prompt) void loadPrompt();
     find('#dossier-tab-' + next)?.focus();
   }
 
@@ -811,17 +824,22 @@ export function createDossierView({
   }
 
   async function loadPrompt(replace = false) {
-    if (!record || record.needsSync || operation || (draft.prompt && !replace)) return;
+    if (!record || operation || (draft.prompt && !replace)) return;
     const attempt = ++promptVersion;
     const candidate = scopeVersion;
     const style = draft.style;
+    const source = illustrationSource();
+    if (!source && record.needsSync) return;
     const currentPrompt = draft.prompt;
     const button = find('[data-dossier-action="load-prompt"]');
     if (button) button.disabled = true;
     try {
-      const result = await request('dossierPrompt', { bodyId: scope.bodyId, style });
-      if (!scopesMatch(candidate) || attempt !== promptVersion || currentPrompt !== draft.prompt || style !== draft.style) return;
+      const result = await request('dossierPrompt', { bodyId: scope.bodyId, style, sourceReportId: source || null });
+      if (!scopesMatch(candidate) || attempt !== promptVersion || currentPrompt !== draft.prompt ||
+          style !== draft.style || source !== illustrationSource()) return;
       draft.prompt = result.prompt || '';
+      draft.preparedPrompt = draft.prompt;
+      draft.preparedSource = source;
       const prompt = find('[data-dossier-prompt]');
       if (prompt) prompt.value = draft.prompt;
       if (button?.isConnected) button.querySelector('span').textContent = 'Reset to prepared prompt';
@@ -943,6 +961,9 @@ export function createDossierView({
         if (['1536x1024', '1024x1024', '1024x1536', 'auto'].includes(artwork.settings?.size)) draft.size = artwork.settings.size;
         if (['auto', 'low', 'medium', 'high'].includes(artwork.settings?.quality)) draft.quality = artwork.settings.quality;
         draft.prompt = artwork.prompt;
+        const source = artwork.settings?.sourceReportId;
+        draft.sourceReportId = record.reports.some(report => report.id === source) ? source : '';
+        draft.preparedPrompt = null;
         draft.open = true;
         draw();
         find('[data-dossier-prompt]')?.focus();
@@ -966,7 +987,10 @@ export function createDossierView({
       draw();
       find('[data-dossier-file]')?.focus();
     } else if (control.closest('[data-dossier-artwork-form]')) {
-      if (['style', 'size', 'quality'].includes(control.name)) draft[control.name] = control.value;
+      if (['style', 'size', 'quality', 'sourceReportId'].includes(control.name)) draft[control.name] = control.value;
+      if (['style', 'sourceReportId'].includes(control.name) && (!draft.prompt || draft.prompt === draft.preparedPrompt)) {
+        void loadPrompt(true);
+      }
     } else if (control.name === 'provider') {
       const note = find('[data-dossier-provider-note]');
       if (note) note.hidden = control.value !== 'openai';
@@ -1021,7 +1045,8 @@ export function createDossierView({
       reportDraft = payload;
       closeDialog();
       void mutate('generateDossier', payload, 'Generating survey report…', 'Report generated and set current.');
-    } else if (record.providers?.openai?.available && record.providers.openai.imageModel && !record.needsSync) {
+    } else if (record.providers?.openai?.available && record.providers.openai.imageModel &&
+               (!record.needsSync || fields.sourceReportId)) {
       if (!fields.prompt?.trim()) {
         message('Enter an image prompt.', 'error');
         return;
@@ -1035,7 +1060,8 @@ export function createDossierView({
         submit.preventDefault();
         submit.stopPropagation();
         closeDialog();
-        void mutate('generateArtwork', fields, 'Generating new artwork…', 'Artwork generated and linked.');
+        void mutate('generateArtwork', { ...fields, sourceReportId: fields.sourceReportId || null },
+          'Generating new artwork…', 'Artwork generated and linked.');
       }, { once: true });
     }
   }

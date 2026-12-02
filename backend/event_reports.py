@@ -7,6 +7,7 @@ from io import BytesIO
 from ai_provider import AIProviderError, EVENT_EVIDENCE_SOURCES, generate_event_narrative
 from creative_choices import report_options, report_selection
 from event_story import documented_lead, offline_reconstruction, offline_story
+from report_fiction import fiction_paragraphs, reconstruction
 from source import ArchiveError
 from survey_report import calendar, display_date, section
 
@@ -419,11 +420,15 @@ def prepare_event_report(*, event, campaign, branding=None, report_metadata=None
     provider, model = "local", None
     provenance = {"observations": source, "composition": "offline historical account"}
     scene = offline_reconstruction(evidence)
+    fiction_provider = "local"
     if narrative:
         model = text(narrative.get("model"), 128) or None
         provider = "openai"
         account = ([evidence["eventLead"]] if evidence.get("eventLead") else []) + narrative["account"]
-        scene = narrative["vignette"]
+        hosted_scene = fiction_paragraphs(narrative.get("vignette"))
+        if hosted_scene:
+            scene = hosted_scene
+            fiction_provider = provider
         provenance["composition"] = "AI-assisted historical account"
         provenance["ai"] = {
             "provider": provider, "model": model,
@@ -443,8 +448,9 @@ def prepare_event_report(*, event, campaign, branding=None, report_metadata=None
     assessed = section(account_title, "account", *account)
     sections = [*supporting, assessed] if layout == "record" else [assessed, *supporting]
     if scene:
-        sections.append(section("Dramatised reconstruction", "fiction", scene))
-        provenance["fiction"] = {"label": "Dramatised reconstruction", "method": provider}
+        fiction = reconstruction(*scene)
+        sections.append(fiction)
+        provenance["fiction"] = {"label": fiction["title"], "method": fiction_provider}
     label = TEMPLATES[template]
     presentation = {"presentationLayout": layout} if layout != "archive" or preset["reportThemeDirection"] else {}
     return {

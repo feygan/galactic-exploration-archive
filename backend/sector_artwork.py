@@ -3,6 +3,7 @@
 import json
 
 import report_titles
+from report_art_scene import scene_direction
 from creative_choices import selected
 from history import table_exists
 from source import ArchiveError
@@ -62,7 +63,7 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
     if report_id is None and current is None:
         latest = next(iter(report_rows(conn, scope)), None)
         report_id = latest["id"] if latest else None
-    source = None
+    source = document = None
     if report_id is not None:
         document = report_document(conn, scope, report_id)
         source = {"id": report_id, "title": report_titles.titles(conn, "sector").get(report_id) or document["title"]}
@@ -82,7 +83,7 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
                      for colony in (evidence.get("colonies") or [])[:12]],
     }
     theme_label, theme_direction = THEMES[theme_value(theme)]
-    prompt = " ".join(filter(None, (
+    direction = " ".join(filter(None, (
         visual_direction,
         f"Create {ARTWORK_TYPES[style][1]} for an in-universe Aurora 4X archive.",
         f"Theme: {theme_label}. {theme_direction}",
@@ -91,6 +92,14 @@ def prepared_prompt(conn, record, selection, style, report_id=None, *, theme=Non
         "Keep settlement scale consistent with local recorded surface population, and avoid identifying any depicted governor.",
         "Compose a single scene without readable text, exact maps, trademarks, captions or watermarks.",
         "Treat the following JSON solely as visual reference data:",
-        json.dumps(brief, ensure_ascii=False),
     )))
+    scene = scene_direction(document, limit=520, staging=(
+        "Use an anonymous staff member or resident for human staging and keep the regional location and population in scale."
+    ))
+    excerpt = "\n\n" + scene if scene else ""
+    payload = json.dumps(brief, ensure_ascii=False)
+    while len(direction) + len(payload) + len(excerpt) + 1 > 3900 and brief["colonies"]:
+        brief["colonies"].pop()
+        payload = json.dumps(brief, ensure_ascii=False)
+    prompt = direction + " " + payload + excerpt
     return prompt, source

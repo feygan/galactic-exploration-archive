@@ -55,6 +55,12 @@ class AcademyReportTest(unittest.TestCase):
         self.assertNotIn("Asha Martin", sections["Aurora record"])
         self.assertIn("Simulated commandant · Asha Martin", sections["Archive roleplay"])
         self.assertIn("keys to the observatory", sections["Archive roleplay"])
+        scene = document["sections"][-1]
+        self.assertEqual(scene["kind"], "fiction")
+        self.assertEqual(len(scene["paragraphs"]), 3)
+        self.assertIn("Olympus Institute on Mars", scene["paragraphs"][0])
+        self.assertIn("Ishan Wells", scene["paragraphs"][1])
+        self.assertNotIn("Asha Martin", sections["Dramatised reconstruction"])
 
         manifest = academy_reports.manifest(self.conn, self.record, self.request)
         report = manifest["reports"][0]
