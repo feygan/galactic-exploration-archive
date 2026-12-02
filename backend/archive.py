@@ -112,6 +112,30 @@ def validate_navigation_order(order):
     return order
 
 
+def validate_navigation_layout(layout):
+    if not isinstance(layout, list):
+        raise ArchiveError("input_invalid", "Provide the sidebar layout as a list of pages and sections.")
+    sections = set()
+    clean = []
+    pages = []
+    for entry in layout:
+        if isinstance(entry, str):
+            pages.append(entry)
+            clean.append(entry)
+            continue
+        if (not isinstance(entry, dict) or not isinstance(entry.get("id"), str)
+                or not re.fullmatch(r"section-[1-9][0-9]*", entry["id"]) or entry["id"] in sections
+                or not isinstance(entry.get("pages"), list) or type(entry.get("collapsed")) is not bool):
+            raise ArchiveError("input_invalid", "Each sidebar section needs a unique identifier, a list of pages and an expand setting.")
+        name = entry.get("name")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 64:
+            raise ArchiveError("input_invalid", "Enter a sidebar section name between 1 and 64 characters.")
+        sections.add(entry["id"])
+        pages.extend(entry["pages"])
+        clean.append({"id": entry["id"], "name": name.strip(), "pages": entry["pages"], "collapsed": entry["collapsed"]})
+    return clean, validate_navigation_order(pages)
+
+
 def prefer_bool_setting(settings, request, key, field):
     if key not in request:
         return
@@ -139,7 +163,7 @@ def discovery_sort(system):
 
 
 def brief_event(event):
-    return {key: event[key] for key in ("id", "kind", "title", "gameDate", "systemId")}
+    return {key: event[key] for key in ("id", "kind", "title", "gameDate", "systemId", "typeId") if key in event}
 
 
 def comparisons(previous, current, new_events, synced_at):
@@ -339,7 +363,7 @@ class Archive:
             "identity": branding.effective_identity(record),
             "identityReview": branding.identity_review(record),
             "eventCategories": history.categories(record),
-            "unreadNotifications": notifications.unread_count(conn),
+            "unreadNotifications": notifications.unread_count(conn, latest["syncedAt"]),
             "dashboard": {
                 "gameName": campaign["gameName"],
                 "gameDate": campaign["gameDate"],
@@ -356,7 +380,10 @@ class Archive:
                 "reportsNeedingUpdates": len(report_reviews),
                 "lastSyncedAt": latest["syncedAt"],
             },
-            "syncSummary": latest,
+            "syncSummary": latest | {"newEvents": [
+                event for event in latest.get("newEvents", [])
+                if not history.event_is_ignored(record, event["kind"], event.get("typeId"))
+            ]},
         }
 
     def state(self, _request):
@@ -540,17 +567,19 @@ class Archive:
             operation = notes.write_event_note if write else notes.read_event_note
             return operation(conn, record, request)
 
-    def notifications(self, _request):
+    def notifications(self, request):
         if not self.file.exists():
-            return notifications.list_items(None)
+            return notifications.list_items(None, request)
         with self.connect() as conn:
-            return notifications.list_items(conn)
+            _revision, record = self.read_record(conn)
+            last_sync = record["latestSummary"]["syncedAt"] if record else None
+            return notifications.list_items(conn, request, last_sync)
 
     def notificationAction(self, request):
         with self.connect(write=True) as conn:
             _revision, record = self.read_record(conn)
             self.require_record(record)
-            return notifications.change(conn, request)
+            return notifications.change(conn, request, record["latestSummary"]["syncedAt"])
 
     def record_failure(self, operation, message):
         if not self.file.exists():
@@ -566,13 +595,13 @@ class Archive:
             self.require_record(record)
             history.event_action(conn, record, request.get("eventId"), request.get("action"))
             self.save_record(conn, revision, record)
-            return history.inbox(conn, record, {})
+            return history.inbox(conn, record, request)
 
     def dismissEvents(self, request):
         with self.connect(write=True) as conn:
             revision, record = self.read_record(conn)
             self.require_record(record)
-            result = history.dismiss_events(conn, record, request.get("eventIds"))
+            result = history.dismiss_events(conn, record, request)
             if result["dismissedCount"]:
                 self.save_record(conn, revision, record)
             return result
@@ -583,6 +612,8 @@ class Archive:
             self.require_record(record)
             history.set_preference(conn, record, request.get("kind"), request.get("ignored"))
             self.save_record(conn, revision, record)
+            if request.get("categoriesOnly") is True:
+                return {"categories": history.categories(record)}
             return history.inbox(conn, record, {})
 
     def history(self, request):
@@ -603,6 +634,8 @@ class Archive:
             self.require_record(record)
             history.create_milestone(conn, record, request)
             self.save_record(conn, revision, record)
+            if request.get("returnHistory") is False:
+                return {"created": True}
             return history.archive_history(conn, record, {})
 
     def eventReport(self, request):
@@ -1172,8 +1205,11 @@ class Archive:
             settings["backups"] = backup.validate_preferences(request["backups"], settings.get("backups"))
         if "widgets" in request:
             settings["widgets"] = validate_widgets(request["widgets"])
-        if "navigationOrder" in request:
+        if "navigationLayout" in request:
+            settings["navigationLayout"], settings["navigationOrder"] = validate_navigation_layout(request["navigationLayout"])
+        elif "navigationOrder" in request:
             settings["navigationOrder"] = validate_navigation_order(request["navigationOrder"])
+            settings.pop("navigationLayout", None)
         if "dossier" in request:
             dossier.change_preferences(settings, request["dossier"])
         prefer_bool_setting(settings, request, "appearance", "reduceMotion")

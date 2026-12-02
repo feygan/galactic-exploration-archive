@@ -95,6 +95,10 @@ def clean_text(value):
     return value.strip() if isinstance(value, str) else ""
 
 
+def event_type_key(value):
+    return f"aurora:{value}" if type(value) is int and value >= 0 else None
+
+
 def research_project_name(value):
     text = clean_text(value)
     for pattern in (
@@ -963,22 +967,31 @@ class AuroraSnapshot:
             })
         return facilities
 
-    def historical_events(self, game, race_id, systems, bodies, colonies, warnings):
-        compatible = (
-            self.supports("FCT_GameLog", "GameID RaceID SMOnly Time IncrementID EventType MessageText SystemID PopulationID")
-            and self.supports("DIM_EventType", "EventTypeID Description")
-        )
-        if not compatible:
+    def event_types(self):
+        types = {}
+        if self.supports("DIM_EventType", "EventTypeID Description"):
+            for row in self.db.execute("SELECT EventTypeID, Description FROM DIM_EventType"):
+                key = event_type_key(row["EventTypeID"])
+                if key is None:
+                    continue
+                label = clean_text(row["Description"])
+                kind, _ = EVENT_TYPES.get((row["EventTypeID"], label.casefold()), ("aurora-event", label))
+                types[key] = {"label": label or f"Aurora event #{row['EventTypeID']}", "kind": kind}
+        return types
+
+    def historical_events(self, game, race_id, systems, bodies, colonies, event_types, warnings):
+        if not self.supports("FCT_GameLog", "GameID RaceID SMOnly Time IncrementID EventType MessageText SystemID PopulationID"):
             warnings.append("The selected save does not expose a compatible player event log.")
             return {}
-        event_types = sorted({event_id for event_id, _label in EVENT_TYPES})
-        event_parameters = ", ".join("?" for _ in event_types)
+        has_catalogue = self.supports("DIM_EventType", "EventTypeID Description")
+        catalogue_join = "LEFT JOIN DIM_EventType d ON d.EventTypeID = l.EventType" if has_catalogue else ""
+        description = "d.Description" if has_catalogue else "NULL AS Description"
         rows = self.db.execute(
-            f"""SELECT l.IncrementID, l.Time, l.EventType, l.MessageText, l.SystemID, l.PopulationID, d.Description
-                 FROM FCT_GameLog l JOIN DIM_EventType d ON d.EventTypeID = l.EventType
-                WHERE l.GameID = ? AND l.RaceID = ? AND l.SMOnly = 0 AND l.EventType IN ({event_parameters})
+            f"""SELECT l.IncrementID, l.Time, l.EventType, l.MessageText, l.SystemID, l.PopulationID, {description}
+                 FROM FCT_GameLog l {catalogue_join}
+                WHERE l.GameID = ? AND l.RaceID = ? AND l.SMOnly = 0
                 ORDER BY l.Time""",
-            (game["GameID"], race_id, *event_types),
+            (game["GameID"], race_id),
         )
         events = {}
         snapshot_date = game_day(game["StartYear"], game["GameTime"])
@@ -1001,20 +1014,24 @@ class AuroraSnapshot:
             system_id = row["SystemID"] or None
             if system_id is not None and system_id not in systems:
                 continue
-            event_kind = EVENT_TYPES.get((row["EventType"], clean_text(row["Description"]).casefold()))
+            type_id = event_type_key(row["EventType"])
             day = game_day(game["StartYear"], row["Time"])
-            if not event_kind or not day:
+            if type_id is None or not day:
                 continue
-            kind, label = event_kind
-            if kind in {"combat", "archaeology", "ship-destruction"} and system_id is None:
-                continue
+            source_type = event_types.setdefault(type_id, {"label": f"Aurora event #{row['EventType']}", "kind": "aurora-event"})
+            type_label = source_type["label"]
+            kind, label = EVENT_TYPES.get((row["EventType"], clean_text(row["Description"]).casefold()),
+                                          ("aurora-event", type_label))
             title = label
             if system_id is not None:
                 title += " · " + systems[system_id]["name"]
             colony = colonies.get(row["PopulationID"])
             if colony is not None and colony["systemId"] != system_id:
                 colony = None
-            if kind == "terraforming":
+            if kind == "aurora-event":
+                summary = clean_text(row["MessageText"]) or "Aurora recorded this event in the player's game log."
+                details, specific = {}, {}
+            elif kind == "terraforming":
                 summary, details = terraforming_detail(row["EventType"], row["MessageText"])
                 specific = details
             else:
@@ -1069,6 +1086,7 @@ class AuroraSnapshot:
             event_id = sha256(identity).hexdigest()
             events[event_id] = {
                 "id": event_id, "kind": kind, "title": title, "gameDate": day,
+                "typeId": type_id, "typeLabel": type_label,
                 "systemId": system_id, "sourceTime": row["Time"],
                 "provenance": "aurora-log", "summary": summary,
                 "evidence": {
@@ -1097,7 +1115,8 @@ class AuroraSnapshot:
         points, links = self.known_jumps(game_id, race_id, systems, coverage, warnings)
         colonies = self.active_colonies(game_id, race_id, systems, coverage, warnings)
         colony_records = self.colony_records(game_id, race_id, bodies, coverage)
-        events = self.historical_events(game, race_id, systems, bodies, colony_records, warnings)
+        event_types = self.event_types()
+        events = self.historical_events(game, race_id, systems, bodies, colony_records, event_types, warnings)
         campaign = {
             **self.game_card(game), "identity": identity, "startYear": game["StartYear"],
             "gameTime": finite_number(game["GameTime"]), "coverage": coverage,
@@ -1109,7 +1128,7 @@ class AuroraSnapshot:
             "jumpPoints": {str(k): v for k, v in points.items()},
             "jumps": links, "colonies": {str(k): v for k, v in colonies.items()},
             "colonyRecords": {str(k): v for k, v in colony_records.items()},
-            "warnings": warnings, "events": events,
+            "warnings": warnings, "events": events, "eventTypes": event_types,
         }
         campaign["discoveryEvidence"] = build_discovery_evidence(self, campaign, race_id)
         campaign["colonyDirectory"] = read_colony_directory(self, game_id, race_id, systems, bodies, coverage["colonies"])

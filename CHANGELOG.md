@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.14.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.14.0)
+
+- Sync reads Aurora's event catalogue and imports the available player-visible log across all event types. Choose which exact types appear in the Events inbox while keeping existing event history, reports and review controls.
+- Notifications has Current and Archived views. A successful sync moves earlier alerts into Archived. Dismiss a single alert or mute its type, and re-enable muted types from the Notification Centre.
+- Create named sections in **Reorder navigation**, move pages into them, and expand or collapse them from the sidebar. Deleting a section moves its pages back to the main sidebar.
+
+[Events](https://github.com/feygan/galactic-exploration-archive/blob/v2.14.0/USER-GUIDE.md#events) · [Notifications](https://github.com/feygan/galactic-exploration-archive/blob/v2.14.0/USER-GUIDE.md#notifications) · [Sidebar](https://github.com/feygan/galactic-exploration-archive/blob/v2.14.0/USER-GUIDE.md#reorder-the-sidebar)
+
 ## [v2.13.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.13.1)
 
 - The Terraforming Assistant prioritises the colony cost calculated from current synced body conditions. It shows a differing saved colony value on the selected body and uses the saved value in the picker when the current cost cannot be calculated.

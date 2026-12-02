@@ -27,6 +27,75 @@ class HistoryTest(unittest.TestCase):
     def research_events(self):
         return self.archive.events({"category": "research"})["events"]
 
+    def test_catalogue_imports_exact_types_and_keeps_group_preferences_usable(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO DIM_EventType VALUES
+                    (980, 'Squadron Status'), (981, 'Idle Colony Check'),
+                    (982, 'No Recent Entries'), (376, 'All Minerals Exhausted'), (66, 'Mineral Exhausted');
+                INSERT INTO FCT_GameLog VALUES
+                    (8, 123, 0, 518400, 7, 980, 'A player-visible log entry', 2, 0),
+                    (8, 123, 0, 518400, 7, 981, 'Another player-visible entry', 0, 0),
+                    (8, 123, 0, 518400, 7, 376, 'All deposits are exhausted', 2, 0),
+                    (8, 123, 0, 518400, 7, 66, 'One deposit is exhausted', 2, 0),
+                    (8, 123, 1, 518400, 7, 980, 'SpaceMaster only', 2, 0),
+                    (8, 124, 0, 518400, 7, 980, 'Different civilisation', 2, 0),
+                    (9, 123, 0, 518400, 7, 980, 'Different campaign', 2, 0),
+                    (8, 123, 0, 518400, 7, 980, 'Undiscovered system', 3, 0);
+            """)
+        snapshot = self.archive.sync({})
+        catalogue = {category["id"]: category for category in snapshot["eventCategories"]}
+        self.assertEqual(catalogue["aurora:980"]["label"], "Squadron Status")
+        self.assertEqual(catalogue["aurora:982"]["source"], "aurora")
+        self.assertEqual(self.archive.events({"category": "aurora:982"})["events"], [])
+        [status] = self.archive.events({"category": "aurora:980"})["events"]
+        self.assertEqual((status["typeLabel"], status["summary"]), ("Squadron Status", "A player-visible log entry"))
+        self.assertFalse(any(event["kind"] == "aurora-event" for event in snapshot["dashboard"]["significantEvents"]))
+        self.archive.eventAction({"eventId": status["id"], "action": "ignoreCategory"})
+        self.assertEqual(self.archive.events({"category": "aurora:980"})["suggestions"], [])
+        self.assertEqual(len(self.archive.events({"category": "aurora:981"})["suggestions"]), 1)
+        self.assertEqual(self.archive.history({"category": "aurora:980"})["timeline"][0]["id"], status["id"])
+        self.assertNotIn(status["id"], {row["id"] for row in self.archive.state({})["syncSummary"]["newEvents"]})
+        self.archive.eventPreferences({"kind": "aurora:980", "ignored": False})
+        self.assertEqual(len(self.archive.events({"category": "aurora:980"})["suggestions"]), 1)
+
+        self.archive.eventPreferences({"kind": "mineral-exhaustion", "ignored": True})
+        self.archive.eventPreferences({"kind": "aurora:66", "ignored": False})
+        [remaining] = self.archive.events({"category": "mineral-exhaustion"})["suggestions"]
+        self.assertEqual(remaining["typeId"], "aurora:66")
+        self.assertEqual(remaining["typeLabel"], "Mineral Exhausted")
+
+    def test_paged_bulk_dismiss_selects_all_matching_rows_with_one_request(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 518400;
+                INSERT INTO DIM_EventType VALUES (980, 'Squadron Status');
+            """)
+            game.executemany("INSERT INTO FCT_GameLog VALUES (8, 123, 0, 518400, 7, 980, ?, 2, 0)",
+                             [(f"Player log entry {i}",) for i in range(1010)])
+            game.commit()
+        self.archive.sync({})
+        page_request = {"category": "aurora:980", "pagination": {"tab": "inbox", "page": 1}}
+        page = self.archive.events(page_request)
+        self.assertEqual(page["pagination"], {"page": 1, "tab": "inbox", "total": 1010})
+        self.assertEqual(len(page["events"]), 15)
+        anchor_id = page["events"][0]["id"]
+        focused = self.archive.events({"pagination": {"tab": "reviewed", "page": 0, "focusEventId": anchor_id}})
+        self.assertEqual(focused["focusedEvent"]["id"], anchor_id)
+        self.assertEqual(focused["pagination"]["tab"], "inbox")
+        selection = {"category": "aurora:980", "syncStamp": page["syncStamp"], "exceptEventIds": [anchor_id]}
+        with self.assertRaises(ArchiveError):
+            self.archive.dismissEvents({**page_request, "selection": selection | {"syncStamp": "old"}})
+        result = self.archive.dismissEvents({**page_request, "selection": selection})
+        self.assertEqual(result["dismissedCount"], 1009)
+        self.assertEqual(result["pagination"], {"page": 0, "tab": "inbox", "total": 1})
+        self.assertEqual([row["id"] for row in result["events"]], [anchor_id])
+        self.assertEqual(len(self.archive.events({"category": "research"})["suggestions"]), 1)
+        reviewed = self.archive.events(page_request | {"pagination": {"tab": "reviewed", "page": 200}})
+        self.assertEqual(reviewed["pagination"]["total"], 1009)
+        self.assertEqual(len(reviewed["events"]), 4)
+
     def test_inbox_filters_dismisses_and_suppresses_without_losing_history(self):
         [initial] = self.research_events()
         eid = initial["id"]

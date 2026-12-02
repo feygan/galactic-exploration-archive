@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.13.1 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.14.0 interface.
 
 ## Contents
 
@@ -307,7 +307,13 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 
 ### Reorder the sidebar
 
-Choose **Reorder navigation** in the sidebar. Drag an entry into place or use its up and down buttons. Choose **Save order** to apply it and keep it for future launches. Use **Reset to default**, then **Save order**, to restore the original layout. **Cancel** discards any changes in the dialog.
+Choose **Reorder navigation** in the sidebar. Drag entries within their level or use the up and down buttons. Choose **Save layout** to apply the order.
+
+1. Enter a **Section name**, such as **Galaxy**, and choose **Add section**.
+2. Use **Move to** beside a page to put it in the new section. For example, move **Galaxy Map** and **System Explorer** to **Galaxy**. Choose **Main sidebar** to move a page back out.
+3. Choose **Save layout**. Click a section name on the sidebar to expand or collapse it. The Archive remembers the layout and which sections are collapsed.
+
+**Delete section** returns its pages to the main sidebar. **Reset to default** restores the original layout in the editor. Choose **Save layout** to apply either change. **Cancel** discards your edits.
 
 ### Read the campaign snapshot
 
@@ -814,15 +820,17 @@ Open **Events** in the sidebar to review player-visible records imported during 
 
 - **Inbox** shows suggestions marked **Needs review**. Its badge is the total number of pending suggestions across all event types and systems.
 - **Reviewed** shows records with a completed report, dismissed suggestions, and events suppressed by an ignored type. Select a record to see its status.
-- Use **Event type** and **System** to narrow either tab. Choosing a system excludes entries with no known system. Select **All types** or **All systems** to remove the corresponding filter. The list shows up to 15 events per page with **Previous** and **Next** underneath it.
+- Use **Event type** and **System** to narrow either tab. Choose a type by its name under **Aurora event types**, or use **Archive event groups** for broader filters such as **Terraforming**. Choosing a system shows only entries with that known system. Select **All types** or **All systems** to clear a filter. Use **Previous** and **Next** to change pages.
 
 ### Where events come from
 
 | Source | What it provides |
 | --- | --- |
 | Aurora discovery record | Discovery dates recorded for your selected civilisation. You can see a discovery even if its original announcement has rolled out of Aurora’s event log. |
-| Aurora game log | Supported entries retained in the save for your civilisation. Categories cover research, civilian mining, production, retirement, commander health, mineral exhaustion, ship construction, terrain changes, terraforming, contacts, combat, ship destruction and archaeology. The archive retains records it has imported on earlier syncs. |
+| Aurora game log | Player-visible entries still retained in the save across every event type Aurora exposes. The Archive reads the type names from the game and keeps events it imported on earlier syncs. |
 | Archive sync comparison | Newly observed colony sites and first observed positive populations detected by comparing supported colony records between syncs. An existing site can have zero population, and a populated site can produce both observations. The in-game date records when the Archive observed it. The first compatible sync establishes the baseline. |
+
+Save in Aurora and run **Sync** after updating to import the additional event types still present in the game log. The event catalogue includes Aurora’s types even when the current save has no entries for them.
 
 ### Follow terraforming events
 
@@ -847,7 +855,7 @@ Choose **Dismiss** to move one suggestion to **Reviewed**. Select it there and c
 
 To review a batch, check individual suggestions or choose **Select all in Inbox**. With a filter applied, the checkbox is labelled **Select all matching events**. The selection includes every matching page. Choose **Dismiss selected** to move the checked events to **Reviewed** together. Changing a filter or leaving the Inbox clears the selection.
 
-**Ignore event type** opens a confirmation for the entire category. To change this preference, use **Event preferences** in the inbox or go to **Settings → Event suggestions**. Checked types can appear in the inbox. Re-enabling a type resumes future suggestions and can bring back pending entries hidden by the setting. Entries imported while that type was ignored remain available under **Reviewed** and in history.
+**Ignore event type** opens a confirmation for the selected event’s type. To choose which types appear, use **Event preferences** in the inbox or go to **Settings → Event suggestions**. Under **Aurora event types**, use **Find an Aurora event type** and tick the types you want to see. An individual type setting takes precedence over its broader Archive event group preference. Ignored records remain available under **Reviewed** and in history. Re-enabling a type can bring back pending suggestions. Dismissed events stay reviewed until you restore them.
 
 In **Settings → Event suggestions**, turn on **Hide events about unassigned personnel** to remove pending suggestions when the original event explicitly records the person as unassigned. The rule applies across event types. Events with an active posting or no reliable assignment information remain eligible. You can still find records in the Historical Archive, and can turn the option off to restore eligible suggestions.
 
@@ -863,7 +871,7 @@ Open **Historical Archive** from the sidebar to follow your civilisation’s his
 
 | View | What it shows |
 | --- | --- |
-| **Timeline** | Imported discoveries, supported log events and changes observed during sync. Includes dismissed and ignored events. |
+| **Timeline** | Imported discoveries, Aurora log events and changes observed during sync. Includes dismissed and ignored events. |
 | **Exploration journal** | Discoveries, events with saved reports and events you manually pinned. A card shows **Pinned to journal** for a manual pin. |
 | **Milestones** | Discoveries, player-written milestones and saved galaxy maps from previous syncs. A player-written entry is labelled **Player milestone**. |
 
@@ -909,16 +917,19 @@ Each group displays up to 15 results and shows its total. Add a more distinctive
 
 ## Notifications
 
-Choose **Notifications** in the sidebar to open the **Notification Centre**. The number beside the sidebar label is the unread alert count. You can also reach it through the **Archive alerts** dashboard widget when it is visible.
+Choose **Notifications** in the sidebar to open the **Notification Centre**. The number beside the sidebar label counts unread **Current** alerts. You can also reach the centre through the **Archive alerts** dashboard widget.
 
 ### Read and manage alerts
 
-The centre lists recent app alerts first, including completed reports, surveys where newer source data warrants a review, and sync, database or generation issues. Each card shows when the alert was created. This is separate from the in-game dates shown in **Events**.
+**Current** shows alerts from the latest successful sync and those created since then. Each successful sync moves earlier alerts to **Archived**, where you can still open them. Use **Newer** and **Older** to move between pages when the archive fills up.
+
+Alerts include completed reports, surveys that need review, and sync, database or generation issues. Each card shows the real-world time when the alert was created.
 
 - Choose the card’s action, such as **Open report**, **Open dossier**, **View sync summary** or **Open settings**, to go straight to the item. Opening an unread alert through its action marks it as read.
-- Choose **Mark read** to clear one alert from the unread count while keeping its card. **Mark all read** clears the unread count for all alerts still listed.
+- Choose **Mark read** to clear one alert from the unread count while keeping its card. **Mark all read** applies to the selected view.
 - Turn on **Unread only** to focus on unread cards. Clear the checkbox to see the read cards again.
-- Choose **Dismiss** to remove an alert card from the centre. The underlying report, event or archive entry remains available.
+- Choose **Dismiss** to move one alert to **Archived**. The underlying report, event or archive entry remains available.
+- Choose **Dismiss type** to move matching current alerts to **Archived** and silence future alerts of that type. Use **Muted types** and **Allow again** to resume future alerts.
 
 ### Control sync alerts
 
@@ -931,7 +942,7 @@ The links at the top of **Settings** jump to the corresponding card. Each card w
 ### Database and event suggestions
 
 - **Database** changes the path used for future imports. See [Move or replace the database file](#move-or-replace-the-database-file).
-- **Events** controls which recorded categories the Events inbox suggests. An enabled checkbox allows suggestions in that category. Categories appear as the Archive imports relevant records. The [Historical Archive](#historical-archive) still contains the events you hide from the inbox.
+- **Events** controls which Aurora event types and Archive categories appear as suggestions in the inbox. Sync to load the available types from your save. The [Historical Archive](#historical-archive) still contains the events you hide from the inbox.
 - **Hide events about unassigned personnel** filters pending suggestions using the assignment recorded at the time of the event. See [Dismiss, restore and ignore suggestions](#dismiss-restore-and-ignore-suggestions).
 
 ### AI and artwork

@@ -149,6 +149,36 @@ class ArchiveTest(unittest.TestCase):
             self.assertEqual(raised.exception.code, "input_invalid")
         self.assertEqual(reopened.state({})["settings"]["navigationOrder"], ordered)
 
+    def test_sidebar_sections_keep_layout_and_collapse_preference_after_sync(self):
+        self.archive.setup(self.request)
+        members = ["map", "system"]
+        section = {"id": "section-1", "name": " Galaxy ", "pages": members, "collapsed": True}
+        tail = [item for item in NAVIGATION_IDS if item not in {"dashboard", *members}]
+        layout = ["dashboard", section, *tail]
+        saved = self.archive.settings({"navigationLayout": layout})["settings"]
+        expected = ["dashboard", section | {"name": "Galaxy"}, *tail]
+        self.assertEqual(saved["navigationLayout"], expected)
+        self.assertEqual(saved["navigationOrder"], ["dashboard", *members, *tail])
+
+        reopened = Archive(self.archive.file.parent)
+        self.assertEqual(reopened.state({})["settings"]["navigationLayout"], expected)
+        self.evolve_save()
+        self.assertEqual(reopened.sync({})["settings"]["navigationLayout"], expected)
+        for invalid in (
+            None, ["dashboard", section, *tail, "map"], [section, *tail], [section, *tail, section],
+            ["dashboard", section | {"pages": [{"id": "section-2"}, "system"]}, *tail],
+            ["dashboard", section | {"id": "settings"}, *tail],
+            ["dashboard", section | {"name": "  "}, *tail],
+            ["dashboard", section | {"collapsed": 1}, *tail],
+        ):
+            with self.subTest(layout=invalid), self.assertRaises(ArchiveError) as raised:
+                reopened.settings({"navigationLayout": invalid})
+            self.assertEqual(raised.exception.code, "input_invalid")
+        self.assertEqual(reopened.state({})["settings"]["navigationLayout"], expected)
+        flat = reopened.settings({"navigationOrder": list(NAVIGATION_IDS)})["settings"]
+        self.assertNotIn("navigationLayout", flat)
+        self.assertEqual(flat["navigationOrder"], list(NAVIGATION_IDS))
+
     def test_explorer_builds_multistar_names_and_withholds_hidden_objects(self):
         with closing(sqlite3.connect(self.source)) as source:
             source.executescript("""

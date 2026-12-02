@@ -440,7 +440,8 @@ function registerIpc(dataDirectory) {
 
   ipcMain.handle("archive:request", async (event, operation, payload) => {
     checkSender(event);
-    const requestLimit = operation === "saveManualReport" ? 4 * 1024 * 1024 : 64000;
+    const requestLimit = operation === "saveManualReport" || operation === "dismissEvents"
+      ? 4 * 1024 * 1024 : 64000;
     if (
       !OPERATIONS.has(operation) ||
       !payload ||

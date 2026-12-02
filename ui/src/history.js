@@ -1,4 +1,4 @@
-import { escapeText } from './views.js';
+import { escapeText, eventCategoryOptions } from './views.js';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 function formatDate(value) {
@@ -48,7 +48,6 @@ function renderMap(map, mini = false) {
 export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEventReport, onChanged }) {
   let root, revision, model, selected, activeTab = 'timeline', filter = {}, epoch = 0;
   let busy = false, error = '', map = null, create = false, page = 0;
-  const perPage = 24;
   const snapshotRequests = new Map();
   let snapshotQueue = Promise.resolve();
   let previews = null;
@@ -85,10 +84,10 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
   function entry(record) {
     const location = record.systemName ? `<span>${e(record.systemName)}</span>` : '';
     const provenance = origins[record.provenance] || '';
-    const category = model.categories.find(({ id }) => id === record.kind)?.label;
+    const category = record.typeLabel || model.categories.find(({ id }) => id === record.kind)?.label;
     const date = `<time datetime="${e(record.gameDate)}">${e(formatDate(record.gameDate))}</time>`;
     const system = Number.isSafeInteger(record.systemId) ? action('system', 'Open system', record.systemId, 'button-text') : '';
-    const eventRecord = activeTab === 'milestones' && record.kind === 'discovery' ? model.timeline.find(item => item.id === record.id) : null;
+    const eventRecord = record.kind === 'discovery' ? record : null;
     const links = activeTab === 'milestones' ? (record.snapshotId ? action('map', 'View saved map', record.snapshotId) : '') +
       (eventRecord ? action('event', 'Event record', eventRecord.id, 'button-text') : '') +
       (eventRecord?.reportCount ? action('report', 'Open report', eventRecord.id) : '') :
@@ -131,8 +130,7 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
   function filters() {
     return `<div class="history-filters">
       <label>Category<select data-history-filter="category">
-        ${option({ id: '', label: 'All categories' }, filter.category)}
-        ${model.categories.map(item => option(item, filter.category)).join('')}
+        ${eventCategoryOptions(model.categories, filter.category, 'All categories')}
       </select></label>
       <label>Known system<select data-history-filter="systemId">
         ${option({ id: '', label: 'All systems' }, filter.systemId)}
@@ -150,9 +148,10 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
       root.innerHTML = error ? `<p role="alert">${e(error)}</p>${action('reload', 'Try again')}` : '<p role="status">Loading historical records…</p>';
       return;
     }
-    const entries = model[activeTab] ?? [];
-    const lastPage = Math.max(0, Math.ceil(entries.length / perPage) - 1);
-    page = Math.min(page, lastPage);
+    const visiblePage = model.pagination.tab === activeTab;
+    const entries = visiblePage ? model.items : [];
+    const { total, pageSize } = model.pagination;
+    const lastPage = visiblePage ? Math.max(0, Math.ceil(total / pageSize) - 1) : 0;
     const focus = root.ownerDocument.activeElement?.getAttribute('data-history-filter');
     const empty = model.initialized ? 'No historical records match this view.' : 'Sync your Aurora save to import historical records.';
     const navigation = Object.entries(tabs).map(([id, text]) => (
@@ -168,8 +167,8 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
       ${error ? `<p role="alert">${e(error)}</p>` : ''}
       ${activeTab === 'milestones' ? mapGallery() : ''}
       <section class="history-records">
-        <h2>${e(tabs[activeTab])}</h2>${filters()}
-        ${entries.slice(page * perPage, (page + 1) * perPage).map(entry).join('') || `<p>${empty}</p>`}
+        <h2 data-history-heading tabindex="-1">${e(tabs[activeTab])}</h2>${filters()}
+        ${entries.map(entry).join('') || `<p>${empty}</p>`}
         ${pagination}
       </section>
     </section>`;
@@ -195,15 +194,15 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
     }
   }
 
-  function load() {
+  function load(focusEventId = null, moveFocus = null) {
+    const criteria = { ...filter, pagination: { tab: activeTab, page, focusEventId } };
     return perform(async () => {
-      const result = await request('history', filter);
+      const result = await request('history', criteria);
       return () => {
         model = result;
-        const index = result[activeTab].findIndex(record => record.id === selected);
-        if (index >= 0) page = Math.floor(index / perPage);
+        page = result.pagination.page;
       };
-    }, selected ? '.history-selected' : null);
+    }, moveFocus);
   }
 
   function click(event) {
@@ -211,7 +210,12 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
     if (!button || busy) return;
     const { historyAction: name, historyId: id } = button.dataset;
     switch (name) {
-      case 'tab': activeTab = id; page = 0; render(); break;
+      case 'tab':
+        if (activeTab === id) break;
+        activeTab = id;
+        page = 0;
+        void load(null, '[data-history-heading]');
+        break;
       case 'system': onOpenSystem?.(Number(id)); break;
       case 'event': onOpenEvent?.(id); break;
       case 'report': onOpenEventReport?.(id); break;
@@ -224,7 +228,7 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
       }, '[data-history-map-title]'); break;
       case 'clear': filter = {}; selected = null; page = 0; void load(); break;
       case 'reload': void load(); break;
-      case 'page': page = Number(id); render(); break;
+      case 'page': page = Number(id); void load(null, '[data-history-heading]'); break;
     }
   }
 
@@ -245,9 +249,9 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
     if (busy) return;
     const payload = Object.fromEntries(new FormData(event.target));
     void perform(async () => {
-      await request('createMilestone', payload);
-      const result = await request('history', filter);
-      return () => { model = result; create = false; onChanged?.(); };
+      await request('createMilestone', { ...payload, returnHistory: false });
+      const result = await request('history', { ...filter, pagination: { tab: activeTab, page } });
+      return () => { model = result; page = result.pagination.page; create = false; onChanged?.(); };
     });
   }
 
@@ -268,7 +272,7 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
     root.addEventListener('click', click);
     root.addEventListener('change', change);
     root.addEventListener('submit', submit);
-    if (target) { activeTab = milestoneId ? 'milestones' : 'timeline'; filter = {}; }
+    if (target) { activeTab = milestoneId ? 'milestones' : 'timeline'; filter = {}; page = 0; }
     selected = target;
     revision = nextRevision;
     model = null;
@@ -277,7 +281,7 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
     busy = false;
     error = '';
     render();
-    void load();
+    void load(target ?? null, target ? '.history-selected' : null);
   }
 
   return { mount, unmount };

@@ -1,4 +1,4 @@
-import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, navigationOrder,
+import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, navigationEntryId, navigationLayout,
   reorderNavigation, restoreDialog, setup, sidebar, syncSummary } from './views.js';
 import { createGalaxyView } from './galaxy.js';
 import { createSystemView } from './system.js';
@@ -48,6 +48,7 @@ const view = {
   bodyId: null,
   focusMapSystemId: null,
   eventId: null,
+  eventTypeSearch: '',
   historyEventId: null,
   milestoneId: null,
   focusNote: false,
@@ -108,7 +109,7 @@ const view = {
   dialogType: '',
   dialogError: '',
   widgets: [],
-  navigationOrder: [],
+  navigationLayout: [],
 };
 
 function exceptionMessage(error) {
@@ -642,7 +643,7 @@ function renderDialog() {
   } else if (view.dialogType === 'widgets') {
     dialog.innerHTML = customise(view.widgets, view.busy, view.dialogError);
   } else if (view.dialogType === 'navigation') {
-    dialog.innerHTML = reorderNavigation(view.navigationOrder, view.busy, view.dialogError);
+    dialog.innerHTML = reorderNavigation(view.navigationLayout, view.busy, view.dialogError);
   } else if (view.dialogType === 'backup-restore') {
     dialog.innerHTML = restoreDialog(view.backupReview, view.busy, view.dialogError);
   }
@@ -654,7 +655,7 @@ function openDialog(type) {
   view.dialogError = '';
   view.dialogType = type;
   if (type === 'widgets') view.widgets = dashboardWidgets(state.settings.widgets);
-  if (type === 'navigation') view.navigationOrder = navigationOrder(state.settings.navigationOrder);
+  if (type === 'navigation') view.navigationLayout = navigationLayout(state.settings);
   renderDialog();
   dialog.showModal();
 }
@@ -946,7 +947,7 @@ async function saveEventCategory(kind, ignored) {
   clearFeedback();
   render();
   try {
-    const result = await request('eventPreferences', { kind, ignored });
+    const result = await request('eventPreferences', { kind, ignored, categoriesOnly: true });
     state = { ...state, eventCategories: result.categories };
     await refreshArchiveState();
     view.message = 'Event suggestions updated.';
@@ -997,11 +998,17 @@ function closeNavigationDialog() {
 }
 
 async function saveNavigationLayout() {
+  const unnamed = view.navigationLayout.find(item => typeof item !== 'string' && !item.name.trim());
+  if (unnamed) {
+    view.dialogError = 'Enter a name for every sidebar section.';
+    renderNavigationMove(unnamed.id, 'navigation-rename');
+    return;
+  }
   view.busy = 'navigation';
   view.dialogError = '';
   renderDialog();
   try {
-    state = await request('settings', { navigationOrder: view.navigationOrder });
+    state = await request('settings', { navigationLayout: view.navigationLayout });
     const previous = root.querySelector('.sidebar');
     if (previous) {
       const active = previous.querySelector('.nav-item[aria-current="page"]')?.dataset.page;
@@ -1030,13 +1037,71 @@ function renderNavigationMove(id, action) {
     row?.querySelector('button:not(:disabled)'))?.focus();
 }
 
+function navigationSiblings(id) {
+  const rootEntries = view.navigationLayout;
+  if (rootEntries.some(entry => navigationEntryId(entry) === id)) return rootEntries;
+  return rootEntries.find(entry => typeof entry !== 'string' && entry.pages.includes(id))?.pages;
+}
+
 function moveNavigationSection(id, offset) {
-  const position = view.navigationOrder.indexOf(id);
+  const siblings = navigationSiblings(id);
+  const position = siblings?.findIndex(entry => navigationEntryId(entry) === id) ?? -1;
   const destination = position + offset;
-  if (position < 0 || destination < 0 || destination >= view.navigationOrder.length) return;
-  [view.navigationOrder[position], view.navigationOrder[destination]] =
-    [view.navigationOrder[destination], view.navigationOrder[position]];
+  if (position < 0 || destination < 0 || destination >= siblings.length) return;
+  [siblings[position], siblings[destination]] = [siblings[destination], siblings[position]];
   renderNavigationMove(id, offset < 0 ? 'navigation-up' : 'navigation-down');
+}
+
+function moveNavigationPage(id, parent) {
+  const siblings = navigationSiblings(id);
+  const layout = view.navigationLayout;
+  const destination = parent ? layout.find(entry => navigationEntryId(entry) === parent)?.pages : layout;
+  if (!siblings || !destination || destination === siblings) return;
+  const origin = layout.findIndex(entry => entry.pages === siblings);
+  siblings.splice(siblings.indexOf(id), 1);
+  destination.splice(parent ? destination.length : origin + 1, 0, id);
+  renderNavigationMove(id, 'navigation-parent');
+}
+
+function addNavigationSection(name) {
+  const ids = new Set(view.navigationLayout.map(navigationEntryId));
+  let sequence = 1;
+  while (ids.has(`section-${sequence}`)) sequence += 1;
+  const id = `section-${sequence}`;
+  view.navigationLayout.push({ id, name, pages: [], collapsed: false });
+  renderNavigationMove(id, 'navigation-rename');
+}
+
+function deleteNavigationSection(id) {
+  const position = view.navigationLayout.findIndex(entry => navigationEntryId(entry) === id);
+  const section = view.navigationLayout[position];
+  if (!section || typeof section === 'string') return;
+  view.navigationLayout.splice(position, 1, ...section.pages);
+  renderNavigationMove(navigationEntryId(view.navigationLayout[position] ?? view.navigationLayout.at(-1)), 'navigation-up');
+}
+
+async function toggleNavigationSection(control) {
+  const layout = navigationLayout(state.settings);
+  const section = layout.find(entry => navigationEntryId(entry) === control.dataset.navSection);
+  if (!section) return;
+  const previouslyCollapsed = section.collapsed;
+  const members = document.getElementById(control.getAttribute('aria-controls'));
+  const errorLine = root.querySelector('[data-navigation-error]');
+  section.collapsed = !previouslyCollapsed;
+  control.setAttribute('aria-expanded', String(!section.collapsed));
+  members.hidden = section.collapsed;
+  errorLine.hidden = true;
+  view.busy = 'navigation';
+  try {
+    state = await request('settings', { navigationLayout: layout });
+  } catch (error) {
+    control.setAttribute('aria-expanded', String(!previouslyCollapsed));
+    members.hidden = previouslyCollapsed;
+    errorLine.hidden = false;
+    errorLine.textContent = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+  }
 }
 
 function clearNavigationDrag() {
@@ -1049,6 +1114,8 @@ function navigationDropTarget(event) {
   if (view.dialogType !== 'navigation' || view.busy || !draggedNavigationId) return null;
   const row = event.target.closest('[data-nav-order-id]');
   if (!row || row.dataset.navOrderId === draggedNavigationId) return null;
+  const origin = dialog.querySelector('[data-nav-dragging]');
+  if (row.dataset.navParent !== origin?.dataset.navParent) return null;
   const bounds = row.getBoundingClientRect();
   return { row, after: event.clientY > bounds.top + bounds.height / 2 };
 }
@@ -1056,6 +1123,17 @@ function navigationDropTarget(event) {
 root.addEventListener('input', event => {
   const control = event.target;
   if (!(control instanceof HTMLInputElement)) return;
+  if (control.hasAttribute('data-event-preference-search')) {
+    view.eventTypeSearch = control.value;
+    const query = control.value.trim().toLocaleLowerCase();
+    let matched = false;
+    for (const row of root.querySelectorAll('[data-event-type-option]')) {
+      row.hidden = !row.textContent.toLocaleLowerCase().includes(query);
+      matched ||= !row.hidden;
+    }
+    root.querySelector('[data-event-type-empty]').hidden = matched;
+    return;
+  }
   const form = control.form?.dataset.form;
   if (control.name === 'databasePath') {
     const isSetup = form === 'probe-database';
@@ -1218,6 +1296,9 @@ root.addEventListener('click', event => {
     case 'reorder-navigation':
       openDialog('navigation');
       break;
+    case 'navigation-toggle':
+      void toggleNavigationSection(control);
+      break;
     case 'backup-list':
     case 'backup-create':
     case 'backup-pick':
@@ -1248,9 +1329,39 @@ document.addEventListener('keydown', event => {
 
 dialog.addEventListener('change', event => {
   const control = event.target;
+  if (control.dataset?.action === 'navigation-parent' && !view.busy && view.dialogType === 'navigation') {
+    moveNavigationPage(control.closest('[data-nav-order-id]').dataset.navOrderId, control.value);
+    return;
+  }
   if (control.dataset?.change !== 'widget-visibility' || view.busy) return;
   const widget = view.widgets.find(item => item.id === control.dataset.id);
   if (widget) widget.visible = control.checked;
+});
+
+dialog.addEventListener('input', event => {
+  const control = event.target;
+  if (!control.matches('[data-nav-rename]') || view.dialogType !== 'navigation' || view.busy) return;
+  const id = control.closest('[data-nav-order-id]').dataset.navOrderId;
+  const section = view.navigationLayout.find(entry => navigationEntryId(entry) === id);
+  section.name = control.value;
+  for (const option of dialog.querySelectorAll('select[data-action="navigation-parent"] option')) {
+    if (option.value === id) option.textContent = section.name.trim() || 'Unnamed section';
+  }
+});
+
+dialog.addEventListener('submit', event => {
+  const form = event.target;
+  if (form.dataset.form !== 'navigation-add' || view.dialogType !== 'navigation') return;
+  event.preventDefault();
+  if (view.busy) return;
+  const field = form.elements.sectionName;
+  const name = field.value.trim();
+  if (!name) {
+    field.value = '';
+    field.reportValidity();
+    return;
+  }
+  addNavigationSection(name);
 });
 
 dialog.addEventListener('click', event => {
@@ -1292,9 +1403,12 @@ dialog.addEventListener('click', event => {
         control.dataset.action === 'navigation-up' ? -1 : 1);
       break;
     case 'navigation-reset':
-      view.navigationOrder = navigationOrder();
+      view.navigationLayout = navigationLayout();
       renderDialog();
       dialog.querySelector('[data-action="navigation-reset"]')?.focus();
+      break;
+    case 'navigation-delete':
+      deleteNavigationSection(control.closest('[data-nav-order-id]').dataset.navOrderId);
       break;
     case 'navigation-save':
       void saveNavigationLayout();
@@ -1304,7 +1418,8 @@ dialog.addEventListener('click', event => {
 
 dialog.addEventListener('dragstart', event => {
   const row = event.target.closest('[data-nav-order-id]');
-  if (!row || view.dialogType !== 'navigation' || view.busy || !event.dataTransfer) return;
+  if (!row || view.dialogType !== 'navigation' || view.busy || !event.dataTransfer ||
+      event.target.closest('input, select, button')) return;
   draggedNavigationId = row.dataset.navOrderId;
   event.dataTransfer.setData('text/plain', draggedNavigationId);
   event.dataTransfer.effectAllowed = 'move';
@@ -1325,10 +1440,11 @@ dialog.addEventListener('drop', event => {
   if (!target) return;
   event.preventDefault();
   const id = draggedNavigationId;
-  const updated = view.navigationOrder.filter(item => item !== id);
-  updated.splice(updated.indexOf(target.row.dataset.navOrderId) + Number(target.after), 0, id);
+  const siblings = navigationSiblings(id);
+  const [entry] = siblings.splice(siblings.findIndex(item => navigationEntryId(item) === id), 1);
+  siblings.splice(siblings.findIndex(item => navigationEntryId(item) === target.row.dataset.navOrderId)
+    + Number(target.after), 0, entry);
   clearNavigationDrag();
-  view.navigationOrder = updated;
   renderNavigationMove(id, target.after ? 'navigation-down' : 'navigation-up');
 });
 

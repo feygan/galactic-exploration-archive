@@ -1,6 +1,12 @@
 .notification-panel { display: grid; gap: .75rem; max-width: 70rem; }
 .notification-toolbar, .notification-actions, .notification-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .notification-toolbar, .notification-meta { justify-content: space-between; }
+.notification-view-options, .notification-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.notification-pagination { justify-content: center; color: var(--muted); }
+.notification-mutes { padding: .65rem .9rem; border: 1px solid var(--line); border-radius: .65rem; }
+.notification-mutes summary { cursor: pointer; color: var(--muted); }
+.notification-mutes ul { margin: .35rem 0 0; padding: 0; list-style: none; }
+.notification-mutes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; }
 .notification-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .85rem; padding: 1rem; background: var(--panel); border: 1px solid #293b4e; border-radius: .8rem; }
 .notification-unread { border-inline-start: 3px solid var(--campaign-accent, #55d6df); }
 .notification-icon { color: #82dbe4; align-self: start; padding: .45rem; border-radius: .45rem; background: #182c3c; }

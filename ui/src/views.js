@@ -45,6 +45,16 @@ export function escapeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, symbol => entities[symbol]);
 }
 
+export function eventCategoryOptions(categories, selected, emptyLabel) {
+  const option = ({ id, label }) =>
+    `<option value="${escapeText(id)}" ${String(id) === String(selected) ? 'selected' : ''}>${escapeText(label)}</option>`;
+  const sources = categories.filter(item => item.source === 'aurora');
+  const groups = categories.filter(item => item.source !== 'aurora');
+  return option({ id: '', label: emptyLabel }) +
+    (sources.length ? `<optgroup label="Aurora event types">${sources.map(option).join('')}</optgroup>` : '') +
+    `<optgroup label="Archive event groups">${groups.map(option).join('')}</optgroup>`;
+}
+
 const integer = new Intl.NumberFormat('en-GB');
 const decimal = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 const gameCalendar = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -121,10 +131,38 @@ const pages = {
   settings: { title: 'Settings', label: 'Settings', icon: 'settings' },
 };
 
-export function navigationOrder(saved) {
+function navigationOrder(saved) {
   const order = new Set(Array.isArray(saved) ? saved.filter(id => typeof id === 'string' && Object.hasOwn(pages, id)) : []);
   for (const id of Object.keys(pages)) order.add(id);
   return [...order];
+}
+
+export function navigationEntryId(entry) {
+  return typeof entry === 'string' ? entry : entry.id;
+}
+
+export function navigationLayout(settings) {
+  const order = navigationOrder(settings?.navigationOrder);
+  if (!Array.isArray(settings?.navigationLayout)) return order;
+  const displayed = new Set();
+  const sections = new Set();
+  function takePage(id) {
+    if (typeof id !== 'string' || !Object.hasOwn(pages, id) || displayed.has(id)) return false;
+    displayed.add(id);
+    return true;
+  }
+  const layout = [];
+  for (const entry of settings.navigationLayout) {
+    if (typeof entry === 'string') {
+      if (takePage(entry)) layout.push(entry);
+    } else if (typeof entry?.id === 'string' && /^section-[1-9][0-9]*$/.test(entry.id)
+        && !sections.has(entry.id) && typeof entry.name === 'string' && entry.name.trim()) {
+      sections.add(entry.id);
+      layout.push({ id: entry.id, name: entry.name.trim(), collapsed: entry.collapsed === true,
+        pages: Array.isArray(entry.pages) ? entry.pages.filter(takePage) : [] });
+    }
+  }
+  return [...layout, ...order.filter(takePage)];
 }
 
 function button(action, label, iconName, className = '', attributes = '') {
@@ -173,19 +211,31 @@ export function sidebar(state, page, apiCredits) {
   const name = state.settings?.branding?.name || state.identity?.raceTitle || state.identity?.raceName || 'Campaign';
   const unread = state.unreadNotifications || 0;
   const credits = apiCreditDisplay(apiCredits);
-  const order = navigationOrder(state.settings?.navigationOrder);
+  const layout = navigationLayout(state.settings);
+  function pageLink(id, previous) {
+    const item = pages[id];
+    const subItem = item.subItem && previous === 'naval';
+    return `<button type="button" class="nav-item${subItem ? ' nav-sub-item' : ''}" data-action="navigate" data-page="${id}" aria-label="${item.label}${id === 'notifications' && unread ? `, ${unread} unread` : ''}" title="${item.label}" ${page === id ? 'aria-current="page"' : ''}>${icon(item.icon, 19)}<span>${item.label}</span>${id === 'notifications' && unread ? `<span class="notification-count" aria-hidden="true">${number(unread)}</span>` : ''}</button>`;
+  }
   return `<aside class="sidebar">
     <div class="brand">${mark()}<span>Galactic Exploration<br><strong>Archive</strong></span></div>
     <div class="sidebar-navigation">
       ${button('reorder-navigation', 'Reorder navigation', 'reorder', 'nav-order-control',
         'aria-label="Reorder navigation" title="Reorder navigation" aria-haspopup="dialog"')}
       <nav class="nav" aria-label="Archive sections">
-        ${order.map((id, index) => {
-          const item = pages[id];
-          const subItem = item.subItem && order[index - 1] === 'naval';
-          return `<button type="button" class="nav-item${subItem ? ' nav-sub-item' : ''}" data-action="navigate" data-page="${id}" aria-label="${item.label}${id === 'notifications' && unread ? `, ${unread} unread` : ''}" title="${item.label}" ${page === id ? 'aria-current="page"' : ''}>${icon(item.icon, 19)}<span>${item.label}</span>${id === 'notifications' && unread ? `<span class="notification-count" aria-hidden="true">${number(unread)}</span>` : ''}</button>`;
+        ${layout.map((entry, index) => {
+          if (typeof entry === 'string') return pageLink(entry, layout[index - 1]);
+          const label = escapeText(entry.name);
+          return `<div class="nav-section">
+            <button type="button" class="nav-item nav-section-toggle" data-action="navigation-toggle" data-nav-section="${entry.id}"
+              aria-label="${label}" title="${label}" aria-expanded="${!entry.collapsed}" aria-controls="nav-${entry.id}" ${entry.pages.includes(page) ? 'data-current-child' : ''}>${icon('folder', 19)}<span>${label}</span>${icon('chevron', 13)}</button>
+            <div class="nav-section-pages" id="nav-${entry.id}" ${entry.collapsed ? 'hidden' : ''}>
+              ${entry.pages.map((id, position) => pageLink(id, entry.pages[position - 1])).join('')}
+            </div>
+          </div>`;
         }).join('')}
       </nav>
+      <p class="sidebar-navigation-error" data-navigation-error role="alert" hidden></p>
     </div>
     <div class="sidebar-footer">
       <div class="sidebar-empire" title="${escapeText(name)}">${icon('shield', 18)}<span>${escapeText(name)}</span></div>
@@ -344,6 +394,14 @@ function settingsPage(state, view) {
   const path = view.databasePath ?? settings.databasePath;
   const dossier = view.dossierPreferences ?? settings.dossier ?? {};
   const categories = state.eventCategories ?? [];
+  const eventGroups = categories.filter(category => category.source !== 'aurora');
+  const eventTypes = categories.filter(category => category.source === 'aurora');
+  const eventTypeSearch = (view.eventTypeSearch ?? '').trim().toLocaleLowerCase();
+  const eventTypeMatches = category => category.label.toLocaleLowerCase().includes(eventTypeSearch);
+  const eventCheckbox = category => `<label class="check-line">
+    <input type="checkbox" data-change="event-category" data-event-kind="${escapeText(category.id)}"
+      ${category.ignored ? '' : 'checked'} ${view.busy ? 'disabled' : ''}> ${escapeText(category.label)}
+  </label>`;
   const sections = { database: 'Database', appearance: 'Appearance', ai: 'AI and artwork', credits: 'API credits', reports: 'Reports',
     events: 'Events', colonies: 'Colonies', naval: 'Naval Organisation', identity: 'Civilisation identity', backups: 'Backups', general: 'General' };
   return `<div class="settings-stack">
@@ -359,13 +417,21 @@ function settingsPage(state, view) {
     </section>
     <section class="widget settings-card" id="settings-events" aria-labelledby="event-settings-heading">
       <div class="widget-header">${icon('events', 18)}<h2 id="event-settings-heading" tabindex="-1">Event suggestions</h2></div>
-      <p>Choose which types of events should appear in your inbox. All recorded events stay available in the Historical Archive.</p>
+      <p>Choose which types of events appear in your inbox and on the Dashboard. All recorded events stay available in the Historical Archive.</p>
       <label class="check-line"><input type="checkbox" data-change="hide-unassigned-personnel" aria-describedby="event-assignment-note" ${settings.events?.hideUnassignedPersonnel ? 'checked' : ''} ${view.busy ? 'disabled' : ''}> Hide events about unassigned personnel</label>
       <p id="event-assignment-note" class="field-note">Applies across event types when the record confirms the person was unassigned at the time.</p>
-      ${categories.length ? `<div class="form-grid">${categories.map(category => `<label class="check-line">
-        <input type="checkbox" data-change="event-category" data-event-kind="${escapeText(category.id)}"
-          ${category.ignored ? '' : 'checked'} ${view.busy ? 'disabled' : ''}> ${escapeText(category.label)}
-      </label>`).join('')}</div>` : '<p class="field-note">Sync the archive to review available event categories.</p>'}
+      <h3 class="event-preference-heading">Aurora event types</h3>
+      ${eventTypes.length ? `<label class="form-field"><span>Find an Aurora event type</span>
+        <input type="search" data-event-preference-search value="${escapeText(view.eventTypeSearch)}"
+          placeholder="Search event types" ${view.busy ? 'disabled' : ''}></label>
+        <div class="form-grid event-type-options">${eventTypes.map(category =>
+          `<div data-event-type-option ${eventTypeMatches(category) ? '' : 'hidden'}>${eventCheckbox(category)}</div>`).join('')}</div>
+        <p class="field-note" role="status" data-event-type-empty
+          ${eventTypes.some(eventTypeMatches) ? 'hidden' : ''}>No Aurora event types match.</p>`
+        : '<p class="field-note">Sync your Aurora save to load the game’s event types.</p>'}
+      <h3 class="event-preference-heading">Archive event groups</h3>
+      <p class="field-note">Individual Aurora event type choices take precedence over these group choices.</p>
+      <div class="form-grid">${eventGroups.map(eventCheckbox).join('')}</div>
     </section>
     <section class="widget settings-card" id="settings-colonies" aria-labelledby="colony-settings-heading">
       <div class="widget-header">${icon('colonies', 18)}<h2 id="colony-settings-heading">Colonies</h2></div>
@@ -630,24 +696,46 @@ export function customise(widgets, busy, error) {
   </footer>`;
 }
 
-export function reorderNavigation(order, busy, error) {
+export function reorderNavigation(layout, busy, error) {
   const disabled = busy ? 'disabled' : '';
-  return `${dialogHeading('Reorder navigation', disabled)}<div class="dialog-content">
-    <p>Drag a section or use its arrow buttons to move it.</p>
-    ${notice(error)}
-    <ol class="nav-order-editor">${order.map((id, index) => {
-      const entry = pages[id];
-      return `<li data-nav-order-id="${id}" draggable="${!busy}">
-        <span class="nav-order-item-label">${icon('grip', 18)}<span>${entry.label}</span></span>
-        <div class="reorder-buttons">
-          ${iconButton('navigation-up', `Move ${entry.label} up`, 'up', busy || index === 0 ? 'disabled' : '')}
-          ${iconButton('navigation-down', `Move ${entry.label} down`, 'down', busy || index === order.length - 1 ? 'disabled' : '')}
+  const sections = layout.filter(entry => typeof entry !== 'string');
+  function rows(entries, parent = '') {
+    return entries.map((entry, index) => {
+      const id = navigationEntryId(entry);
+      const section = typeof entry !== 'string';
+      const label = section ? entry.name.trim() || 'section' : pages[id].label;
+      return `<li class="nav-order-entry">
+        <div class="nav-order-row" data-nav-order-id="${id}" data-nav-parent="${parent}" draggable="${!busy}">
+          <span class="nav-order-item-label">${icon('grip', 18)}${section
+            ? `<input type="text" aria-label="Rename section" value="${escapeText(entry.name)}" maxlength="64" data-action="navigation-rename" data-nav-rename ${disabled}>`
+            : `<span>${label}</span>`}</span>
+          ${section ? button('navigation-delete', 'Delete section', '', 'button-text', disabled) : sections.length ? `
+            <label class="nav-order-parent"><span>Move to</span>
+              <select data-action="navigation-parent" aria-label="Move ${escapeText(label)} to" ${disabled}>
+                <option value="" ${parent ? '' : 'selected'}>Main sidebar</option>
+                ${sections.map(group => `<option value="${group.id}" ${parent === group.id ? 'selected' : ''}>${escapeText(group.name.trim() || 'Unnamed section')}</option>`).join('')}
+              </select>
+            </label>` : ''}
+          <div class="reorder-buttons">
+            ${iconButton('navigation-up', `Move ${label} up`, 'up', busy || index === 0 ? 'disabled' : '')}
+            ${iconButton('navigation-down', `Move ${label} down`, 'down', busy || index === entries.length - 1 ? 'disabled' : '')}
+          </div>
         </div>
+        ${section && entry.pages.length ? `<ol class="nav-order-members">${rows(entry.pages, id)}</ol>` : ''}
       </li>`;
-    }).join('')}</ol>
+    }).join('');
+  }
+  return `${dialogHeading('Reorder navigation', disabled)}<div class="dialog-content">
+    <p>Drag items or use the arrow buttons to reorder them. Use the Move to menu to place a page in a section.</p>
+    ${notice(error)}
+    <form class="nav-order-add" data-form="navigation-add">
+      <label class="form-field"><span>Section name</span><input name="sectionName" type="text" required maxlength="64" ${disabled}></label>
+      <button type="submit" class="button" ${disabled}>Add section</button>
+    </form>
+    <ol class="nav-order-editor">${rows(layout)}</ol>
   </div><footer class="dialog-actions nav-order-actions">
     ${button('navigation-reset', 'Reset to default', 'refresh', 'button-text', disabled)}
     ${button('close-dialog', 'Cancel', '', '', disabled)}
-    ${button('navigation-save', busy ? 'Saving.' : 'Save order', 'check', 'button-primary', disabled)}
+    ${button('navigation-save', busy ? 'Saving.' : 'Save layout', 'check', 'button-primary', disabled)}
   </footer>`;
 }

@@ -1,4 +1,4 @@
-import { escapeText, icon } from './views.js';
+import { escapeText, eventCategoryOptions, icon } from './views.js';
 
 const pageSize = 15;
 const count = new Intl.NumberFormat('en-GB');
@@ -50,13 +50,17 @@ function eventsModel(payload) {
   const systems = Array.isArray(payload.systems) ? payload.systems : [];
   const suggestions = Array.isArray(payload.suggestions) ? payload.suggestions : [];
   const events = Array.isArray(payload.events) ? payload.events : [];
+  const records = payload.focusedEvent ? [...events, payload.focusedEvent] : events;
   return {
     initialized: payload.initialized !== false,
     categories,
     systems: [...systems].sort((left, right) => left.name.localeCompare(right.name)),
     categoryById: new Map(categories.map(item => [item.id, item])),
     suggestedIds: new Set(suggestions.map(item => item.id)),
-    byId: new Map([...events, ...suggestions].map(item => [item.id, item])),
+    byId: new Map([...records, ...suggestions].map(item => [item.id, item])),
+    pagination: payload.pagination ?? null,
+    pendingCount: payload.pendingCount ?? suggestions.length,
+    syncStamp: payload.syncStamp,
   };
 }
 
@@ -67,7 +71,7 @@ function eventStatus(event, model) {
 }
 
 function eventName(event, model) {
-  return model.categoryById.get(event.kind)?.label || fallbackLabel(event.kind) || 'Event';
+  return event.typeLabel || model.categoryById.get(event.kind)?.label || fallbackLabel(event.kind) || 'Event';
 }
 
 function entries(model, view) {
@@ -76,7 +80,7 @@ function entries(model, view) {
     if (view.tab === 'reviewed' && (model.suggestedIds.has(event.id) || event.inboxStatus === 'filtered-unassigned')) return false;
     const terraformingTerrain = view.category === 'terraforming' && event.kind === 'terrain' &&
       event.evidence?.terraformingRelated === true;
-    return (!view.category || event.kind === view.category || terraformingTerrain) &&
+    return (!view.category || event.kind === view.category || event.typeId === view.category || terraformingTerrain) &&
       (!view.systemId || String(event.systemId) === view.systemId);
   });
   return matching.sort((left, right) => String(right.gameDate ?? '').localeCompare(String(left.gameDate ?? '')) ||
@@ -153,12 +157,21 @@ function dismissLabel(selected) {
   return selected ? `Dismiss selected (${count.format(selected)})` : 'Dismiss selected';
 }
 
+function checked(eventId, view) {
+  return view.allSelected ? !view.uncheckedIds.has(eventId) : view.checkedIds.has(eventId);
+}
+
+function selectedCount(model, view) {
+  return view.allSelected && model.pagination ? Math.max(0, model.pagination.total - view.uncheckedIds.size) : view.checkedIds.size;
+}
+
 function listPanel(model, view) {
   const items = entries(model, view);
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+  const total = model.pagination?.total ?? items.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   view.page = Math.min(view.page, pageCount - 1);
   const start = view.page * pageSize;
-  const visible = items.slice(start, start + pageSize);
+  const visible = model.pagination ? items : items.slice(start, start + pageSize);
   const filtered = Boolean(view.category || view.systemId);
   if (!items.length) {
     if (!model.initialized) {
@@ -172,14 +185,15 @@ function listPanel(model, view) {
   }
   const inbox = view.tab === 'inbox';
   const disabled = view.busy ? 'disabled' : '';
+  const selected = selectedCount(model, view);
   const bulk = inbox ? `<div class="events-bulk">
-    <label class="events-check-all"><input type="checkbox" data-events-check-all="${items.length}" ${disabled}>
+    <label class="events-check-all"><input type="checkbox" data-events-check-all="${total}" ${disabled}>
       <span>${filtered ? 'Select all matching events' : 'Select all in Inbox'}</span></label>
-    ${button(dismissLabel(view.checkedIds.size), 'dismiss-selected', 'close', !view.checkedIds.size || view.busy ? 'disabled' : '')}
+    ${button(dismissLabel(selected), 'dismiss-selected', 'close', !selected || view.busy ? 'disabled' : '')}
   </div>` : '';
   return `${bulk}<ul class="event-rows${inbox ? ' event-rows-inbox' : ''}" aria-label="${inbox ? 'Event suggestions' : 'Reviewed events'}">
     ${visible.map(event => `<li>${inbox ? `<label class="event-select"><input type="checkbox" data-events-check-id="${escapeText(event.id)}"
-      aria-label="Select ${escapeText(event.title || eventName(event, model))}" ${view.checkedIds.has(event.id) ? 'checked' : ''} ${disabled}></label>` : ''}
+      aria-label="Select ${escapeText(event.title || eventName(event, model))}" ${checked(event.id, view) ? 'checked' : ''} ${disabled}></label>` : ''}
     <button type="button" class="event-row" aria-pressed="${event.id === view.eventId}" data-events-action="select" data-event-id="${escapeText(event.id)}">
       <span class="event-row-icon">${icon(event.kind === 'discovery' ? 'stars' : event.kind === 'research' ? 'reports' : 'events', 17)}</span>
       <span class="event-row-copy"><strong>${escapeText(event.title || eventName(event, model))}</strong>
@@ -187,7 +201,7 @@ function listPanel(model, view) {
       <span class="event-row-end"><time>${escapeText(displayDate(event.gameDate))}</time>${icon('chevron', 15)}</span>
     </button></li>`).join('')}
   </ul>
-  <div class="events-paging"><span role="status">${count.format(start + 1)}–${count.format(start + visible.length)} of ${count.format(items.length)}</span>
+  <div class="events-paging"><span role="status">${count.format(start + 1)}–${count.format(start + visible.length)} of ${count.format(total)}</span>
     ${pageCount > 1 ? `<div>${button('Previous', 'page-prev', 'back', view.page === 0 ? 'disabled' : '')}${button('Next', 'page-next', 'arrow', view.page === pageCount - 1 ? 'disabled' : '')}</div>` : ''}
   </div>`;
 }
@@ -197,7 +211,7 @@ function detailPanel(model, view, callbacks) {
   if (!event) return `<div class="events-empty-detail">
     <span class="event-detail-icon">${icon('events', 25)}</span><h3 id="events-detail-title">Event details</h3><p>Select an event to view its source and report options.</p>
   </div>`;
-  const category = model.categoryById.get(event.kind);
+  const category = model.categoryById.get(event.typeId) ?? model.categoryById.get(event.kind);
   const status = eventStatus(event, model);
   const disable = view.busy ? 'disabled' : '';
   const source = sourceLabels[event.provenance] ?? (fallbackLabel(event.provenance) || 'Archive event record');
@@ -244,11 +258,11 @@ function inbox(model, view, callbacks) {
     <div data-events-region="feedback">${view.feedback ? notice(view.feedback.message, view.feedback.tone) : ''}</div>
     <div class="events-controls">
       <div class="events-tabs" role="group" aria-label="Inbox status">
-        <button type="button" data-events-action="tab" data-events-tab="inbox" aria-pressed="${view.tab === 'inbox'}">Inbox <span>${count.format(model.suggestedIds.size)}</span></button>
+        <button type="button" data-events-action="tab" data-events-tab="inbox" aria-pressed="${view.tab === 'inbox'}">Inbox <span>${count.format(model.pendingCount)}</span></button>
         <button type="button" data-events-action="tab" data-events-tab="reviewed" aria-pressed="${view.tab === 'reviewed'}">Reviewed</button>
       </div>
       <div class="events-filters">
-        <label class="form-field"><span>Event type</span><select data-events-filter="category">${options(model.categories, view.category, 'All types')}</select></label>
+        <label class="form-field"><span>Event type</span><select data-events-filter="category">${eventCategoryOptions(model.categories, view.category, 'All types')}</select></label>
         <label class="form-field"><span>System</span><select data-events-filter="systemId">${options(model.systems, view.systemId, 'All systems')}</select></label>
       </div>
     </div>
@@ -262,7 +276,8 @@ function inbox(model, view, callbacks) {
 export function createEventsView({ request, onOpenSystem, onOpenEventReport, onOpenHistory, onOpenEventSettings, onOpenArtwork, onChanged }) {
   const callbacks = { onOpenSystem, onOpenEventReport, onOpenHistory, onOpenEventSettings, onOpenArtwork };
   const view = { tab: 'inbox', category: '', systemId: '', page: 0, eventId: null, busy: false,
-    confirmIgnore: false, feedback: null, notes: new Map(), checkedIds: new Set() };
+    confirmIgnore: false, feedback: null, notes: new Map(), checkedIds: new Set(),
+    allSelected: false, uncheckedIds: new Set(), selectionSyncStamp: null };
   let container;
   let listeners;
   let model;
@@ -298,7 +313,7 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     const list = region('list');
     const all = list?.querySelector('[data-events-check-all]');
     if (!all) return;
-    const selected = view.checkedIds.size;
+    const selected = selectedCount(model, view);
     all.checked = selected === Number(all.dataset.eventsCheckAll);
     all.indeterminate = selected > 0 && !all.checked;
     const dismiss = list.querySelector('[data-events-action="dismiss-selected"]');
@@ -308,8 +323,17 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
 
   function changeChecks(control) {
     if (control.hasAttribute('data-events-check-all')) {
-      view.checkedIds = new Set(control.checked ? entries(model, view).map(event => event.id) : []);
+      clearSelection();
+      if (control.checked && model.pagination) {
+        view.allSelected = true;
+        view.selectionSyncStamp = model.syncStamp;
+      } else if (control.checked) {
+        view.checkedIds = new Set(entries(model, view).map(event => event.id));
+      }
       for (const row of region('list').querySelectorAll('[data-events-check-id]')) row.checked = control.checked;
+    } else if (view.allSelected) {
+      if (control.checked) view.uncheckedIds.delete(control.dataset.eventsCheckId);
+      else view.uncheckedIds.add(control.dataset.eventsCheckId);
     } else if (control.checked) view.checkedIds.add(control.dataset.eventsCheckId);
     else view.checkedIds.delete(control.dataset.eventsCheckId);
     updateBulkControls();
@@ -336,9 +360,63 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
 
   function pickFirst() {
     const matches = entries(model, view);
-    view.page = Math.min(view.page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
-    view.eventId = matches[view.page * pageSize]?.id ?? null;
+    if (!model.pagination) view.page = Math.min(view.page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
+    view.eventId = matches[model.pagination ? 0 : view.page * pageSize]?.id ?? null;
     view.confirmIgnore = false;
+  }
+
+  function clearSelection() {
+    view.checkedIds.clear();
+    view.uncheckedIds.clear();
+    view.allSelected = false;
+    view.selectionSyncStamp = null;
+  }
+
+  function listFilters() {
+    return {
+      ...(view.category ? { category: view.category } : {}),
+      ...(view.systemId ? { systemId: Number(view.systemId) } : {}),
+    };
+  }
+
+  function pageRequest(focusEventId) {
+    return { ...listFilters(), pagination: { page: view.page, tab: view.tab, focusEventId } };
+  }
+
+  function applyModel(payload) {
+    model = eventsModel(payload);
+    if (model.pagination) {
+      view.page = model.pagination.page;
+      view.tab = model.pagination.tab;
+    }
+  }
+
+  async function reloadPage(focusSelector, restore = {}) {
+    const activeSequence = sequence;
+    const previous = model?.pagination;
+    view.busy = true;
+    for (const control of container.querySelectorAll('button, select, input')) control.disabled = true;
+    try {
+      const updated = await request('events', pageRequest());
+      if (sequence !== activeSequence) return;
+      applyModel(updated);
+      pickFirst();
+    } catch (error) {
+      if (sequence !== activeSequence) return;
+      if (previous) {
+        view.page = previous.page;
+        view.tab = previous.tab;
+      }
+      Object.assign(view, restore);
+      view.feedback = { message: error?.message || 'Unable to load the event page.', tone: 'error' };
+    } finally {
+      if (sequence === activeSequence) {
+        view.busy = false;
+        render();
+        const target = container.querySelector(focusSelector) ?? region('list').querySelector('.events-paging button:not(:disabled)');
+        target?.focus({ preventScroll: true });
+      }
+    }
   }
 
   function drawNote() {
@@ -405,18 +483,32 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     showPanels();
     for (const filter of container.querySelectorAll('[data-events-filter]')) filter.disabled = true;
     try {
-      const updated = await request(operation, payload);
+      let dismissedCount = 0;
+      let updated;
+      const ids = payload.eventIds;
+      if (model.pagination && ids?.length > 500) {
+        for (let index = 0; index < ids.length; index += 500) {
+          updated = await request(operation, { ...pageRequest(), eventIds: ids.slice(index, index + 500) });
+          dismissedCount += updated.dismissedCount;
+          if (sequence !== activeSequence) return;
+        }
+        updated = { ...updated, dismissedCount };
+      } else {
+        updated = await request(operation, model.pagination ? { ...pageRequest(), ...payload } : payload);
+      }
       if (sequence !== activeSequence) return;
-      model = eventsModel(updated);
+      applyModel(updated);
       view.feedback = { message: successMessage(updated), tone: 'success' };
       view.confirmIgnore = false;
-      if (bulk) view.checkedIds.clear();
-      else for (const id of view.checkedIds) {
+      if (bulk) clearSelection();
+      else if (model.pagination) {
+        if (payload.eventId && !model.suggestedIds.has(payload.eventId)) view.checkedIds.delete(payload.eventId);
+      } else for (const id of view.checkedIds) {
         if (!model.suggestedIds.has(id)) view.checkedIds.delete(id);
       }
       const index = entries(model, view).findIndex(event => event.id === view.eventId);
       if (index < 0) pickFirst();
-      else if (bulk) view.page = Math.floor(index / pageSize);
+      else if (bulk && !model.pagination) view.page = Math.floor(index / pageSize);
       onChanged?.();
     } catch (error) {
       if (sequence !== activeSequence) return;
@@ -438,8 +530,11 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
   }
 
   function dismissSelected() {
-    if (view.tab !== 'inbox' || !view.checkedIds.size) return;
-    void updateEvents('dismissEvents', { eventIds: [...view.checkedIds] }, ({ dismissedCount }) => {
+    if (view.tab !== 'inbox' || !selectedCount(model, view)) return;
+    const selection = view.allSelected
+      ? { selection: { ...listFilters(), syncStamp: view.selectionSyncStamp, exceptEventIds: [...view.uncheckedIds] } }
+      : { eventIds: [...view.checkedIds] };
+    void updateEvents('dismissEvents', selection, ({ dismissedCount }) => {
       if (!dismissedCount) return 'The selected events are already out of the inbox.';
       return dismissedCount === 1 ? '1 event dismissed.' : `${count.format(dismissedCount)} events dismissed.`;
     }, true);
@@ -450,7 +545,11 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     view.tab = tab;
     view.page = 0;
     view.feedback = null;
-    view.checkedIds.clear();
+    clearSelection();
+    if (model.pagination) {
+      void reloadPage('[data-events-tab="' + tab + '"]');
+      return;
+    }
     pickFirst();
     render();
     container.querySelector('[data-events-tab="' + tab + '"]')?.focus();
@@ -459,6 +558,10 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
   function movePage(control) {
     const action = control.dataset.eventsAction;
     view.page += action === 'page-next' ? 1 : -1;
+    if (model.pagination) {
+      void reloadPage('[data-events-action="' + action + '"]:not(:disabled)');
+      return;
+    }
     pickFirst();
     showPanels();
     const list = region('list');
@@ -559,10 +662,15 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
       }
       const filter = event.target.dataset.eventsFilter;
       if (!['category', 'systemId'].includes(filter)) return;
+      const previous = view[filter];
       view[filter] = event.target.value;
       view.page = 0;
       view.feedback = null;
-      view.checkedIds.clear();
+      clearSelection();
+      if (model.pagination) {
+        void reloadPage('[data-events-filter="' + filter + '"]', { [filter]: previous });
+        return;
+      }
       pickFirst();
       showPanels();
       showFeedback();
@@ -587,18 +695,23 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     view.confirmIgnore = false;
     view.feedback = null;
     view.notes = new Map();
-    view.checkedIds.clear();
+    clearSelection();
+    if (eventId != null) {
+      view.category = '';
+      view.systemId = '';
+      view.page = 0;
+    }
     container.innerHTML = notice('Loading event suggestions.');
     try {
-      const payload = await request('events');
+      const payload = await request('events', pageRequest(eventId));
       if (sequence !== activeSequence) return;
-      model = eventsModel(payload);
+      applyModel(payload);
       if (eventId != null && model.byId.has(eventId)) {
         view.category = '';
         view.systemId = '';
         view.eventId = eventId;
         view.tab = model.suggestedIds.has(eventId) ? 'inbox' : 'reviewed';
-        view.page = Math.max(0, Math.floor(entries(model, view).findIndex(item => item.id === eventId) / pageSize));
+        if (!model.pagination) view.page = Math.max(0, Math.floor(entries(model, view).findIndex(item => item.id === eventId) / pageSize));
       } else if (!model.byId.has(previous) || !entries(model, view).some(item => item.id === previous)) {
         pickFirst();
       }

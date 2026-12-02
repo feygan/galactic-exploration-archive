@@ -218,7 +218,7 @@ def record_report_candidates(conn, record):
 
 def event_candidates(conn, approved_events):
     for event in approved_events.values():
-        category = history.CATEGORIES.get(event["kind"], "Event")
+        category = event.get("typeLabel") or history.CATEGORIES.get(event["kind"], "Event")
         event_subtitle = title_line(category, event.get("systemName"), event.get("gameDate"))
         text = strings(event.get("summary"))
         yield "events", Candidate(
