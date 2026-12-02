@@ -148,13 +148,19 @@ def step_line(index, step, mode=None):
     if (target_atm := step.get("targetAtm")) is not None and step.get("action") != "wait":
         limit = " (no automatic stop)" if target_atm == 0 else ""
         order.append(f"Maximum Atm {reading(target_atm, 'atm', 8)}{limit}")
-    automatic_water = step.get("waterOrderMode") == "automatic-pressure"
-    if automatic_water:
+    water_mode = step.get("waterOrderMode")
+    if water_mode == "automatic-pressure":
         event = "Gas Removed" if step.get("action") == "remove" else "Terraforming Report"
         order.append(f"Aurora stops the water order at its pressure cutoff and posts a {event} event")
+    elif water_mode == "pressure-unavailable":
+        reason = text(step.get("waterOrderReason"), 400)
+        order.append(reason.rstrip(".") if reason else "Automatic pressure cutoff unavailable for this stage")
     if step.get("switchHydroPercent") is not None:
         coverage = f"{reading(step['switchHydroPercent'])}% water coverage"
-        order.append(f"water stage ends at a projected {coverage}" if automatic_water else f"switch manually at {coverage}")
+        if water_mode in ("automatic-pressure", "pressure-unavailable"):
+            order.append(f"water stage ends at a projected {coverage}")
+        else:
+            order.append(f"switch manually at {coverage}")
         if step.get("switchWaterVapourAtm") is not None:
             order.append(f"expected atmospheric water vapour {reading(step['switchWaterVapourAtm'], 'atm', 8)} at that point")
     if step.get("waterTransferAtm") is not None:
@@ -362,6 +368,11 @@ def compose(body, plan, request, *, model=None):
         brief.append(f"Orbital reference point - {position}{suffix}")
     if route := text(plan.get("route"), 120):
         brief.append(f"Selected route — {route}")
+    capacity = plan.get("capacity") or {}
+    if colony := text(capacity.get("operatingColonyName"), 120):
+        brief.append(f"Colony issuing the order - {colony}")
+    if (turn_days := finite_number(capacity.get("constructionTurnDays"))) is not None:
+        brief.append(f"Modelled construction interval - {reading(turn_days, 'game days')}")
     if plan.get("effectiveRateAtmPerYear") is not None:
         brief.append(f"Effective terraforming rate — {reading(plan['effectiveRateAtmPerYear'], 'atm per game year', 8)}")
     if plan.get("years") is not None:

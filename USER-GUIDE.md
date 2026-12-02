@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.12.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.13.0 interface.
 
 ## Contents
 
@@ -67,6 +67,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Create colony reports and artwork](#create-colony-reports-and-artwork)
 - [Terraforming Assistant](#terraforming-assistant)
   - [Calculate a terraforming plan offline](#calculate-a-terraforming-plan-offline)
+  - [Read the synced terraforming capacity](#read-the-synced-terraforming-capacity)
   - [Set water orders and fleet alarms](#set-water-orders-and-fleet-alarms)
   - [Write a report and illustrate the plan](#write-a-report-and-illustrate-the-plan)
 - [Naval Organisation](#naval-organisation)
@@ -421,19 +422,25 @@ Choose from 30 **Biosphere treatment** options separately. **Follow planetary su
 ### Calculate a terraforming plan offline
 
 1. After updating, choose **Sync** to read the terraforming inputs from the Aurora save. Then choose **Terraforming** in the left menu, or open it from a colony or body.
-2. Select the system, star and body. The body list sorts current colony cost from lowest to highest, with unknown costs after the numbers and **CC N/A** at the bottom for non-terraformable bodies. The Archive can estimate a current cost for an uncolonised body when the save provides enough survey data.
-3. Enter the highest colony cost you want to accept. Supply a water coverage target and an ideal final temperature in Celsius if desired. A blank water target uses the world's present coverage and the species' requirements. A blank temperature leaves the planner free to choose a suitable temperature. You can also enter hypothetical installation or orbital module counts.
+2. Select the system, star and body. The list sorts numeric colony costs from lowest to highest, followed by unknown costs and then **CC N/A**. Numeric costs can include Aurora's gravity suffixes. A body below 0.1 g can have a numeric colony cost even though it cannot retain an atmosphere for terraforming. High atmospheric pressure can raise the numeric cost. **CC N/A** identifies a body that cannot be colonised by the planning species, such as a gas giant or a body above the species' maximum gravity.
+3. Enter the highest colony cost you want to accept. Supply a water coverage target and an ideal final temperature in Celsius if desired. A blank water target uses the world's present coverage and the species' requirements. A blank temperature leaves the planner free to choose a suitable temperature. The facility counts and project capacity come from your last sync.
 4. Choose the orbital planning basis. **Whole orbit** checks the colony cost against the extremes. **Nearest point**, **Farthest point**, and **Midpoint in orbital distance** use the selected distance as the reference. **Best orbital compromise** prioritises reducing the highest colony cost along the orbit and reports the reference point it found. A low cost at one point can still leave an infrastructure requirement during the rest of the orbit.
 5. Calculate and review the order table. Each operation gives the gas, direction, target pressure for **Maximum Atm**, or a condition for changing stages. If a target is out of reach, review the limiting factors and the closest modelled result before entering orders in Aurora. With lore enabled, **Atmosphere preference** offers **Preserve native mix** and **Distinctive mix**.
 
 Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses existing infrastructure and the colony cost for the chosen basis. The whole-orbit and best-compromise modes use the worst cost across the orbit. Bodies below the species' minimum gravity need twice as much ordinary infrastructure at the same cost. **Colony cost in save** shows Aurora's recorded figure for a matching colony. The calculation runs offline. For a project already in progress, sync the new save and recalculate using its latest conditions.
 
+### Read the synced terraforming capacity
+
+Selecting a body shows the researched terraforming rate, campaign speed setting, surface-area multiplier, and resulting pressure change per game year. For each colony, the breakdown shows the installations and workforce, the planetary and sector governors, and the applied efficiency, radiation, stability and political-status modifiers. Orbital ships show their working modules, staffing, commanders and eligible naval command bonuses. The Archive flags estimates when the save lacks a value needed for the calculation.
+
+If several colonies share a body, choose which colony will issue your order. Check existing orders on the other colonies because they can continue to change the shared atmosphere. The construction interval is the expected time between actual construction updates. Set it to match your planned cadence, such as 30 days, if it differs from the estimate based on the save.
+
 ### Set water orders and fleet alarms
 
 The planner starts with the requested final water coverage and the vapour expected at the final conditions. It uses the water already on the surface and in the air to estimate how much needs to be added or removed. The estimate is in atm-equivalent and can include water held as ice, liquid or vapour.
 
-- **Automatic pressure stop.** In a stage where water can stay airborne, set **Maximum Atm** to the listed vapour cutoff. This is an atmospheric pressure reading. Aurora stops the order and posts an event when it crosses the cutoff. The actual reading can pass the target by part of a construction cycle. A later cooling stage lets the remaining vapour condense.
-- **Fleet Message.** Use the listed water order with **Maximum Atm 0**. At the same time, choose an idle fleet, target its current location, and issue **Send Message** with the listed **Order Delay** in seconds and **Message Text**. Leave **Cycle Moves** off for a one-off reminder. The message prompts you to check the water readings and switch gases or stop the order. Each delay starts when its own water stage begins.
+- **Automatic pressure stop.** With lore off, the planner looks for a **Maximum Atm** cutoff that Aurora can reach at a construction update, including on cold and warm worlds. Use the listed water vapour pressure in the selected colony's order. Each update applies its whole dose before checking the cutoff. The forecast shows the water coverage at the stop and the projected result after settling. If the atmosphere cannot build up to a usable pressure, the planner explains why a cutoff is unavailable.
+- **Fleet Message.** Enable lore for an alarm on a cold or warm stage. Enter **Maximum Atm 0** for that water order. At the same time, choose an idle fleet, target its current location, and issue **Send Message** with the listed **Order Delay** in seconds and **Message Text**. Leave **Cycle Moves** off for a one-off reminder. The message prompts you to check the water readings and switch gases or stop the order. Each delay starts when its own water stage begins. Hot stages can still use a pressure cutoff while the water stays airborne.
 
 The timer forecasts the dose using synced capacity and the modelled construction cadence. Changes to capacity, atmospheric conditions or turn lengths can shift the actual result. Water can keep settling after the order stops, so the checkpoint and the final target can show different amounts of surface water.
 

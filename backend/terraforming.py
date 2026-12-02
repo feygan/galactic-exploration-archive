@@ -6,6 +6,7 @@ from source import ArchiveError, finite_number
 
 SCENARIO_FIELDS = (
     "targetCost", "targetHydro", "targetTemperatureC", "orbitMode", "atmospherePreference", "installations", "orbitalModules",
+    "loreEnabled", "constructionTurnDays", "operatingColonyId",
 )
 
 
@@ -33,7 +34,9 @@ def body_choices(rows, data):
 
     species_id = (data.get("species") or {}).get("speciesId")
     saved_costs = {}
+    colonised_bodies = set()
     for colony in (data.get("colonies") or {}).values():
+        colonised_bodies.add(colony.get("bodyId"))
         if species_id is not None and colony.get("speciesId") == species_id:
             saved_cost = finite_number(colony.get("colonyCost"))
             if saved_cost is not None:
@@ -44,12 +47,14 @@ def body_choices(rows, data):
         body_id = row["bodyId"]
         entry = {"bodyId": body_id, "name": row.get("name") or f"#{body_id}", "colonyCost": None}
         saved_cost = saved_costs.get(body_id)
-        estimate = body_colony_cost(row, data)
-        if estimate["terraformable"] is False or (saved_cost is not None and saved_cost < 0):
-            reason = estimate.get("limitingFactor") if estimate["terraformable"] is False else None
-            entry.update(colonyCostStatus="not-terraformable",
+        estimate = body_colony_cost(row, data, has_colony=body_id in colonised_bodies)
+        entry.update(terraformable=estimate["terraformable"], terraformingReason=estimate["terraformingReason"],
+                     colonyCostSuffix=estimate["colonyCostSuffix"])
+        if estimate["colonisable"] is False or (estimate["colonisable"] is None and saved_cost is not None and saved_cost < 0):
+            reason = estimate["limitingFactor"] if estimate["colonisable"] is False else None
+            entry.update(colonyCostStatus="not-colonisable", colonyCostSuffix=None,
                          colonyCostReason=reason or "Aurora marks this body as uninhabitable.")
-        elif saved_cost is not None:
+        elif saved_cost is not None and saved_cost >= 0:
             entry.update(colonyCost=saved_cost, colonyCostStatus="known")
         elif estimate["colonyCost"] is not None:
             entry.update(colonyCost=estimate["colonyCost"], colonyCostStatus="estimated")
@@ -58,13 +63,15 @@ def body_choices(rows, data):
         entries.append(entry)
 
     return sorted(entries, key=lambda item: (
-        item["colonyCostStatus"] == "not-terraformable", item["colonyCost"] is None, item["colonyCost"] or 0,
+        item["colonyCostStatus"] == "not-colonisable", item["colonyCost"] is None, item["colonyCost"] or 0,
         item["name"].casefold(), item["bodyId"],
     ))
 
 
 def manifest(record, request):
     from dossier import preferences, provider_manifest
+    from terraforming_data import DATA_VERSION
+    from terraforming_plan import capacity
     from terraforming_story import manifest as creative_options
 
     campaign = record["campaign"]
@@ -90,24 +97,22 @@ def manifest(record, request):
     bodies_here = body_choices((item for item in bodies.values()
                                 if item["systemId"] == system_id and (star_id is None or item.get("starId") == star_id)), data)
     selection = None
+    capacity_evidence = None
     if body:
         species = data.get("species") or {}
-        colonies = [item for item in (data.get("colonies") or {}).values() if item["bodyId"] == body_id]
-        active_orders = [item for item in colonies if item.get("gasId")]
-        active = next(iter(active_orders), None)
-        if active:
-            gas_name = next((gas["name"] for gas in data.get("gases") or () if gas["gasId"] == active["gasId"]), None)
-            active = {key: active.get(key) for key in ("action", "gasId", "targetAtm", "colonyId")} | {"gas": gas_name}
+        capacity_evidence = capacity(body, data, {})
+        colonies = capacity_evidence["colonies"]
         choice = next(item for item in bodies_here if item["bodyId"] == body_id)
         selection = choice | {key: body.get(key) for key in ("systemId", "starId", "hydrospherePercent", "gravityEarth",
                                                             "surfaceTemperatureC", "atmospherePressureAtm")}
         selection |= {"installations": total_known(colonies, "groundUnits"),
                       "orbitalModules": total_known(colonies, "orbitalUnits"),
-                      "activeOrder": active, "speciesName": species.get("name")}
+                      "activeOrder": next(iter(capacity_evidence["orders"]), None), "speciesName": species.get("name"),
+                      "capacitySyncRequired": bool(data) and data.get("version") != DATA_VERSION}
     return {
         "systems": choices((item for item in systems.values() if item["systemId"] in visible_systems), "systemId"),
         "stars": choices(stars_here, "starId"), "bodies": bodies_here,
-        "systemId": system_id, "starId": star_id, "body": selection,
+        "systemId": system_id, "starId": star_id, "body": selection, "capacity": capacity_evidence,
         "gameDate": campaign.get("gameDate"), "syncRequired": not campaign.get("terraforming"),
         "creative": creative_options() | {"providers": provider_manifest(preferences(record["settings"]))},
     }

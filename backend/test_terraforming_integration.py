@@ -32,7 +32,8 @@ class TerraformingIntegrationTests(unittest.TestCase):
         manifest = self.archive.terraforming({"bodyId": 100})
         self.assertEqual(manifest["body"]["bodyId"], 100)
         self.assertTrue(any(item["bodyId"] == 100 for item in manifest["bodies"]))
-        scenario = self.request | {"targetTemperatureC": 16, "orbitMode": "midpoint"}
+        scenario = self.request | {"targetTemperatureC": 16, "orbitMode": "midpoint", "loreEnabled": False,
+                                   "constructionTurnDays": 30, "operatingColonyId": 42}
         with patch("terraforming_plan.plan", return_value=PLAN) as solver, patch("terraforming_story._text_response") as hosted:
             result = self.archive.calculateTerraforming(scenario | {"provider": "openai", "fiction": "ignored"})
         hosted.assert_not_called()
@@ -43,7 +44,7 @@ class TerraformingIntegrationTests(unittest.TestCase):
         with self.assertRaises(ArchiveError):
             self.archive.calculateTerraforming(self.request | {"bodyId": 999_999})
 
-    def test_sort_bodies_by_saved_and_estimated_current_cost_with_ineligible_worlds_last(self):
+    def test_sort_saved_and_estimated_costs_with_low_gravity_scored_and_uninhabitable_worlds_last(self):
         add_terraforming_fixture(self.source)
         with closing(sqlite3.connect(self.source)) as db, db:
             db.executescript("""
@@ -51,26 +52,49 @@ class TerraformingIntegrationTests(unittest.TestCase):
                 ALTER TABLE FCT_SystemBody ADD COLUMN Gravity REAL;
                 ALTER TABLE FCT_SystemBody ADD COLUMN HydroExt REAL;
                 ALTER TABLE FCT_SystemBody ADD COLUMN Radius REAL;
+                UPDATE FCT_Species SET GravDev = 0.8 WHERE GameID = 8 AND SpeciesID = 2;
+                UPDATE FCT_Population SET SystemBodyID = 105, SpeciesID = 2, LastColonyCost = -1
+                    WHERE GameID = 8 AND RaceID = 123 AND PopulationID = 12;
                 UPDATE FCT_SystemBody SET Gravity = 1, BodyTypeId = 2, HydroExt = 40, Radius = 6370,
                     AtmosPress = 0.8, SurfaceTemp = 287 WHERE SystemBodyID = 100;
                 UPDATE FCT_SystemBody SET Gravity = 1, BodyTypeId = 8, HydroExt = 10, Radius = 1700,
                     AtmosPress = 0.8, SurfaceTemp = 287, BaseTemp = 265 WHERE SystemBodyID = 101;
-                INSERT INTO FCT_SystemBody (GameID, SystemID, SystemBodyID, BodyClass, BodyTypeID, Gravity)
-                    VALUES (8, 1, 103, 1, 4, NULL), (8, 1, 104, 1, 2, NULL), (8, 1, 105, 3, 1, 0.02);
+                INSERT INTO FCT_SystemBody (GameID, SystemID, SystemBodyID, BodyClass, BodyTypeID, Gravity,
+                    HydroExt, AtmosPress, SurfaceTemp, BaseTemp, Radius, FixedBody)
+                    VALUES (8, 1, 103, 1, 4, NULL, NULL, NULL, NULL, NULL, NULL, 0),
+                           (8, 1, 104, 1, 2, NULL, NULL, NULL, NULL, NULL, NULL, 0),
+                           (8, 1, 105, 3, 1, 0.02, 5, 0.8, 287, 265, 80, 0),
+                           (8, 1, 106, 1, 2, 0.15, 0, 0.8, 287, 265, 300, 0),
+                           (8, 1, 107, 1, 2, 1, 70, 20, 287, 265, 1000, 0),
+                           (8, 1, 108, 1, 2, 2, 70, 0.8, 287, 265, 1100, 0),
+                           (8, 1, 109, 1, 2, 1, 70, 0.8, 287, 265, 1100, 1),
+                           (8, 1, 110, 1, 5, NULL, NULL, NULL, NULL, NULL, NULL, 0);
                 INSERT INTO DIM_Gases (GasID, Name, Symbol) VALUES (7, 'Nitrogen', 'N2');
                 INSERT INTO FCT_AtmosphericGas VALUES (8, 100, 10, 0.2, 25, 0), (8, 100, 7, 0.6, 75, 0),
-                    (8, 101, 10, 0.2, 25, 0), (8, 101, 7, 0.6, 75, 0);
+                    (8, 101, 10, 0.2, 25, 0), (8, 101, 7, 0.6, 75, 0),
+                    (8, 105, 10, 0.2, 25, 0), (8, 105, 7, 0.6, 75, 0),
+                    (8, 106, 10, 0.2, 25, 0), (8, 106, 7, 0.6, 75, 0),
+                    (8, 107, 10, 0.2, 1, 0), (8, 107, 7, 19.8, 99, 0);
             """)
         source_bytes = self.source.read_bytes()
         self.archive.sync({})
-        result = self.archive.terraforming({"bodyId": 101})
-        self.assertEqual([(row["bodyId"], row["colonyCost"], row["colonyCostStatus"]) for row in result["bodies"]], [
-            (101, 0.8, "estimated"), (100, 2, "known"), (104, None, "unavailable"),
-            (103, None, "not-terraformable"), (105, None, "not-terraformable"),
+        result = self.archive.terraforming({"bodyId": 105})
+        bodies = result["bodies"]
+        self.assertEqual([(row["bodyId"], row["colonyCost"], row["colonyCostStatus"]) for row in bodies[:6]], [
+            (101, 0.8, "estimated"), (105, 1.2, "estimated"), (106, 1.6, "estimated"),
+            (100, 2, "known"), (107, 4, "estimated"), (104, None, "unavailable"),
         ])
         self.assertEqual(result["body"]["colonyCostStatus"], "estimated")
-        self.assertEqual(result["body"]["colonyCost"], 0.8)
-        self.assertTrue(result["bodies"][-1]["colonyCostReason"])
+        self.assertEqual(result["body"]["colonyCost"], 1.2)
+        self.assertEqual(result["body"]["colonyCostSuffix"], "LG")
+        self.assertEqual(bodies[2]["colonyCostSuffix"], "LGR")
+        self.assertTrue(bodies[2]["terraformable"])
+        self.assertFalse(result["body"]["terraformable"])
+        self.assertIn("below 0.1 g", result["body"]["terraformingReason"])
+        uninhabitable = bodies[6:]
+        self.assertEqual({row["bodyId"] for row in uninhabitable}, {103, 108, 109, 110})
+        self.assertTrue(all(row["colonyCostStatus"] == "not-colonisable" and row["colonyCostReason"]
+                            for row in uninhabitable))
         self.assertEqual(self.source.read_bytes(), source_bytes)
 
     def test_offline_engineering_report_is_opt_in_and_editable(self):
@@ -79,7 +103,8 @@ class TerraformingIntegrationTests(unittest.TestCase):
                 self.archive.createTerraformingReport(self.request | {"loreEnabled": "true", "provider": "openai"})
             self.assertEqual(error.exception.code, "input_invalid")
             solver.assert_not_called()
-            result = self.archive.createTerraformingReport(self.request | {"loreEnabled": True, "voice": "scientist"})
+            scenario = self.request | {"loreEnabled": True, "constructionTurnDays": 30, "operatingColonyId": 42}
+            result = self.archive.createTerraformingReport(scenario | {"voice": "scientist"})
         hosted.assert_not_called()
         scope = {"bodyId": result["bodyId"]}
         report_id = result["savedReportId"]
@@ -89,6 +114,7 @@ class TerraformingIntegrationTests(unittest.TestCase):
         file = next(item for item in report["files"] if item["kind"] == "json")
         document = json.loads(Path(self.archive.dossierFile(scope | {"fileId": file["id"]})["path"]).read_bytes())
         self.assertEqual(document["terraformingPlan"], PLAN)
+        self.assertEqual(document["terraformingScenario"], scenario)
         self.assertEqual(document["voice"], "scientist")
         self.assertEqual(sum(len(part["paragraphs"]) for part in document["sections"] if part["kind"] == "fiction"), 6)
         draft = self.archive.reportEditor(scope | {"reportKind": "survey", "reportId": report_id})["draft"]

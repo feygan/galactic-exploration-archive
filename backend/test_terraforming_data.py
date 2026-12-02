@@ -152,6 +152,73 @@ class TerraformingSyncTests(unittest.TestCase):
         self.assertIsNone(inputs["gases"])
         self.assertEqual(inputs["colonies"], {})
 
+    def test_projects_leaders_staffing_and_actual_construction_timing(self):
+        add_terraforming_fixture(self.path)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.executescript("""
+                ALTER TABLE FCT_Commander ADD COLUMN Name TEXT;
+                UPDATE FCT_Commander SET Name = 'Planetary fixture' WHERE CommanderID = 1;
+                UPDATE FCT_Commander SET Name = 'Sector fixture' WHERE CommanderID = 2;
+                UPDATE FCT_Commander SET Name = 'Captain fixture' WHERE CommanderID = 3;
+                CREATE TABLE FCT_Shipyard (GameID, RaceID, ShipyardID, PopulationID, ParentShipID, SYType, Slipways, Capacity);
+                INSERT INTO FCT_Shipyard VALUES (8,123,1,11,0,1,2,4000), (8,123,2,11,0,2,1,10000),
+                    (8,123,3,11,50,1,2,100000), (8,456,4,11,0,1,2,100000);
+                ALTER TABLE FCT_Game ADD COLUMN LastGrowthTime REAL;
+                UPDATE FCT_Game SET GameTime = 5529600, LastGrowthTime = 5184000 WHERE GameID = 8;
+                CREATE TABLE FCT_Increments (GameID INTEGER, GameTime REAL, Length INTEGER);
+                INSERT INTO FCT_Increments VALUES (8,0,2592000), (8,2592000,2592000), (8,5184000,345600),
+                    (9,0,5529600);
+            """)
+        inputs = self.campaign()["terraforming"]
+        self.assertEqual(inputs["recentIncrementSeconds"], 345600)
+        self.assertEqual(inputs["actualConstructionTurnSeconds"], 2592000)
+        self.assertEqual(inputs["constructionElapsedSeconds"], 345600)
+        colony = inputs["colonies"]["11"]
+        self.assertEqual(colony["name"], "Capital colony")
+        self.assertEqual(colony["governor"]["name"], "Planetary fixture")
+        self.assertEqual(colony["sectorGovernor"]["name"], "Sector fixture")
+        self.assertAlmostEqual(colony["sectorGovernorModifier"], 1.05)
+        self.assertEqual(colony["orbitalShips"][0]["commander"]["name"], "Captain fixture")
+        self.assertAlmostEqual(colony["groundFacilityCount"], 12.5)
+        self.assertAlmostEqual(colony["workforce"]["installationDemandMillions"], 1.7125)
+        self.assertAlmostEqual(colony["workforce"]["shipyardDemandMillions"], 2.25)
+        self.assertAlmostEqual(colony["workforce"]["availableMillions"], 3.17)
+        self.assertAlmostEqual(colony["workforce"]["terraformingStaffedMillions"], 1.37)
+        self.assertAlmostEqual(colony["groundInstallations"][0]["staffedWorkersMillions"], 1.05)
+
+    def test_models_naval_admin_chain_and_next_cycle_fleet_assignment(self):
+        add_terraforming_fixture(self.path)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.executescript("""
+                ALTER TABLE FCT_Commander ADD COLUMN Name TEXT;
+                ALTER TABLE FCT_Commander ADD COLUMN RankID INTEGER;
+                UPDATE FCT_Commander SET RankID = 103 WHERE CommanderID = 3;
+                INSERT INTO FCT_Commander VALUES (8,123,6,12,1007,0,0,'Local command',102),
+                    (8,123,7,12,1008,0,0,'Parent command',101);
+                INSERT INTO FCT_CommanderBonuses VALUES (8,6,9,1.4), (8,7,9,1.8);
+                CREATE TABLE FCT_Ranks (GameID, RaceID, RankID, RankType, Priority);
+                INSERT INTO FCT_Ranks VALUES (8,123,101,0,8), (8,123,102,0,9), (8,123,103,0,10);
+                CREATE TABLE FCT_NavalAdminCommand (GameID, RaceID, NavalAdminCommandID, ParentAdminCommandID,
+                    AdminCommandName, PopulationID, ShipID, AdminCommandTypeID, MinimumRankPriority);
+                INSERT INTO FCT_NavalAdminCommand VALUES (8,123,1007,1008,'Child command',11,0,6,10),
+                    (8,123,1008,0,'Root command',11,0,6,10);
+                CREATE TABLE DIM_NavalAdminCommandType (CommandTypeID, Industrial, Radius);
+                INSERT INTO DIM_NavalAdminCommandType VALUES (6,0.25,1);
+                ALTER TABLE FCT_Fleet ADD COLUMN SystemID INTEGER DEFAULT 1;
+                UPDATE FCT_Fleet SET ParentCommandID = 1007 WHERE FleetID = 7;
+                INSERT INTO FCT_Fleet VALUES (8,123,20,0,100,500,200,0,1);
+                INSERT INTO FCT_Ship VALUES (8,123,20,1,51,0,100);
+            """)
+        colony = self.campaign()["terraforming"]["colonies"]["11"]
+        active, eligible = colony["orbitalShips"]
+        self.assertEqual((active["shipId"], active["assignment"], active["damagedModules"]), (44, "assigned", 1))
+        self.assertEqual((eligible["shipId"], eligible["assignment"]), (51, "eligible"))
+        self.assertEqual([entry["status"] for entry in active["navalAdminCommands"]], ["applied", "applied"])
+        self.assertEqual([entry["requiredRankPriority"] for entry in active["navalAdminCommands"]], [9, 8])
+        self.assertAlmostEqual(active["navalAdminModifier"], 1.1 * 1.2)
+        self.assertAlmostEqual(eligible["navalAdminModifier"], 1.2)
+        self.assertAlmostEqual(colony["orbitalEffectiveUnits"], 1.8 * 1.1 * 1.2 + 4 * 1.2)
+
     def test_explicit_race_species_takes_precedence_when_present(self):
         add_terraforming_fixture(self.path)
         with closing(sqlite3.connect(self.path)) as db, db:

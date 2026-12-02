@@ -3,6 +3,8 @@ import { escapeText as escape, icon } from './views.js';
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
 const colonyCostFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
 const pressure = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 10, useGrouping: false });
+const detailNumber = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 10 });
+const proportion = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 6 });
 const gameCalendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 const atmosphereChoices = [
   { id: 'fastest', label: 'Fastest' },
@@ -18,7 +20,7 @@ const orbitChoices = [
 ];
 const defaultFields = {
   targetCost: '0', targetHydro: '', targetTemperatureC: '', orbitMode: 'whole-orbit',
-  installations: '', orbitalModules: '', atmospherePreference: 'fastest',
+  constructionTurnDays: '', operatingColonyId: '', atmospherePreference: 'fastest',
 };
 const idFields = ['systemId', 'starId', 'bodyId'];
 
@@ -50,15 +52,17 @@ function scopeField(name, label, items, current, disabled, placeholder) {
   const options = items.map(item => ({
     id: item[name], label: name === 'bodyId' ? `${item.name} · CC ${bodyColonyCost(item)}` : item.name,
   }));
-  return `<label class="form-field"><span>${label}</span><select data-terraform-scope="${name}" ${disabled ? 'disabled' : ''}>
+  return `<label class="form-field"><span id="terraform-scope-${name}">${label}</span>
+    <select aria-labelledby="terraform-scope-${name}" data-terraform-scope="${name}" ${disabled ? 'disabled' : ''}>
     ${optionsMarkup(options, current, placeholder)}</select></label>`;
 }
 
 function bodyColonyCost(body) {
-  if (body.colonyCostStatus === 'not-terraformable') return 'N/A';
+  if (['not-colonisable', 'not-terraformable'].includes(body.colonyCostStatus)) return 'N/A';
   if (!Number.isFinite(body.colonyCost) || body.colonyCost < 0) return 'unknown';
   const prefix = body.colonyCostStatus === 'estimated' ? '≈' : '';
-  return prefix + colonyCostFormat.format(body.colonyCost);
+  const suffix = body.colonyCostSuffix ? ` ${body.colonyCostSuffix}` : '';
+  return prefix + colonyCostFormat.format(body.colonyCost) + suffix;
 }
 
 function selectedBodyCost(body) {
@@ -67,6 +71,182 @@ function selectedBodyCost(body) {
     body.colonyCostStatus === 'known' ? 'Colony cost in save' : 'Colony cost';
   return `<p class="terraform-form-note">${label} <strong>${escape(bodyColonyCost(body))}</strong>${
     body.colonyCostReason ? ` · ${escape(body.colonyCostReason)}` : ''}</p>`;
+}
+
+function precise(value, unit = '') {
+  if (!Number.isFinite(value)) return 'Unavailable';
+  return (value !== 0 && Math.abs(value) < 1e-10 ? value.toExponential(7) : detailNumber.format(value)) + unit;
+}
+
+function factor(value) {
+  return Number.isFinite(value) ? '×' + precise(value) : 'Unavailable';
+}
+
+function percent(value) {
+  return Number.isFinite(value) ? proportion.format(value) : 'Unavailable';
+}
+
+function leader(value, raw, applied = raw) {
+  const name = value?.name || (value?.commanderId ? 'Commander #' + value.commanderId : Number.isFinite(raw) ? 'Unassigned' : '');
+  const details = [name, factor(applied)];
+  if (Number.isFinite(raw) && raw !== applied) details.push(percent(raw - 1) + ' personal bonus');
+  return details.filter(Boolean).join(' · ');
+}
+
+function valuesMarkup(rows, className = '') {
+  return `<dl class="terraform-factor-list ${className}">${rows.map(([label, value]) =>
+    `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
+}
+
+function facilityMarkup(items) {
+  if (!Array.isArray(items)) return '<p class="terraform-form-note">Installation data unavailable in this sync.</p>';
+  if (!items?.length) return '<p class="terraform-form-note">Terraforming installation list is empty.</p>';
+  return `<div class="terraform-table-wrap"><table class="terraform-table terraform-facility-table">
+    <caption>Ground installations</caption><thead><tr><th scope="col">Installation</th><th scope="col">Count</th>
+      <th scope="col">Terraforming value per unit</th><th scope="col">Workforce per unit</th><th scope="col">Workforce required</th>
+      <th scope="col">Workforce supported</th>
+    </tr></thead><tbody>${items.map(item => `<tr><th scope="row">${escape(item.name)}</th><td>${precise(item.count)}</td>
+      <td>${precise(item.unitWeight)}</td><td>${precise(item.workersMillionsPerUnit, ' million')}</td>
+      <td>${precise(item.workersDemandMillions, ' million')}</td>
+      <td>${precise(item.staffedWorkersMillions, ' million')}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function assignmentMarkup(assignment) {
+  const status = {
+    assigned: 'Assigned to this colony',
+    eligible: 'Eligible to join on the next update',
+    unconfirmed: 'Colony assignment is unconfirmed',
+  }[assignment];
+  return status ? `<p class="terraform-form-note">${status}</p>` : '';
+}
+
+function commandMarkup(command) {
+  const status = ({
+    'out-of-range': 'Outside command range',
+    vacant: 'Vacant',
+    ineffective: 'Commander not effective',
+    unknown: 'Effectiveness unavailable',
+  })[command.status];
+  const scope = Number.isFinite(command.jumpDistance) && Number.isFinite(command.jumpRange) ?
+    `${precise(command.jumpDistance)} of ${precise(command.jumpRange)} jumps` : '';
+  return [
+    command.commander?.name, factor(command.modifier),
+    Number.isFinite(command.weight) ? `${percent(command.weight)} of personal bonus` : '',
+    scope, status,
+  ].filter(Boolean).join(' · ');
+}
+
+function shipCapacityMarkup(ship, expanded) {
+  const id = 'ship-' + ship.shipId;
+  const title = ship.name || ('Ship #' + ship.shipId);
+  const modules = Number.isFinite(ship.workingModules) && Number.isFinite(ship.modules) ?
+    `${precise(ship.workingModules)} of ${precise(ship.modules)}` : precise(ship.modules);
+  const crew = Number.isFinite(ship.crew) && Number.isFinite(ship.requiredCrew) ?
+    `${precise(ship.crew)} of ${precise(ship.requiredCrew)}` : precise(ship.crew);
+  const commands = ship.navalAdminCommands || [];
+  const administration = Number.isFinite(ship.navalAdminModifier) ? factor(ship.navalAdminModifier) :
+    Number.isFinite(ship.navalAdminEstimatedModifier) ? factor(ship.navalAdminEstimatedModifier) + ' estimate' : 'Unavailable';
+  const effective = Number.isFinite(ship.effectiveModules) ? precise(ship.effectiveModules, ' module equivalents') :
+    Number.isFinite(ship.estimatedModules) ? precise(ship.estimatedModules, ' module equivalents (estimate)') : 'Unavailable';
+  return `<details class="terraform-ship-capacity" data-terraform-open="${escape(id)}" ${expanded.get(id) ? 'open' : ''}>
+    <summary><strong>${escape(title)}</strong>${ship.fleetName ? `<span>${escape(ship.fleetName)}</span>` : ''}
+      <span>${escape(modules)} modules</span></summary>
+    ${valuesMarkup([
+      ['Working modules', modules], ['Damaged modules', precise(ship.damagedModules)],
+      ['Staffed crew', crew], ['Crew modifier', factor(ship.crewModifier)],
+      ['Ship commander', leader(ship.commander, ship.commanderModifier ?? ship.commander?.bonus)],
+      ['Naval administration', administration], ['Effective orbital capacity', effective],
+    ])}
+    ${assignmentMarkup(ship.assignment)}
+    ${commands.length ? `<h3>Naval command bonuses</h3>${valuesMarkup(commands.map(command => [
+      command.name || ('Naval command #' + command.commandId), commandMarkup(command),
+    ]))}` : ''}</details>`;
+}
+
+function colonyCapacityMarkup(colony, expanded, operatingId, multiple) {
+  const id = 'colony-' + colony.colonyId;
+  const title = colony.name || ('Colony #' + colony.colonyId);
+  const workforce = colony.workforce || {};
+  const sectorBonus = colony.sectorGovernor?.bonus ?? colony.sectorGovernorBonus;
+  const sectorFactor = colony.sectorGovernorModifier ?? (Number.isFinite(sectorBonus) ? 1 + (sectorBonus - 1) / 4 : null);
+  const open = expanded.get(id) ?? (!multiple || colony.colonyId === operatingId);
+  const estimated = colony.groundEffectiveUnits == null && colony.groundEstimatedUnits != null ||
+    colony.orbitalEffectiveUnits == null && colony.orbitalEstimatedUnits != null;
+  return `<details class="terraform-colony-capacity" data-terraform-open="${escape(id)}" ${open ? 'open' : ''}>
+    <summary><strong>${escape(title)}</strong><span>${precise(colony.effectiveRateAtmPerYear, ' atm/year')}${estimated ? ' estimate' : ''}</span></summary>
+    ${facilityMarkup(colony.groundInstallations)}
+    ${valuesMarkup([
+      ['Workforce available across colony', precise(workforce.availableMillions, ' million')],
+      ['Workforce required across colony', precise(workforce.demandMillions, ' million')],
+      ['Installation workforce required', precise(workforce.installationDemandMillions, ' million')],
+      ['Shipyard workforce required', precise(workforce.shipyardDemandMillions, ' million')],
+      ['Terraforming workforce required', precise(workforce.terraformingDemandMillions, ' million')],
+      ['Terraforming workforce supported', precise(workforce.terraformingStaffedMillions, ' million')],
+      ['Workforce efficiency', percent(colony.efficiency)],
+      ['Planetary governor', leader(colony.governor, colony.governor?.bonus ?? colony.governorBonus)],
+      ['Sector governor', leader(colony.sectorGovernor, sectorBonus, sectorFactor)],
+      ['Radiation', Number.isFinite(colony.radiationLevel) ?
+        `${precise(colony.radiationLevel)} · ${factor(colony.radiationModifier)}` : factor(colony.radiationModifier)],
+      ['Unrest and stability', Number.isFinite(colony.unrest) ?
+        `${precise(colony.unrest)} unrest · ${factor(colony.stability)}` : factor(colony.stability)],
+      ['Political status', colony.politicalStatus == null ? factor(colony.politicalProductionModifier) :
+        `${colony.politicalStatus} · ${factor(colony.politicalProductionModifier)}`],
+      ['Effective ground capacity', precise(colony.groundEffectiveUnits ?? colony.groundEstimatedUnits, ' installation equivalents')],
+      ['Ground output', precise(colony.groundRateAtmPerYear, ' atm/year')],
+      ['Effective orbital capacity', precise(colony.orbitalEffectiveUnits ?? colony.orbitalEstimatedUnits, ' module equivalents')],
+      ['Orbital output', precise(colony.orbitalRateAtmPerYear, ' atm/year')],
+    ])}
+    ${colony.orbitalShips?.length ? `<section class="terraform-orbital-ships"><h3>Orbital terraformers</h3>
+      ${colony.orbitalShips.map(ship => shipCapacityMarkup(ship, expanded)).join('')}</section>` : ''}
+  </details>`;
+}
+
+function capacityMarkup(body, capacity, operating, expanded) {
+  if (!body || !capacity) return '';
+  const colonies = capacity.colonies || [];
+  const gross = operating?.effectiveRateAtmPerYear ?? capacity.rate;
+  const noModifiers = capacity.groundEstimate || capacity.orbitalEstimate;
+  const installations = colonies.length && colonies.every(colony => Number.isFinite(colony.groundFacilityCount)) ?
+    colonies.reduce((count, colony) => count + colony.groundFacilityCount, 0) : body.installations ?? capacity.installations;
+  return `<section class="terraform-capacity" aria-labelledby="terraform-capacity-heading">
+    <div class="terraform-capacity-title">
+      <h3 id="terraform-capacity-heading">Synced terraforming capacity</h3>
+      <p>${operating?.name ? escape(operating.name) + ' · ' : ''}<strong>${precise(gross, ' atm/year')}</strong>${noModifiers ? ' estimate' : ''}</p>
+    </div>
+    ${valuesMarkup([
+      ['Civilisation tech per unit', precise(capacity.rateAtmPerUnitYear, ' atm/year')],
+      ['Campaign terraforming speed', percent(capacity.gameSpeed)],
+      ['Body size vs Earth', factor(capacity.surfaceMultiplier)],
+      ['Ground installations on body', precise(installations)],
+      ['Orbital modules on body', precise(body.orbitalModules ?? capacity.orbitalModules)],
+    ], 'terraform-rate-factors')}
+    ${noModifiers ? '<p class="terraform-form-note">Some rate modifiers are unavailable in this sync. Missing values are marked below.</p>' : ''}
+    ${colonies.length ? `<div class="terraform-capacity-colonies">
+      ${colonies.map(colony => colonyCapacityMarkup(colony, expanded, operating?.colonyId ?? capacity.operatingColonyId, colonies.length > 1)).join('')}
+    </div>` : '<p class="terraform-form-note">Synced colony list is empty.</p>'}
+  </section>`;
+}
+
+function cycleNote(capacity) {
+  if (!capacity) return '';
+  const actual = capacity.actualConstructionTurnSeconds ?? capacity.recentConstructionSeconds;
+  const cadence = [
+    Number.isFinite(actual) ? `Recent update ${precise(actual / 86400, ' days')}` : '',
+    Number.isFinite(capacity.minimumConstructionSeconds) ? `Game minimum ${precise(capacity.minimumConstructionSeconds / 86400, ' days')}` : '',
+    Number.isFinite(capacity.constructionElapsedSeconds) && capacity.constructionElapsedSeconds > 0 ?
+      `Already elapsed ${precise(capacity.constructionElapsedSeconds / 86400, ' days')}` : '',
+  ].filter(Boolean);
+  return cadence.length ? `<p class="terraform-form-note">${escape(cadence.join(' · '))}</p>` : '';
+}
+
+function activeOrdersMarkup(orders) {
+  return orders.filter(order => order?.gas || order?.gasName).map(order => {
+    const action = ({ remove: 'Remove', add: 'Add' })[order.action];
+    const limit = order.targetAtm === 0 ? '· Maximum Atm ' + maximumAtm(order.targetAtm) :
+      Number.isFinite(order.targetAtm) && order.targetAtm > 0 ? 'to ' + atm(order.targetAtm) : '';
+    const text = [action, order.gas || order.gasName, limit].filter(Boolean).join(' ');
+    return `<p class="terraform-form-note">Current order${order.colonyName ? ' · ' + escape(order.colonyName) : ''} <strong>${escape(text)}</strong></p>`;
+  }).join('');
 }
 
 function numericField(name, label, value, min, max, { placeholder = '', step = 'any', required = false } = {}) {
@@ -156,10 +336,17 @@ function gasTable(gases) {
 }
 
 function waterCheckpoint(step) {
+  if (step.waterOrderMode === 'pressure-unavailable') {
+    const reason = step.waterOrderReason || 'The model could not identify a working automatic cutoff.';
+    return `<small>${escape(reason)}</small><small>Enable lore to use a fleet alarm for this step.</small>`;
+  }
   if (step.waterOrderMode === 'automatic-pressure') {
     const event = step.action === 'remove' ? 'Gas Removed' : 'Terraforming Report';
-    const forecast = Number.isFinite(step.switchHydroPercent) ?
-      `<small>Estimated water coverage at stop is ${amount(step.switchHydroPercent, '%')}.</small>` : '';
+    const readings = [
+      Number.isFinite(step.switchHydroPercent) ? `${precise(step.switchHydroPercent, '%')} water coverage` : '',
+      Number.isFinite(step.switchWaterVapourAtm) ? `${atm(step.switchWaterVapourAtm)} of vapour` : '',
+    ].filter(Boolean);
+    const forecast = readings.length ? `<small>Forecast at stop ${escape(readings.join(' · '))}</small>` : '';
     return `<small>Aurora stops this order at the pressure cutoff and logs the ${event} event.</small>${forecast}`;
   }
   if (!Number.isFinite(step.switchHydroPercent)) {
@@ -184,7 +371,8 @@ function planTable(steps, date, mode) {
       <th scope="col">Elapsed</th><th scope="col">${costLabel}</th><th scope="col">Water coverage</th></tr></thead>
     <tbody>${steps.map((step, index) => {
       const action = { add: 'Add', remove: 'Remove', wait: 'Wait' }[step.action] || 'Review';
-      const limit = step.action === 'wait' ? '-' : maximumAtm(step.targetAtm);
+      const limit = step.waterOrderMode === 'pressure-unavailable' ? 'No usable cutoff' :
+        step.action === 'wait' ? '—' : maximumAtm(step.targetAtm);
       const transfer = step.waterTransferAtm > 0 && Number.isFinite(step.waterTransferAtm) ?
         `<small>Estimated water ${step.action === 'remove' ? 'removed' : 'added'} is ${atm(step.waterTransferAtm)} equivalent.</small>` : '';
       const ending = dateLabel(step.finishDate) || dateLabel(date, step.cumulativeYears);
@@ -237,6 +425,16 @@ function planMarkup(result, changed, busy) {
     projected ? 'Closest modelled plan' : 'No viable terraforming plan';
   const ending = dateLabel(plan.finishDate) || dateLabel(gameDate, plan.years);
   const notes = [...(Array.isArray(plan.assumptions) ? plan.assumptions : []), ...(Array.isArray(plan.warnings) ? plan.warnings : [])];
+  const cadence = plan.capacity ?? {};
+  const basis = [
+    cadence.operatingColonyName,
+    Number.isFinite(cadence.constructionTurnDays) ? `${precise(cadence.constructionTurnDays)}-day planned turns` : '',
+    Number.isFinite(cadence.effectiveConstructionDays) && cadence.effectiveConstructionDays !== cadence.constructionTurnDays ?
+      `Effective update every ${precise(cadence.effectiveConstructionDays, ' days')}` : '',
+    Number.isFinite(cadence.firstConstructionDays) ? `First update in ${precise(cadence.firstConstructionDays, ' days')}` : '',
+    Number.isFinite(cadence.firstConstructionOutputDays) && cadence.firstConstructionOutputDays !== cadence.firstConstructionDays ?
+      `${precise(cadence.firstConstructionOutputDays, ' days')} of output in the first update` : '',
+  ].filter(Boolean).join(' · ');
   const alternatives = Array.isArray(plan.alternatives) ? plan.alternatives : [];
   const alternativeRows = alternatives.map(item => `<li><span>${escape(item.route)}</span>
     <strong>${amount(item.years, ' years')}${item.reached === false ? ' · Targets unmet' : ''}</strong></li>`).join('');
@@ -248,6 +446,7 @@ function planMarkup(result, changed, busy) {
     ${changed ? '<p class="terraform-feedback" role="status">Inputs changed. Calculate again to update this plan.</p>' : ''}
     ${orbitSummary(plan.orbit)}
     ${plan.details ? `<p class="terraform-plan-detail">${escape(plan.details)}</p>` : ''}
+    ${basis ? `<p class="terraform-plan-detail">${escape(basis)}</p>` : ''}
     ${targetOutcome(plan)}
     ${plan.current || projected ? `<div class="terraform-table-wrap"><table class="terraform-table ${atPoint ? 'terraform-orbit-table' : ''}">
       <caption>Environmental and population forecast</caption>
@@ -284,7 +483,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
   let busy = '';
   let notice = '', failed = false;
   let sequence = 0;
-  let capabilityOpen = false;
+  const openCapacityDetails = new Map();
 
   function input() {
     return {
@@ -293,8 +492,9 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       ...(fields.targetTemperatureC === '' ? {} : { targetTemperatureC: Number(fields.targetTemperatureC) }),
       orbitMode: fields.orbitMode,
       atmospherePreference: lore ? fields.atmospherePreference : 'fastest',
-      ...(fields.installations === '' ? {} : { installations: Number(fields.installations) }),
-      ...(fields.orbitalModules === '' ? {} : { orbitalModules: Number(fields.orbitalModules) }),
+      loreEnabled: lore,
+      ...(fields.constructionTurnDays === '' ? {} : { constructionTurnDays: Number(fields.constructionTurnDays) }),
+      ...(fields.operatingColonyId === '' ? {} : { operatingColonyId: Number(fields.operatingColonyId) }),
     };
   }
 
@@ -342,12 +542,16 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
   function draw() {
     if (!root) return;
     const body = data?.body;
-    const currentOrder = body?.activeOrder;
-    const order = currentOrder?.gas ? `<p class="terraform-form-note">Current order <strong>${escape([
-      ({ remove: 'Remove', add: 'Add' })[currentOrder.action], currentOrder.gas,
-      currentOrder.targetAtm === 0 ? '· Maximum Atm ' + maximumAtm(currentOrder.targetAtm) :
-        Number.isFinite(currentOrder.targetAtm) && currentOrder.targetAtm > 0 ? 'to ' + atm(currentOrder.targetAtm) : '',
-    ].filter(Boolean).join(' '))}</strong></p>` : '';
+    const capacity = data?.capacity ?? body?.capacity;
+    const orders = activeOrdersMarkup(capacity?.orders ?? body?.activeOrders ?? [body?.activeOrder]);
+    const colonies = capacity?.colonies || [];
+    const operating = colonies.find(item => String(item.colonyId) === fields.operatingColonyId) ??
+      colonies.find(item => item.colonyId === capacity?.operatingColonyId);
+    const colonyOptions = colonies.map(item => ({ id: item.colonyId, label: item.name || 'Colony #' + item.colonyId }));
+    const turnLength = capacity?.constructionTurnDays;
+    const turnPlaceholder = Number.isFinite(turnLength) ? precise(turnLength) : 'Use synced timing';
+    const waterMode = lore ? 'Cold and warm water stages use a fleet alarm.' :
+      'Water stages use Aurora’s automatic pressure cutoff when it can reach the target.';
     const synced = dateLabel(data?.gameDate);
     root.innerHTML = `<div class="terraform-page">
       <section class="widget terraform-controls" aria-labelledby="terraform-choose-heading">
@@ -359,8 +563,12 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
         </div>
         ${!data && failed ? '<button type="button" class="button" data-terraform-retry>Try again</button>' : ''}
         ${data?.syncRequired ? '<p class="terraform-form-note">Sync to read the terraforming data from your Aurora save.</p>' : ''}
+        ${!data?.syncRequired && (data?.capacitySyncRequired || body?.capacitySyncRequired) ?
+          '<p class="terraform-form-note">Sync again to read the workforce and command breakdown.</p>' : ''}
         ${body ? `<div class="terraform-body-meta"><strong>${escape(body.name)}</strong>
-          <span>${escape([body.speciesName || data.speciesName, synced].filter(Boolean).join(' · '))}</span></div>${selectedBodyCost(body)}${order}` : ''}
+          <span>${escape([body.speciesName || data.speciesName, synced].filter(Boolean).join(' · '))}</span></div>
+          ${selectedBodyCost(body)}${body.terraformingReason ? `<p class="terraform-form-note">${escape(body.terraformingReason)}</p>` : ''}
+          ${orders}${capacityMarkup(body, capacity, operating, openCapacityDetails)}` : ''}
         ${busy === 'loading' ? '<p role="status" class="terraform-form-note">Reading the synced world data.</p>' : ''}
         <form data-terraform-form>
           <fieldset ${busy || !body || data.syncRequired ? 'disabled' : ''}><div class="terraform-grid-two">
@@ -371,20 +579,19 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
             <label class="form-field"><span>Orbital planning basis</span>
               <select name="orbitMode" data-terraform-field="orbitMode">${optionsMarkup(orbitChoices, fields.orbitMode)}</select></label>
           </div>
-          <details data-terraform-capacity ${capabilityOpen ? 'open' : ''}>
-            <summary>Terraforming capacity</summary>
-            <div class="terraform-grid-two">
-              ${numericField('installations', 'Ground installations', fields.installations, 0, 1000000, { step: '1',
-                placeholder: Number.isFinite(body?.installations) ? String(body.installations) : 'Use synced capacity' })}
-              ${numericField('orbitalModules', 'Orbital modules', fields.orbitalModules, 0, 1000000, { step: '1',
-                placeholder: Number.isFinite(body?.orbitalModules) ? String(body.orbitalModules) : 'Use synced capacity' })}
-            </div><p class="terraform-form-note">Leave either field empty to use the last synced value.</p>
-          </details></fieldset>
+          ${body ? `<div class="terraform-grid-two">
+            ${numericField('constructionTurnDays', 'Planned turn length (days)', fields.constructionTurnDays, 1 / 86400, 3650,
+              { placeholder: turnPlaceholder })}
+            ${colonyOptions.length > 1 ? `<label class="form-field"><span>Colony running the order</span>
+              <select name="operatingColonyId" data-terraform-field="operatingColonyId">${optionsMarkup(colonyOptions,
+                fields.operatingColonyId, capacity?.operatingColonyName || 'Use synced selection')}</select></label>` : ''}
+          </div>${cycleNote(capacity)}` : ''}</fieldset>
           <div class="terraform-actions"><button type="submit" class="button button-primary" data-terraform-calculate
             ${busy || !body || data.syncRequired ? 'disabled' : ''}>${icon('terraforming', 16)}
             <span>${busy === 'plan' ? 'Calculating…' : 'Calculate plan'}</span></button>
             <label class="check-line"><input type="checkbox" data-terraform-lore ${lore ? 'checked' : ''} ${busy ? 'disabled' : ''}>
-              Enable lore, reports and artwork</label></div>
+              Enable lore, fleet alarms, reports and artwork</label></div>
+          ${body ? `<p class="terraform-form-note">${waterMode}</p>` : ''}
           ${lore ? `<label class="form-field terraform-preference"><span>Atmosphere preference</span>
             <select name="atmospherePreference" data-terraform-field="atmospherePreference" ${busy ? 'disabled' : ''}>
               ${optionsMarkup(atmosphereChoices, fields.atmospherePreference)}</select></label>` : ''}
@@ -408,7 +615,8 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       if (!root || attempt !== sequence) return;
       if (data?.body?.bodyId !== update.body?.bodyId) {
         savedReport = selectedArtwork = null;
-        fields.installations = fields.orbitalModules = '';
+        fields.operatingColonyId = '';
+        openCapacityDetails.clear();
       }
       data = update;
       scope = { systemId: update.systemId ?? next.systemId, starId: update.starId ?? next.starId, bodyId: update.body?.bodyId };
@@ -445,7 +653,8 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
     }
     busy = '';
     draw();
-    if (focus) root.querySelector('#terraform-plan-heading')?.focus();
+    if (focus === 'lore') root.querySelector('[data-terraform-lore]')?.focus({ preventScroll: true });
+    else if (focus) root.querySelector('#terraform-plan-heading')?.focus();
   }
 
   async function generateReport(form) {
@@ -477,19 +686,27 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
   function select(event) {
     const control = event.target;
     if (control.matches('[data-terraform-lore]')) {
+      const recalculate = currentResult();
       lore = control.checked;
-      draw();
-      root.querySelector('[data-terraform-lore]')?.focus();
+      if (recalculate) void calculate('lore');
+      else {
+        draw();
+        root.querySelector('[data-terraform-lore]')?.focus();
+      }
       return;
     }
     if (control.matches('select[data-terraform-field]')) {
       edit(event);
+      if (control.name === 'operatingColonyId') {
+        draw();
+        root.querySelector('[name="operatingColonyId"]')?.focus();
+      }
       return;
     }
     const index = idFields.indexOf(control.dataset.terraformScope);
     if (index === -1) return;
     result = savedReport = selectedArtwork = null;
-    fields.installations = fields.orbitalModules = '';
+    fields.operatingColonyId = '';
     const next = Object.fromEntries(idFields.slice(0, index).map(key => [key, scope[key]]));
     if (control.value !== '') next[idFields[index]] = Number(control.value);
     void load(next);
@@ -567,7 +784,9 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       root.addEventListener('submit', submit, events);
       root.addEventListener('click', click, events);
       root.addEventListener('toggle', event => {
-        if (event.target.matches('[data-terraform-capacity]')) capabilityOpen = event.target.open;
+        if (event.target.isConnected && event.target.matches('[data-terraform-open]')) {
+          openCapacityDetails.set(event.target.dataset.terraformOpen, event.target.open);
+        }
       }, { capture: true, signal: listeners.signal });
     }
     if (changedCampaign) {
@@ -575,14 +794,15 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       data = result = savedReport = selectedArtwork = null;
       fields = { ...defaultFields };
       creativeFields = {};
-      lore = capabilityOpen = false;
+      lore = false;
+      openCapacityDetails.clear();
     }
     const recalculate = changedRevision && !changedCampaign && !start && currentResult();
     revision = nextRevision;
     campaignKey = nextCampaign;
     if (start && start.bodyId !== scope.bodyId) {
       result = savedReport = selectedArtwork = null;
-      fields.installations = fields.orbitalModules = '';
+      fields.operatingColonyId = '';
     }
     if (changedRevision) result = null;
     if (start || !data || changedRevision || changedCampaign) void load(start || scope, recalculate);

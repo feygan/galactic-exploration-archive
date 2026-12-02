@@ -61,11 +61,13 @@ class TerraformingStoryTests(unittest.TestCase):
 
     def test_report_preserves_automatic_cutoff_and_copyable_fleet_alarm_details(self):
         message = "Cinder water dose due. Check Hydro Extent, then add Argon."
-        plan = PLAN | {"steps": [
+        plan = PLAN | {"capacity": {"operatingColonyName": "Cinder Station", "constructionTurnDays": 30}, "steps": [
             {"action": "add", "gas": "Water Vapour", "targetAtm": 0, "waterOrderMode": "fleet-message",
              "switchHydroPercent": 28, "fleetMessage": {"delaySeconds": 185967792, "message": message}},
             {"action": "add", "gas": "Water Vapour", "targetAtm": 0.754, "waterOrderMode": "automatic-pressure",
              "switchHydroPercent": 0, "switchWaterVapourAtm": 0.7547},
+            {"action": "add", "gas": "Water Vapour", "waterOrderMode": "pressure-unavailable",
+             "waterOrderReason": "Water Vapour falls out before the cutoff can be checked.", "switchHydroPercent": 29},
         ]}
         sections = story.compose(BODY, plan, {"loreEnabled": True})["sections"]
         by_title = {part["title"]: part["paragraphs"] for part in sections}
@@ -73,6 +75,10 @@ class TerraformingStoryTests(unittest.TestCase):
         self.assertIn("Maximum Atm 0 atm (no automatic stop)", orders[0])
         self.assertIn("Maximum Atm 0.754 atm", orders[1])
         self.assertIn("Aurora stops the water order at its pressure cutoff", orders[1])
+        self.assertIn("Water Vapour falls out before the cutoff can be checked.", orders[2])
+        self.assertNotIn("switch manually", orders[2])
+        self.assertIn("Colony issuing the order - Cinder Station", by_title["Project brief"])
+        self.assertIn("Modelled construction interval - 30 game days", by_title["Project brief"])
         self.assertIn("185967792", by_title["Fleet Message alarms"][1])
         self.assertIn(message, by_title["Fleet Message alarms"][2])
 

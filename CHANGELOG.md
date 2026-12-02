@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.13.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.13.0)
+
+- Selecting a body shows the synced facilities, workforce, orbital modules and crews, governors, and naval command bonuses behind its terraforming rate.
+- The body picker shows numeric colony costs for low-gravity worlds, with Aurora's gravity suffixes. Colony cost and eligibility for atmospheric work are shown independently.
+- Offline water plans can calculate an automatic **Maximum Atm** cutoff for cold and warm stages using the expected construction interval. Enable lore for copy-ready fleet alarms on those stages.
+
+[Terraforming Assistant guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.13.0/USER-GUIDE.md#terraforming-assistant)
+
 ## [v2.12.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.12.0)
 
 - Water orders work backwards from the final coverage and account for water already in the air and on the surface. A hot stage that can keep its water airborne uses a native pressure cutoff.

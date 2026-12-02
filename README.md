@@ -6,18 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.12.0**
+**Current release · v2.13.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.12.0/GalacticExplorationArchive-v2.12.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.12.0/GalacticExplorationArchive-v2.12.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.13.0/GalacticExplorationArchive-v2.13.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.13.0/GalacticExplorationArchive-v2.13.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.12.0
+## New in v2.13.0
 
-- Water orders use an automatic **Maximum Atm** cutoff while water stays airborne. Cold or warm stages give you a copy-ready **Fleet Message** delay and reminder. [Terraforming water orders](USER-GUIDE.md#set-water-orders-and-fleet-alarms)
+- See the synced installations, workforce, orbital ships, and command bonuses behind each body's terraforming output. Low-gravity bodies show their colony cost and gravity suffix in the picker.
+- The offline calculator can give you an Aurora **Maximum Atm** cutoff on cold and warm worlds. Enable lore to get a copy-ready fleet alarm for those stages. [Terraforming Assistant guide](USER-GUIDE.md#terraforming-assistant)
 
 ## Explore your campaign
 

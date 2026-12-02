@@ -9,11 +9,16 @@ from source import ArchiveError
 
 
 EARTH_SURFACE_KM2 = 511_187_128
+AURORA_PI = 3.1416
 EARTH_CAPACITY_MILLIONS = 12_000
+ATMOSPHERE_RETENTION_GRAVITY_G = 0.1
 KELVIN_OFFSET = 273.15
 WATER_ATM_PER_PERCENT = 0.025
 WATER_TRANSFER_PER_YEAR = 0.1
 SECONDS_PER_YEAR = 365 * 86400
+SECONDS_PER_DAY = 86400
+PRESSURE_PRECISION = 100_000_000
+WATER_CUTOFF_CYCLES = 2400
 HYDRO_TOLERANCE = 0.1
 TEMPERATURE_TOLERANCE = 0.1
 EPSILON = 1e-7
@@ -64,11 +69,29 @@ def approval(request):
     }
 
 
-def colonisation_block(body, species):
+def pressure_between(lower, upper):
+    """Return an enterable positive cutoff in the game's half-open interval."""
+    if upper <= lower:
+        return None
+    midpoint = round((lower + upper) / 2, 8)
+    edge = max(1, ceil(lower * PRESSURE_PRECISION)) / PRESSURE_PRECISION
+    for value in (midpoint, edge):
+        if 0 < value and lower <= value < upper:
+            return value
+    return None
+
+
+def surface_block(body):
     if body.get("bodyType") in ("Gas giant", "Superjovian") or body.get("bodyTypeId") in (4, 5):
         return "Gas giants and superjovians have no colonisable surface."
     if body.get("fixedBody") is True:
         return "Aurora marks this body as fixed and uninhabitable."
+    return None
+
+
+def colonisation_block(body, species):
+    if reason := surface_block(body):
+        return reason
     gravity, ideal, tolerance = (number(source.get(key)) for source, key in (
         (body, "gravityEarth"), (species, "gravityG"), (species, "gravityToleranceG"),
     ))
@@ -77,12 +100,24 @@ def colonisation_block(body, species):
     return None
 
 
-def terraforming_block(body, species):
-    reason = colonisation_block(body, species)
+def terraforming_block(body, *, has_colony=False):
+    if not has_colony and (reason := surface_block(body)):
+        return reason
     gravity = number(body.get("gravityEarth"))
-    if reason is None and gravity is not None and gravity < 0.1:
+    if gravity is not None and gravity < ATMOSPHERE_RETENTION_GRAVITY_G:
         return "Aurora blocks atmospheric terraforming below 0.1 g."
-    return reason
+    return None
+
+
+def colony_cost_suffix(body, species):
+    gravity, ideal, tolerance = (number(source.get(key)) for source, key in (
+        (body, "gravityEarth"), (species, "gravityG"), (species, "gravityToleranceG"),
+    ))
+    if None in (gravity, ideal, tolerance):
+        return None
+    if gravity < ideal - tolerance:
+        return "LG" if gravity < ATMOSPHERE_RETENTION_GRAVITY_G else "LGR"
+    return "N" if gravity < ATMOSPHERE_RETENTION_GRAVITY_G else None
 
 
 def complete_tolerances(species):
@@ -103,14 +138,22 @@ def saved_state(body, gases):
     return State({row["gasId"]: max(0, row["partialPressureAtm"]) for row in rows}, hydro)
 
 
-def body_colony_cost(body, snapshot):
+def body_colony_cost(body, snapshot, *, has_colony=False):
     """Assess the saved orbit position without requiring a rate or running the planner."""
     species = (snapshot or {}).get("species") or {}
-    if reason := terraforming_block(body, species):
-        return {"colonyCost": None, "terraformable": False, "limitingFactor": reason}
-    result = {"colonyCost": None, "terraformable": None, "limitingFactor": None}
+    reason = colonisation_block(body, species)
+    atmosphere_block = terraforming_block(body, has_colony=has_colony)
+    gravity_known = number(body.get("gravityEarth")) is not None
+    surface_known = body.get("bodyTypeId") is not None or body.get("bodyType") not in (None, "Unknown")
+    habitability_known = (gravity_known and surface_known and number(species.get("gravityG")) is not None
+                          and number(species.get("gravityToleranceG")) is not None)
+    colonisable = False if reason else (True if habitability_known else None)
+    result = {"colonyCost": None, "colonyCostSuffix": None if reason else colony_cost_suffix(body, species),
+              "colonisable": colonisable, "limitingFactor": reason,
+              "terraformable": False if atmosphere_block else (True if gravity_known else None),
+              "terraformingReason": atmosphere_block}
     gases = (snapshot or {}).get("gases") or []
-    if (not complete_tolerances(species) or number(body.get("gravityEarth")) is None
+    if (reason or not complete_tolerances(species) or not gravity_known
             or number(body.get("surfaceTemperatureC")) is None
             or species["breathingGasId"] not in {gas["gasId"] for gas in gases}):
         return result
@@ -119,7 +162,7 @@ def body_colony_cost(body, snapshot):
         return result
     climate = Climate(body, snapshot, None)
     cost, limiting = climate.penalty(start, *climate.measured_weather(start))
-    return {"colonyCost": cost, "terraformable": True, "limitingFactor": limiting}
+    return result | {"colonyCost": cost, "colonisable": True, "limitingFactor": limiting}
 
 
 @dataclass
@@ -397,73 +440,108 @@ class Climate:
         return all(self.point_weather(state, point, reference)[0] > self.vapour_threshold for point in points)
 
     def hot_water_order(self, state, target_mass, *, measured_start=False):
-        """Model the first construction cycle that trips the absolute pressure cutoff."""
+        """Keep the existing native pressure stop for reliably gaseous water stages."""
         if (measured_start and self.body["surfaceTemperatureC"] <= self.vapour_threshold) or not self.stays_vapour(state):
             return None
-        vapour = state.gases.get(self.water, 0)
-        surface = state.hydro * WATER_ATM_PER_PERCENT
-        change = target_mass - (surface + vapour)
-        direction = 1 if change > 0 else -1
+        projected = state.clone()
+        result = self.native_water_order(projected, target_mass, measured_start=measured_start)
+        if result is None:
+            return None
+        minimum = State(
+            state.gases | {self.water: min(state.gases.get(self.water, 0), projected.gases[self.water])},
+            min(state.hydro, projected.hydro),
+        )
+        if not self.stays_vapour(minimum):
+            return None
+        state.gases, state.hydro = projected.gases, projected.hydro
+        return result
 
+    def native_water_order(self, state, target_mass, *, measured_start=False):
+        """Find the closest dose Aurora can stop with a positive vapour cutoff."""
+        first_mass = self.water_mass(state)
+        adding = target_mass > first_mass
+        rate = self.capacity["rate"]
         cycle = self.capacity["cycleYears"]
-        amount = self.capacity["rate"] * cycle
-        evaporation = WATER_TRANSFER_PER_YEAR * cycle
-        ticks = max(1, floor(abs(change) / amount + 0.5))
-        # Adding a gas absent from the table creates its entry before the first target check.
-        if direction > 0 and vapour <= EPSILON and surface <= EPSILON:
-            ticks = max(2, ticks)
+        clock = 0
+        candidate = state.clone()
+        chosen = None
+        best_gap = abs(target_mass - first_mass)
+        previous_high, previous_low = 0, float("inf")
+        # One extra check may be needed when Aurora creates the vapour entry.
+        ideal_cycles = ceil(best_gap / (rate * cycle))
+        max_cycles = min(WATER_CUTOFF_CYCLES, ideal_cycles + max(3, ideal_cycles // 4))
+        for index in range(max_cycles):
+            if index == 0 and measured_start:
+                world_interval = self.capacity["firstCycleYears"]
+                clock = self.capacity["firstTurnYears"]
+            else:
+                world_interval = cycle
+                clock += cycle
+            self.advance_water(candidate, world_interval, measured=measured_start and index == 0)
+            air_before = candidate.gases.get(self.water, 0)
+            change = rate * world_interval
+            air_after = air_before + change if adding else max(0, air_before - change)
+            candidate.gases[self.water] = air_after
+            cutoff = None
+            if adding and air_before > 0:
+                cutoff = pressure_between(previous_high, air_after)
+                previous_high = max(previous_high, air_after)
+            elif not adding and air_after > 0 and air_after < air_before:
+                cutoff = pressure_between(air_after, min(previous_low, air_before))
+                previous_low = min(previous_low, air_after)
 
-        def conditions(tick):
-            evaporated = min(surface, tick * evaporation)
-            air = max(0, vapour + direction * tick * amount + evaporated)
-            return State(state.gases | {self.water: air}, (surface - evaporated) / WATER_ATM_PER_PERCENT)
-
-        before, after = conditions(ticks - 1), conditions(ticks)
-        air_before, air_after = before.gases[self.water], after.gases[self.water]
-        wanted_air = target_mass - after.hydro * WATER_ATM_PER_PERCENT
-        cutoff = round(wanted_air, 8)
-        if direction > 0:
-            if not air_before <= cutoff < air_after:
-                cutoff = round((air_before + air_after) / 2, 8)
-            valid = 0 < cutoff and air_before <= cutoff < air_after
-        else:
-            # Evaporation can briefly raise vapour pressure even during removal.
-            earlier_low = min(air_before, conditions(1).gases[self.water]) if ticks > 1 else air_before
-            if not air_after <= cutoff < earlier_low:
-                cutoff = round((earlier_low + air_after) / 2, 8)
-            valid = (0 < cutoff and air_after <= cutoff < earlier_low
-                     and (air_after > EPSILON or after.hydro <= EPSILON))
-        if not valid:
+            new_mass = self.water_mass(candidate)
+            gap = abs(target_mass - new_mass)
+            if cutoff is not None and gap + EPSILON < best_gap:
+                chosen = (cutoff, clock, candidate.clone())
+                best_gap = gap
+            crossed_target = new_mass >= target_mass if adding else new_mass <= target_mass
+            if (chosen and crossed_target) or (not adding and index > 0 and air_before == 0 and
+                                               self.phase(self.weather(candidate)[0]) == "Ice sheet"):
+                break
+        if chosen is None:
             return None
+        cutoff, elapsed, projected = chosen
+        state.gases, state.hydro = projected.gases, projected.hydro
+        return cutoff, elapsed
 
-        # Test the stage across the orbit, around the depletion of the surface reservoir,
-        # and at a conservative low-pressure/low-hydro state between the endpoints.
-        depleted = ceil(surface / evaporation)
-        samples = {1, ticks // 2, ticks - 1, ticks}
-        samples.update(tick for tick in (depleted - 1, depleted) if 0 < tick < ticks)
-        minimum = State(state.gases | {self.water: min(vapour, air_after)}, after.hydro)
-        if not self.stays_vapour(minimum) or any(not self.stays_vapour(conditions(tick)) for tick in samples):
-            return None
-        state.gases, state.hydro = after.gases, after.hydro
-        return cutoff, ticks * cycle
-
-    def advance_water(self, state, years):
+    def advance_water(self, state, years, *, measured=False):
         if self.water is None:
             return
-        temperature, pressure, _active = self.weather(state)
+        temperature, pressure, _active = self.measured_weather(state) if measured else self.weather(state)
         phase = self.phase(temperature)
         vapour = state.gases.get(self.water, 0)
         if phase == "Vapour":
-            transfer = -min(state.hydro * WATER_ATM_PER_PERCENT, WATER_TRANSFER_PER_YEAR * years)
+            state.gases[self.water] = vapour + min(state.hydro * WATER_ATM_PER_PERCENT, WATER_TRANSFER_PER_YEAR * years)
+            state.hydro -= (state.gases[self.water] - vapour) / WATER_ATM_PER_PERCENT
+            return
+        if phase == "Liquid":
+            humidity = pressure * state.hydro / 10_000
         else:
-            vapour_target = pressure * state.hydro / 10_000 if phase == "Liquid" else 0
-            if vapour > vapour_target:
-                transfer = min(vapour - vapour_target, WATER_TRANSFER_PER_YEAR * years,
-                               max(0, 100 - state.hydro) * WATER_ATM_PER_PERCENT)
-            else:
-                transfer = -min(vapour_target - vapour, state.hydro * WATER_ATM_PER_PERCENT)
-        state.gases[self.water] = max(0, vapour - transfer)
-        state.hydro = max(0, min(100, state.hydro + transfer / WATER_ATM_PER_PERCENT))
+            humidity = 0
+        condensed = min(max(0, vapour - humidity), WATER_TRANSFER_PER_YEAR * years)
+        state.hydro += condensed / WATER_ATM_PER_PERCENT
+        vapour -= condensed
+        if phase == "Liquid" and state.hydro > 0:
+            humidity = max(0, pressure - condensed) * state.hydro / 10_000
+            evaporated = min(state.hydro * WATER_ATM_PER_PERCENT, max(0, humidity - vapour))
+            state.hydro -= evaporated / WATER_ATM_PER_PERCENT
+            vapour += evaporated
+        state.gases[self.water] = vapour
+
+    def settle_water(self, state):
+        """Forecast the eventual coverage, including an overshooting cutoff."""
+        if self.water is None:
+            return 0
+        initial = state.hydro
+        exposure = max(state.gases.get(self.water, 0), state.hydro * WATER_ATM_PER_PERCENT)
+        interval = max(self.capacity["cycleYears"], exposure / (48 * WATER_TRANSFER_PER_YEAR))
+        for _ in range(52):
+            hydro, vapour = state.hydro, state.gases.get(self.water, 0)
+            self.advance_water(state, interval)
+            if abs(hydro - state.hydro) < EPSILON and abs(vapour - state.gases.get(self.water, 0)) < EPSILON:
+                break
+        return abs(initial - state.hydro) * WATER_ATM_PER_PERCENT / WATER_TRANSFER_PER_YEAR
 
     def gas_work(self, state, gas, target):
         old = state.gases.get(gas, 0)
@@ -525,39 +603,110 @@ class Climate:
         return years
 
 
+def construction_timing(snapshot, settings):
+    minimum = value_or(snapshot.get("constructionCycleSeconds"), 5 * SECONDS_PER_DAY - 1)
+    recent_turn = number(snapshot.get("recentIncrementSeconds"))
+    recent_cycle = number(snapshot.get("actualConstructionTurnSeconds"))
+    chosen_days = settings.get("constructionTurnDays")
+    if chosen_days is not None:
+        turn = round(chosen_days * SECONDS_PER_DAY)
+        source = "planned-turn"
+    elif recent_cycle and recent_cycle > 0:
+        turn = recent_cycle
+        source = "recent-construction"
+    elif recent_turn and recent_turn > 0:
+        turn = recent_turn
+        source = "recent-increment"
+    else:
+        turn = max(1, minimum + 1)
+        source = "minimum-estimate"
+    elapsed = max(0, value_or(snapshot.get("constructionElapsedSeconds"), 0))
+    cycle = turn * max(1, floor(minimum / turn) + 1)
+    until_first = turn * max(1, floor((minimum - elapsed) / turn) + 1)
+    return {
+        "cycleYears": cycle / SECONDS_PER_YEAR,
+        "firstTurnYears": until_first / SECONDS_PER_YEAR,
+        "firstCycleYears": (elapsed + until_first) / SECONDS_PER_YEAR,
+        "constructionTurnDays": turn / SECONDS_PER_DAY,
+        "firstConstructionDays": until_first / SECONDS_PER_DAY,
+        "effectiveConstructionDays": cycle / SECONDS_PER_DAY,
+        "firstConstructionOutputDays": (elapsed + until_first) / SECONDS_PER_DAY,
+        "constructionElapsedSeconds": number(snapshot.get("constructionElapsedSeconds")),
+        "minimumConstructionSeconds": number(snapshot.get("constructionCycleSeconds")),
+        "recentConstructionSeconds": recent_cycle,
+        "constructionTimingSource": source,
+    }
+
+
 def capacity(body, snapshot, settings):
-    colonies = [colony for colony in snapshot.get("colonies", {}).values() if colony.get("bodyId") == body["bodyId"]]
-    actual_ground = sum(value_or(colony.get("groundUnits"), 0) for colony in colonies)
-    actual_orbit = sum(value_or(colony.get("orbitalUnits"), 0) for colony in colonies)
-    effective_ground = sum(value_or(colony.get("groundEffectiveUnits"), value_or(colony.get("groundUnits"), 0))
-                           for colony in colonies)
-    effective_orbit = sum(value_or(colony.get("orbitalEffectiveUnits"), value_or(colony.get("orbitalEstimatedUnits"),
-                          value_or(colony.get("orbitalWorkingUnits"), value_or(colony.get("orbitalUnits"), 0)))) for colony in colonies)
-    ground, orbit = settings["installations"], settings["orbitalModules"]
+    colonies = [colony.copy() for colony in (snapshot.get("colonies") or {}).values()
+                if colony.get("bodyId") == body["bodyId"]]
+    radius = number(body.get("radiusKm"))
+    size = EARTH_SURFACE_KM2 / (4 * AURORA_PI * radius ** 2) if radius and radius > 0 else None
+    tech, speed = number(snapshot.get("rateAtmPerUnitYear")), number(snapshot.get("gameSpeed"))
+    scale = tech * speed * size if None not in (tech, speed, size) else None
+    gases = {gas["gasId"]: gas["name"] for gas in snapshot.get("gases") or ()}
+    water = next((identity for identity, name in gases.items() if name.casefold() in ("water vapour", "water vapor")), None)
+
+    def output(colony):
+        ground = value_or(colony.get("groundEffectiveUnits"), value_or(colony.get("groundEstimatedUnits"),
+                          value_or(colony.get("groundUnits"), 0)))
+        orbit = value_or(colony.get("orbitalEffectiveUnits"), value_or(colony.get("orbitalEstimatedUnits"),
+                         value_or(colony.get("orbitalWorkingUnits"), value_or(colony.get("orbitalUnits"), 0))))
+        return ground, orbit
+
+    operating = None
+    selected = settings.get("operatingColonyId")
+    if selected is not None:
+        operating = next((colony for colony in colonies if colony["colonyId"] == selected), None)
+        if operating is None:
+            raise ArchiveError("selection_invalid", "Select an operating colony on this body.")
+    elif colonies:
+        def priority(colony):
+            units = sum(output(colony))
+            using_water = water is not None and colony.get("gasId") == water and colony.get("action") == "add"
+            return (units <= 0, not using_water, -units, colony["colonyId"])
+        operating = min(colonies, key=priority)
+    source = operating or {}
+    actual_ground = number(source.get("groundUnits")) if operating else 0
+    actual_orbit = number(source.get("orbitalUnits")) if operating else 0
+    effective_ground, effective_orbit = output(source)
+    ground, orbit = settings.get("installations"), settings.get("orbitalModules")
     if ground is not None:
         effective_ground = ground * (effective_ground / actual_ground if actual_ground else 1)
     if orbit is not None:
         effective_orbit = orbit * (effective_orbit / actual_orbit if actual_orbit else 1)
-    surface_ratio = 4 * pi * body["radiusKm"] ** 2 / EARTH_SURFACE_KM2
-    rate = (effective_ground + effective_orbit) * snapshot["rateAtmPerUnitYear"] * snapshot["gameSpeed"] / surface_ratio
-    cycle_seconds = number(snapshot.get("constructionCycleSeconds"))
-    if cycle_seconds is None or cycle_seconds <= 0:
-        cycle_seconds = 5 * 86400
+    rate = (effective_ground + effective_orbit) * scale if scale is not None else None
+    orders = []
+    for colony in colonies:
+        ground_output, orbital_output = output(colony)
+        colony.update(
+            operating=colony is operating,
+            effectiveRateAtmPerYear=(ground_output + orbital_output) * scale if scale is not None else None,
+            groundRateAtmPerYear=ground_output * scale if scale is not None else None,
+            orbitalRateAtmPerYear=orbital_output * scale if scale is not None else None,
+        )
+        gas_id = colony.get("gasId")
+        if gas_id in gases and colony.get("action") in ("add", "remove"):
+            orders.append({"colonyId": colony["colonyId"], "colonyName": colony.get("name"), "gasId": gas_id,
+                           "gas": gases[gas_id], "action": colony["action"], "targetAtm": number(colony.get("targetAtm")),
+                           "operating": colony["operating"]})
 
     def infrastructure(field):
         values = [number(colony.get(field)) for colony in colonies]
         return sum(values) if all(value is not None for value in values) else None
 
-    return {
-        "rate": rate, "installations": ground if ground is not None else actual_ground,
+    return construction_timing(snapshot, settings) | {
+        "rate": rate, "grossRateAtmPerYear": rate, "rateAtmPerUnitYear": tech, "gameSpeed": speed,
+        "surfaceMultiplier": size, "installations": ground if ground is not None else actual_ground,
         "orbitalModules": orbit if orbit is not None else actual_orbit,
         "groundEffectiveUnits": effective_ground, "orbitalEffectiveUnits": effective_orbit,
-        "groundUnavailable": ground is None and any(colony.get("groundUnits") is None for colony in colonies),
-        "orbitalUnavailable": orbit is None and any(colony.get("orbitalUnits") is None for colony in colonies),
-        "groundEstimate": any(colony.get("groundEffectiveUnits") is None for colony in colonies),
-        "orbitalEstimate": any(colony.get("orbitalEffectiveUnits") is None for colony in colonies),
-        "cycleYears": cycle_seconds / SECONDS_PER_YEAR,
-        "infrastructure": infrastructure("infrastructure"), "colonies": colonies,
+        "groundUnavailable": ground is None and actual_ground is None,
+        "orbitalUnavailable": orbit is None and actual_orbit is None,
+        "groundEstimate": operating is not None and source.get("groundEffectiveUnits") is None,
+        "orbitalEstimate": operating is not None and source.get("orbitalEffectiveUnits") is None,
+        "operatingColonyId": source.get("colonyId"), "operatingColonyName": source.get("name"),
+        "infrastructure": infrastructure("infrastructure"), "colonies": colonies, "orders": orders,
     }
 
 
@@ -728,7 +877,7 @@ def date_after(value, years):
         return None
 
 
-def simulate(climate, start, proposed, route, day):
+def simulate(climate, start, proposed, route, day, *, lore):
     state = start.clone()
     elapsed, steps = 0, []
     desired_water = climate.water_mass(proposed)
@@ -758,22 +907,33 @@ def simulate(climate, start, proposed, route, day):
         change = target - water_before
         if climate.water is None or abs(change) <= 0.00001:
             return
-        automatic = climate.hot_water_order(state, target, measured_start=not steps)
-        target_atm, years = automatic if automatic else (0, climate.work_water(state, target))
-        if years > EPSILON:
-            if automatic:
-                dose_completed = target == desired_water
-                mode = {"waterOrderMode": "automatic-pressure"}
-            else:
+        selected_start = not steps
+        automatic = (climate.hot_water_order(state, target, measured_start=selected_start) if lore else
+                     climate.native_water_order(state, target, measured_start=selected_start))
+        if automatic:
+            target_atm, years = automatic
+            dose_completed = target == desired_water
+            mode = {"waterOrderMode": "automatic-pressure"}
+        else:
+            years = climate.work_water(state, target)
+            if lore and years > EPSILON:
+                target_atm = 0
                 mode = {"waterOrderMode": "fleet-message", "fleetMessage": {
                     "delaySeconds": max(1, ceil(years * SECONDS_PER_YEAR)),
                     "etaDate": date_after(day, elapsed + years),
                 }}
-            record(climate.water, "add" if change > 0 else "remove", target_atm, years,
-                   waterTransferAtm=round(abs(climate.water_mass(state) - water_before), 8),
-                   switchHydroPercent=round(state.hydro, 4),
-                   switchWaterVapourAtm=round(state.gases.get(climate.water, 0), 8),
-                   **mode)
+            elif not lore:
+                target_atm = None
+                mode = {"waterOrderMode": "pressure-unavailable", "waterOrderReason":
+                        "No usable pressure cutoff was found for this water stage and construction schedule."}
+                dose_completed = target == desired_water
+            else:
+                return
+        record(climate.water, "add" if change > 0 else "remove", target_atm, years,
+               waterTransferAtm=round(abs(climate.water_mass(state) - water_before), 8),
+               switchHydroPercent=round(state.hydro, 4),
+               switchWaterVapourAtm=round(state.gases.get(climate.water, 0), 8),
+               **mode)
 
     if route == "Water first":
         work_water(desired_water)
@@ -786,17 +946,9 @@ def simulate(climate, start, proposed, route, day):
         record(gas, action, target, years)
     if not dose_completed:
         work_water(desired_water)
-    if climate.water is not None:
-        settle = abs(proposed.hydro - state.hydro) * WATER_ATM_PER_PERCENT / WATER_TRANSFER_PER_YEAR
-        old_hydro = state.hydro
-        if settle > EPSILON:
-            before = state.clone()
-            for _ in range(8):
-                climate.advance_water(state, settle / 8)
-            if abs(state.hydro - proposed.hydro) < abs(old_hydro - proposed.hydro) - EPSILON:
-                record(None, "wait", None, settle)
-            else:
-                state = before
+    settle = climate.settle_water(state)
+    if settle > EPSILON:
+        record(None, "wait", None, settle)
     body = " ".join((climate.body.get("name") or f"Body #{climate.body['bodyId']}").split())
     for index, step in enumerate(steps):
         alarm = step.get("fleetMessage")
@@ -940,6 +1092,10 @@ def target_assessment(metrics, targets, climate, extra=None):
 def plan(body, inputs, request):
     targets = approval(request)
     settings = {key: request_number(request, key, None, 1_000_000) for key in ("installations", "orbitalModules")}
+    settings["constructionTurnDays"] = request_number(request, "constructionTurnDays", None, 3650,
+                                                       minimum=1 / SECONDS_PER_DAY)
+    settings["operatingColonyId"] = request_number(request, "operatingColonyId", None, 2 ** 53 - 1, minimum=1)
+    lore = request.get("loreEnabled") is True
     result = {
         "status": "unavailable", "reached": False, "target": targets, "current": None, "projected": None,
         "steps": [], "years": None, "route": None, "alternatives": [], "effectiveRateAtmPerYear": None,
@@ -949,7 +1105,9 @@ def plan(body, inputs, request):
     }
     species = (inputs or {}).get("species") or {}
     gases = (inputs or {}).get("gases") or []
-    blocked = terraforming_block(body, species)
+    has_colony = "bodyId" in body and any(colony.get("bodyId") == body["bodyId"]
+                                          for colony in ((inputs or {}).get("colonies") or {}).values())
+    blocked = terraforming_block(body, has_colony=has_colony)
 
     def unavailable(message):
         if blocked:
@@ -980,7 +1138,9 @@ def plan(body, inputs, request):
     targets["hydroAutomatic"] = automatic_hydro
     if automatic_hydro:
         permitted = targets["colonyCost"] / max(EPSILON, climate.colonisation_skill)
-        if climate.oxygen:
+        if climate.cannot_colonise:
+            targets["hydroPercent"] = start.hydro
+        elif climate.oxygen:
             targets["hydroPercent"] = max(start.hydro, 20 - 10 * permitted)
         elif climate.breathing in (climate.named.get("ammonia"), climate.named.get("sulphur dioxide")):
             # Their liquid-water limit is the strictest phase constraint.
@@ -990,21 +1150,20 @@ def plan(body, inputs, request):
             targets["hydroPercent"] = start.hydro
         targets["hydroPercent"] = round(targets["hydroPercent"], 6)
     for colony in climate.capacity["colonies"]:
-        if colony.get("speciesId") == species.get("speciesId") and number(colony.get("colonyCost")) is not None:
-            current["recordedColonyCost"] = colony["colonyCost"]
+        saved_cost = number(colony.get("colonyCost"))
+        if colony.get("speciesId") == species.get("speciesId") and saved_cost is not None and saved_cost >= 0:
+            current["recordedColonyCost"] = saved_cost
             break
     rate = climate.capacity["rate"]
     result.update(
         current=current, projected=current_projection, effectiveRateAtmPerYear=round(rate, 10),
         assumptions=[
-            "Estimates compare routes at constant tech and output. Long water forecasts group construction cycles. "
-            "In-game cycle timing can shift the actual dose at an alarm or pressure cutoff.",
-            "Water transfer estimates include surface water and atmospheric vapour. Automatic pressure targets use a modelled hot stage "
-            "that keeps water airborne. A fleet message marks the forecast switch point for other water stages.",
+            "Estimates compare routes at constant tech and output. Interruptions or different turn lengths can shift the water dose.",
+            ("Fleet messages mark the forecast switch point for cold and warm water stages. Stable hot stages use a pressure cutoff."
+             if lore else "Water cutoffs use Aurora's construction updates and may settle above or below the requested coverage."),
             "Future thermal and phase changes are estimates. Check the next sync before switching orders.",
         ],
-        capacity={key: climate.capacity[key] for key in
-                  ("installations", "orbitalModules", "groundEffectiveUnits", "orbitalEffectiveUnits")},
+        capacity=climate.capacity,
     )
     if automatic_hydro:
         result["assumptions"].append(f"Water coverage was left on automatic. The model targets {targets['hydroPercent']:g}% for this colony-cost goal.")
@@ -1022,23 +1181,19 @@ def plan(body, inputs, request):
     if targets["temperatureC"] is not None:
         result["assumptions"].append(f"The model treats temperatures within {TEMPERATURE_TOLERANCE:g} °C of the ideal as meeting that target.")
     if len(climate.capacity["colonies"]) > 1:
-        result["assumptions"].append("The route assumes the body's combined capacity works on the listed gas in each stage.")
-    if any(settings[key] is not None for key in settings):
+        colony_name = climate.capacity["operatingColonyName"] or f"colony #{climate.capacity['operatingColonyId']}"
+        result["assumptions"].append(f"{colony_name} supplies the planned gas changes. Stop any other active projects that share this atmosphere.")
+    if climate.capacity["constructionTimingSource"] == "minimum-estimate" and not lore:
+        result["assumptions"].append("No actual turn length is available from the save. Enter your planned turn length for a closer cutoff forecast.")
+    if any(settings[key] is not None for key in ("installations", "orbitalModules")):
         result["assumptions"].append("Proposed capacity uses current known output modifiers. Where no baseline exists it assumes full staffing and no bonus.")
-    if climate.capacity["groundEstimate"] and climate.capacity["installations"] > 0:
-        result["assumptions"].append("Some ground output modifiers are unavailable. Those installations use nominal capacity until a fuller sync is available.")
-    if climate.capacity["orbitalEstimate"] and climate.capacity["orbitalModules"] > 0:
-        result["assumptions"].append("Orbital output uses the available crew and damage records. Naval admin range bonuses may change it.")
+    if climate.capacity["groundEstimate"] and (climate.capacity["installations"] or 0) > 0:
+        result["assumptions"].append("Some ground output modifiers are unavailable. Ground output uses the available factors.")
+    if climate.capacity["orbitalEstimate"] and (climate.capacity["orbitalModules"] or 0) > 0:
+        result["assumptions"].append("Orbital output uses the available crew, damage and command records.")
     if climate.capacity["groundUnavailable"] or climate.capacity["orbitalUnavailable"]:
         result["assumptions"].append("Some terraforming capacity is unavailable in this save. The schedule uses known units and proposed overrides.")
-    for colony in climate.capacity["colonies"]:
-        gas = climate.gases.get(colony.get("gasId"))
-        target = number(colony.get("targetAtm"))
-        if gas is not None and colony.get("action") in ("add", "remove"):
-            result.setdefault("orders", []).append({
-                "colonyId": colony["colonyId"], "gas": gas["name"], "gasId": gas["gasId"],
-                "action": colony["action"], "targetAtm": target,
-            })
+    result["orders"] = climate.capacity["orders"]
     currently_meets = not score(current, targets)[0]
     already_distinctive = artistic_penalty(current, start, climate, "distinctive") < EPSILON
     if blocked:
@@ -1050,7 +1205,7 @@ def plan(body, inputs, request):
                          "route": "Current atmosphere", "years": 0,
                          "targetAssessment": target_assessment(current, targets, climate)}
     if rate <= 0:
-        message = "There is no active terraforming capacity. Enter proposed installations or orbital modules to compare a future project."
+        message = "The selected colony has no active terraforming capacity. Sync Aurora after assigning facilities or orbital modules."
         return result | {"details": message, "targetAssessment": target_assessment(current, targets, climate, message)}
     if climate.water is None and abs(start.hydro - targets["hydroPercent"]) > HYDRO_TOLERANCE:
         message = "The gas catalogue does not include water vapour, so a change in water coverage cannot be estimated."
@@ -1069,7 +1224,7 @@ def plan(body, inputs, request):
                           candidate, candidate_climate)
     candidates = sorted(best.values(), key=lambda item: item[0])[:12]
     estimates = [
-        (simulate(candidate_climate, start, candidate, route, inputs.get("gameDate")), candidate_climate)
+        (simulate(candidate_climate, start, candidate, route, inputs.get("gameDate"), lore=lore), candidate_climate)
         for _ranking, candidate, candidate_climate in candidates for route in ROUTES
     ]
     if not estimates:
@@ -1077,16 +1232,15 @@ def plan(body, inputs, request):
         return result | {"status": "unreachable", "details": message,
                          "targetAssessment": target_assessment(current, targets, climate, message)}
 
-    prefer_automatic = body["surfaceTemperatureC"] > climate.vapour_threshold and climate.stays_vapour(start)
+    prefer_automatic = lore and body["surfaceTemperatureC"] > climate.vapour_threshold and climate.stays_vapour(start)
 
     def ranking(estimate):
         item, _reference = estimate
         rank = route_rank(item["projected"], targets, item["years"], start, climate)
-        if not prefer_automatic:
-            return rank
-        # Rank after the physical outcome, ahead of speed or any aesthetic tiebreaker.
-        alarms = sum(step.get("waterOrderMode") == "fleet-message" for step in item["steps"])
-        return (*rank[:5], alarms, *rank[5:])
+        unavailable = sum(step.get("waterOrderMode") == "pressure-unavailable" for step in item["steps"])
+        # Among equally suitable routes on hot worlds, keep the native stop preferred ahead of speed.
+        alarms = sum(step.get("waterOrderMode") == "fleet-message" for step in item["steps"]) if prefer_automatic else 0
+        return bool(rank[0] or unavailable), unavailable, *rank[1:5], alarms, *rank[5:]
 
     choice = min(estimates, key=ranking)
     chosen, reference = choice
@@ -1098,13 +1252,21 @@ def plan(body, inputs, request):
     initial = {"route": "Current atmosphere", "years": 0, "steps": [], "projected": current_projection}, climate
     initial_gaps = score(initial[0]["projected"], targets)[1:]
     chosen_gaps = score(chosen["projected"], targets)[1:]
-    if not reached and initial_gaps != chosen_gaps and all(a <= b for a, b in zip(initial_gaps, chosen_gaps)):
+    if not reached and not ranking(choice)[1] and initial_gaps != chosen_gaps and all(a <= b for a, b in zip(initial_gaps, chosen_gaps)):
         chosen, reference = initial
     alternates = [min((estimate for estimate in estimates if estimate[0]["route"] == route), key=ranking)
                   for route in ROUTES]
     assessment = target_assessment(chosen["projected"], targets, reference)
     detail = "Fastest modelled route to the targets."
-    if not reached:
+    unavailable_index = next((index for index, step in enumerate(chosen["steps"])
+                              if step.get("waterOrderMode") == "pressure-unavailable"), None)
+    if unavailable_index is not None:
+        reason = chosen["steps"][unavailable_index]["waterOrderReason"]
+        detail = f"{reason} Enable lore to calculate a fleet-message alarm."
+        assessment["blockingReasons"].insert(0, detail)
+        for step in chosen["steps"][unavailable_index:]:
+            step.update(years=None, cumulativeYears=None, finishDate=None)
+    elif not reached:
         detail = " ".join(assessment["blockingReasons"]) or "The closest modelled plan leaves at least one target unmet."
     elif targets["orbitMode"] == "best-habitability":
         detail = "Modelled compromise with the lowest peak colony cost among routes meeting the targets."
@@ -1112,7 +1274,7 @@ def plan(body, inputs, request):
         detail = "Modelled route that meets the targets while retaining the most compatible native gas."
     elif targets["preference"] == "distinctive":
         detail = "Modelled route to the targets with an alternative buffer mix."
-    elif prefer_automatic and any(step.get("waterOrderMode") == "automatic-pressure" for step in chosen["steps"]):
+    elif any(step.get("waterOrderMode") == "automatic-pressure" for step in chosen["steps"]):
         detail = "Modelled route to the targets with an automatic water pressure cutoff."
     if reference.point != climate.point:
         result["current"] = reference.metrics(start, measured=True)
@@ -1120,10 +1282,12 @@ def plan(body, inputs, request):
             result["current"]["recordedColonyCost"] = saved_cost
     result.update(chosen)
     result.update(
-        status="ready" if reached else "unreachable", reached=reached, years=round(chosen["years"], 5),
+        status="ready" if reached else "unreachable", reached=reached,
+        years=round(chosen["years"], 5) if unavailable_index is None else None,
         details=detail, orbit=orbit_manifest(reference), targetAssessment=assessment,
         alternatives=[
-            {"route": estimate[0]["route"], "years": round(estimate[0]["years"], 5), "reached": not ranking(estimate)[0]}
+            {"route": estimate[0]["route"], "years": round(estimate[0]["years"], 5) if not ranking(estimate)[1] else None,
+             "reached": not ranking(estimate)[0]}
             for estimate in alternates
         ],
     )
