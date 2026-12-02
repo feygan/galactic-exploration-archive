@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.18.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.19.0 interface.
 
 ## Contents
 
@@ -8,6 +8,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Installation and updates](#installation-and-updates)
 - [Campaign setup and sync](#campaign-setup-and-sync)
 - [Dashboard and navigation](#dashboard-and-navigation)
+- [Cartography and Government](#cartography-and-government)
 - [Galaxy map](#galaxy-map)
 - [Route planner](#route-planner)
 - [System Explorer](#system-explorer)
@@ -47,6 +48,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Read the campaign snapshot](#read-the-campaign-snapshot)
   - [Customise the dashboard](#customise-the-dashboard)
   - [Review the latest sync](#review-the-latest-sync)
+- [Cartography and Government](#cartography-and-government)
 - [Galaxy map](#galaxy-map)
   - [Read and navigate the jump network](#read-and-navigate-the-jump-network)
   - [Find and inspect a system or world](#find-and-inspect-a-system-or-world)
@@ -164,6 +166,7 @@ You can set up and use the Archive without an OpenAI account, API key or paid AP
 | Feature | What works without an API key |
 | --- | --- |
 | [Campaign setup and sync](#campaign-setup-and-sync) | Import an Aurora save, refresh it after playing, review changes and customise your dashboard. |
+| [Cartography and Government](#cartography-and-government) | Read local briefings based on the latest synced save and open the systems, sectors, colonies and commanders they highlight. |
 | [Exploration](#galaxy-map) | Browse discovered systems, stars, worlds and moons. Calculate routes from saved jump-point locations, inspect surveys and minerals, and keep notes or map markers. Built-in star and body illustrations are included. |
 | [Colonies](#colonies), [Naval Organisation](#naval-organisation) and [Commanders](#commanders) | Inspect facilities, fleets, orders, ships, classes and personnel. Use the local colony-type suggestion based on the save or set your own type. |
 | [Sectors](#sectors) | Browse regional headquarters, governors, systems and colonies. Shortlist administrators and simulate a sector appointment. Write or import reports, prepare an artwork prompt and import images. |
@@ -266,8 +269,11 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 | Sidebar item | What it opens |
 | --- | --- |
 | **Dashboard** | The current campaign snapshot and widgets that summarise exploration, surveys, events, and work needing attention. |
+| **Cartography** | The exploration briefing and a group for **Galaxy Map** and **System Explorer**. |
 | **Galaxy Map** | The explored jump network, system summaries, map notes and markers, and the route planner. |
 | **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
+| **Government** | The administration briefing and a group for **Sectors**, **Colonies**, and **Commanders**. |
+| **Sectors** | Regional headquarters, sector governors, member systems and colonies, reports and artwork. |
 | **Colonies** | Your civilisation's settlements, outposts, facilities, colony types, reports, and artwork. |
 | **Naval Organisation** | The selected civilisation's command hierarchy, fleets, and orders from the last successful sync. |
 | **Ship Classes** | Designs, reports, and artwork for the selected civilisation's ship classes. By default, this sits under **Naval Organisation**. |
@@ -283,10 +289,10 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 Choose **Reorder navigation** in the sidebar. Drag entries within their level or use the up and down buttons. Choose **Save layout** to apply the order.
 
 1. Enter a **Section name**, such as **Galaxy**, and choose **Add section**.
-2. Use **Move to** beside a page to put it in the new section. For example, move **Galaxy Map** and **System Explorer** to **Galaxy**. Choose **Main sidebar** to move a page back out.
-3. Choose **Save layout**. Click a section name on the sidebar to expand or collapse it. The Archive remembers the layout and which sections are collapsed.
+2. Use **Move to** beside a page to put it in the new section. Choose **Main sidebar** to move a page back out.
+3. Choose **Save layout**. Select a custom section name to expand or collapse it. For **Cartography** and **Government**, select the name to open the landing page or use the arrow beside it to show or hide its pages. The Archive remembers the layout and which sections are collapsed.
 
-**Delete section** returns its pages to the main sidebar. **Reset to default** restores the original layout in the editor. Choose **Save layout** to apply either change. **Cancel** discards your edits.
+**Delete section** returns a custom section's pages to the main sidebar. You can move the two built-in groups and rearrange their pages. **Reset to default** restores the default grouping in the editor. Choose **Save layout** to apply either change. **Cancel** discards your edits.
 
 ### Read the campaign snapshot
 
@@ -313,6 +319,19 @@ When every widget is hidden, select **Choose widgets** on the dashboard to reope
 ### Review the latest sync
 
 Select **Latest sync summary** at the bottom of the sidebar to see what changed since the previous import. Expand the relevant category, such as **Reports needing attention**, to open any linked dossier. See [Read the sync summary](#read-the-sync-summary) for the meaning of each category.
+
+## Cartography and Government
+
+Select **Cartography** or **Government** in the sidebar to open its landing page. Use the arrow beside the name to expand or collapse its pages. Each landing page includes shortcuts to all of its related views, so you can use it even when its sidebar group is collapsed or a page has been moved into a custom folder.
+
+| Landing page | What to look for | Related views |
+| --- | --- | --- |
+| **Cartography** | Discovery and survey figures, recent discoveries and highlights from the known jump network. The briefing puts the state of exploration into words and links to relevant systems. | [Galaxy Map](#galaxy-map) and [System Explorer](#system-explorer) |
+| **Government** | The scale of settlement, regional administration and active personnel. The briefing describes the situation across the civilisation and links to the relevant records. | [Sectors](#sectors), [Colonies](#colonies) and [Commanders](#commanders) |
+
+The briefings are written locally from the selected campaign's latest synced records. The overview flags information the save could not confirm. Save in Aurora and select **Sync** to bring the pages up to date.
+
+When you update, pages at the main level of the sidebar move into their new groups. Pages you placed in custom folders stay there. You can place them differently through **Reorder navigation**.
 
 ## Galaxy map
 

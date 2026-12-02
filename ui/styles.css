@@ -102,7 +102,19 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .nav-section-toggle span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nav-section-toggle svg:last-child { margin-inline-start: auto; }
 .nav-section-toggle[aria-expanded="true"] svg:last-child { transform: rotate(90deg); }
-.nav-section-toggle[data-current-child][aria-expanded="false"] { color: #d9fcff; background: #153042; border-color: #285165; }
+.nav-section-toggle[data-current-child][aria-expanded="false"],
+.nav-group-header:has(.nav-group-disclosure[aria-expanded="false"]) .nav-group-overview[data-current-child] {
+  color: #d9fcff;
+  background: #153042;
+  border-color: #285165;
+}
+.nav-group-header { display: grid; min-width: 0; }
+.nav-group-header-split { grid-template-columns: minmax(0, 1fr) 34px; gap: 2px; }
+.nav-group-overview { min-width: 0; }
+.nav-group-overview svg { flex-shrink: 0; }
+.nav-group-overview span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nav-group-disclosure { justify-content: center; padding-inline: 0; }
+.nav-group-disclosure[aria-expanded="true"] svg { transform: rotate(90deg); }
 .nav-section-pages:not([hidden]) { display: grid; gap: 3px; margin-inline-start: 17px; border-inline-start: 1px solid var(--line); padding-inline-start: 4px; }
 .nav-section-pages .nav-item { min-height: 38px; padding-inline: 7px; gap: 7px; }
 .nav-section-pages .nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -411,6 +423,7 @@ dialog::backdrop { background: #060c15be; }
   .brand { gap: 8px; padding-inline: 1px; }
   .brand > span:last-child { font-size: 13px; }
   .brand-mark { width: 42px; height: 42px; flex-basis: 42px; }
+  .nav-group-overview { gap: 7px; padding-inline: 8px; }
   .campaign-content { max-width: 78%; }
 }
 
@@ -424,6 +437,8 @@ dialog::backdrop { background: #060c15be; }
   .nav-sub-item { margin-inline-start: 0; }
   .nav-section-toggle { gap: 4px; }
   .nav-section-toggle svg:last-child { margin-inline-start: 0; }
+  .nav-group-header-split { grid-template-columns: 1fr; }
+  .nav-group-disclosure { min-height: 25px; }
   .nav-section-pages:not([hidden]) { margin-inline-start: 0; padding-inline-start: 1px; }
   .nav-section-pages .nav-item { width: 42px; padding-inline: 0; }
   .sidebar-footer { justify-items: center; }

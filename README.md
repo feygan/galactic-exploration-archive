@@ -6,14 +6,20 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.18.0**
+**Current release · v2.19.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.18.0/GalacticExplorationArchive-v2.18.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.18.0/GalacticExplorationArchive-v2.18.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.19.0/GalacticExplorationArchive-v2.19.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.19.0/GalacticExplorationArchive-v2.19.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.19.0
+
+- Open **Cartography** for a survey and exploration briefing and shortcuts to **Galaxy Map** and **System Explorer**.
+- Open **Government** for a briefing on regional administration, settlements and serving personnel, alongside **Sectors**, **Colonies** and **Commanders**.
+- Both pages use your latest synced campaign to write short offline briefings and link to the records they cover. [Cartography and Government guide](USER-GUIDE.md#cartography-and-government)
 
 ## New in v2.18.0
 

@@ -1,6 +1,7 @@
 import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, navigationEntryId, navigationLayout,
   reorderNavigation, restoreDialog, setup, sidebar, syncSummary } from './views.js';
 import { createGalaxyView } from './galaxy.js';
+import { createGroupOverviewView } from './group-overviews.js';
 import { createSystemView } from './system.js';
 import { createNavalView } from './naval.js';
 import { createColoniesView } from './colonies.js';
@@ -179,6 +180,7 @@ const reportFiles = {
   printPdf: options => window.archive.printPdf(options),
 };
 const galaxy = createGalaxyView({ request, onOpenSystem: openSystem });
+const groupOverview = createGroupOverviewView({ request, onOpenSection: navigate, onOpenItem: openArchiveItem });
 const system = createSystemView({
   request, onOpenSystem: openSystem, onOpenDossier: openDossier, onBack: openSystemMap, onOpenArtwork: openArtwork,
   onOpenStellarReport: openStellarReport, onOpenColony: openColony, onOpenTerraforming: openTerraforming,
@@ -269,6 +271,7 @@ const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem })
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
 const archiveViews = {
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
+  'cartography-view': groupOverview, 'government-view': groupOverview,
   'naval-view': naval, 'fleet-report-view': fleetReport, 'ship-view': ship, 'ship-report-view': shipReport,
   'ship-class-view': shipClasses, 'ship-class-report-view': shipClassReport,
   'commanders-view': commanders, 'commander-report-view': commanderReport, 'academy-report-view': academyReport,
@@ -640,8 +643,8 @@ function renderExploration(previousMount) {
       'ship-class-report': view.shipClassReportArtworkId, 'sector-report': view.sectorReportArtworkId };
     const narrative = state.settings.dossier;
     component.mount(target, {
-      revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
-      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming', 'sectors'].includes(view.page)
+      revision, group: view.page, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
+      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming', 'sectors', 'cartography', 'government'].includes(view.page)
         ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
       showCivilianShipping: state.settings.naval?.showCivilianShipping === true,
       showEmptyColonies: state.settings.colonies?.showEmptyColonies === true,
@@ -1161,7 +1164,7 @@ function addNavigationSection(name) {
 function deleteNavigationSection(id) {
   const position = view.navigationLayout.findIndex(entry => navigationEntryId(entry) === id);
   const section = view.navigationLayout[position];
-  if (!section || typeof section === 'string') return;
+  if (!section || !/^section-[1-9][0-9]*$/.test(section.id)) return;
   view.navigationLayout.splice(position, 1, ...section.pages);
   renderNavigationMove(navigationEntryId(view.navigationLayout[position] ?? view.navigationLayout.at(-1)), 'navigation-up');
 }

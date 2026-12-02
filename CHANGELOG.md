@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.19.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.19.0)
+
+- **Cartography** groups Galaxy Map and System Explorer. Its landing page brings together survey coverage, discoveries and the jump network.
+- **Government** groups Sectors, Colonies and Commanders. Its landing page summarises regional administration, settlement and personnel.
+- Both landing pages use the synced campaign to write local briefings and link to relevant records. Group names open their landing pages and the arrow beside each name toggles its contents. Existing custom folders and their members are preserved where the new groups are added.
+
+[Cartography and Government guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.19.0/USER-GUIDE.md#cartography-and-government)
+
 ## [v2.18.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.18.0)
 
 - **Sectors** in the sidebar shows synced regional administration and links to member systems, colonies, headquarters and governors.

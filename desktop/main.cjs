@@ -20,6 +20,7 @@ const OPERATIONS = new Set([
   "academyProfiles", "updateAcademy",
   "governorSelection", "appointGovernor",
   "sectors", "sector", "sectorGovernorSelection", "appointSectorGovernor",
+  "groupOverview",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",

@@ -20,6 +20,7 @@ import commander_reports
 import dossier
 import fleet_reports
 import governor_service
+import group_overviews
 import history
 import history_assets
 import naval
@@ -45,6 +46,7 @@ from source import ArchiveError, open_snapshot
 WIDGET_IDS = ("exploration", "survey", "discoveries", "events", "suggestions", "reports", "notifications")
 NAVIGATION_IDS = ("dashboard", "map", "system", "sectors", "colonies", "terraforming", "naval", "ship-class",
                   "commanders", "events", "history", "search", "notifications", "settings")
+NAVIGATION_GROUPS = {"cartography": "Cartography", "government": "Government"}
 EMPTY_STATE = {
     "configured": False, "settings": None, "identity": None, "dashboard": None, "syncSummary": None,
     "eventCategories": history.categories(None), "unreadNotifications": 0,
@@ -131,16 +133,18 @@ def validate_navigation_layout(layout):
             pages.append(entry)
             clean.append(entry)
             continue
-        if (not isinstance(entry, dict) or not isinstance(entry.get("id"), str)
-                or not re.fullmatch(r"section-[1-9][0-9]*", entry["id"]) or entry["id"] in sections
+        section_id = entry.get("id") if isinstance(entry, dict) else None
+        if (not isinstance(section_id, str)
+                or (section_id not in NAVIGATION_GROUPS and not re.fullmatch(r"section-[1-9][0-9]*", section_id))
+                or section_id in sections
                 or not isinstance(entry.get("pages"), list) or type(entry.get("collapsed")) is not bool):
             raise ArchiveError("input_invalid", "Each sidebar section needs a unique identifier, a list of pages and an expand setting.")
-        name = entry.get("name")
+        name = NAVIGATION_GROUPS.get(section_id, entry.get("name"))
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 64:
             raise ArchiveError("input_invalid", "Enter a sidebar section name between 1 and 64 characters.")
-        sections.add(entry["id"])
+        sections.add(section_id)
         pages.extend(entry["pages"])
-        clean.append({"id": entry["id"], "name": name.strip(), "pages": entry["pages"], "collapsed": entry["collapsed"]})
+        clean.append({"id": section_id, "name": name.strip(), "pages": entry["pages"], "collapsed": entry["collapsed"]})
     return clean, validate_navigation_order(pages)
 
 
@@ -472,6 +476,11 @@ class Archive:
         _revision, record = self.read_previous()
         self.require_record(record)
         return colony_data.colonies(record, request)
+
+    def groupOverview(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return group_overviews.overview(record, request)
 
     def sectors(self, request):
         _revision, record = self.read_previous()

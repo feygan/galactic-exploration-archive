@@ -1,6 +1,8 @@
 const iconPaths = {
   archive: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-44 12 12)"/>',
   dashboard: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
+  cartography: '<circle cx="12" cy="12" r="8.5"/><path d="m15.8 8.2-2 5.6-5.6 2 2-5.6 5.6-2ZM12 1.5v2m0 17v2M1.5 12h2m17 0h2"/>',
+  government: '<path d="m3 8 9-5 9 5H3Zm1 12h16M5 16.5h14M7 11v5.5m5-5.5v5.5m5-5.5v5.5"/>',
   map: '<path d="m6 7 6 9m0 0 6-8M6 7l12 1"/><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><circle cx="18.5" cy="7.5" r="2.5"/>',
   system: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v2.5m0 16v2.5M1.5 12H4m16 0h2.5"/>',
   sectors: '<path d="M12 2.5 21 7.7v8.6l-9 5.2-9-5.2V7.7l9-5.2Zm0 5v9m-3.9-6.8 7.8 4.6m0-4.6-7.8 4.6"/>',
@@ -133,6 +135,11 @@ const pages = {
   settings: { title: 'Settings', label: 'Settings', icon: 'settings' },
 };
 
+const navigationGroups = {
+  cartography: { name: 'Cartography', pages: ['map', 'system'] },
+  government: { name: 'Government', pages: ['sectors', 'colonies', 'commanders'] },
+};
+
 function navigationOrder(saved) {
   const order = new Set(Array.isArray(saved) ? saved.filter(id => typeof id === 'string' && Object.hasOwn(pages, id)) : []);
   for (const id of Object.keys(pages)) order.add(id);
@@ -143,9 +150,22 @@ export function navigationEntryId(entry) {
   return typeof entry === 'string' ? entry : entry.id;
 }
 
+function addNavigationGroup(layout, id, spec) {
+  if (layout.some(entry => navigationEntryId(entry) === id)) return layout;
+  const namedSections = layout.filter(entry => typeof entry !== 'string' && entry.name.toLowerCase() === spec.name.toLowerCase());
+  const existing = namedSections.length === 1 ? namedSections[0] : null;
+  const rootMembers = layout.filter(entry => spec.pages.includes(entry));
+  const group = {
+    id, name: spec.name, collapsed: existing?.collapsed ?? false,
+    pages: [...(existing?.pages ?? []), ...rootMembers],
+  };
+  const anchor = existing ?? rootMembers[0];
+  if (!anchor) return [...layout, group];
+  return layout.flatMap(entry => entry === anchor ? [group] : rootMembers.includes(entry) ? [] : [entry]);
+}
+
 export function navigationLayout(settings) {
   const order = navigationOrder(settings?.navigationOrder);
-  if (!Array.isArray(settings?.navigationLayout)) return order;
   const displayed = new Set();
   const sections = new Set();
   function takePage(id) {
@@ -154,17 +174,21 @@ export function navigationLayout(settings) {
     return true;
   }
   const layout = [];
-  for (const entry of settings.navigationLayout) {
+  const saved = Array.isArray(settings?.navigationLayout) ? settings.navigationLayout : [];
+  for (const entry of saved) {
     if (typeof entry === 'string') {
       if (takePage(entry)) layout.push(entry);
-    } else if (typeof entry?.id === 'string' && /^section-[1-9][0-9]*$/.test(entry.id)
-        && !sections.has(entry.id) && typeof entry.name === 'string' && entry.name.trim()) {
+    } else if (typeof entry?.id === 'string' && !sections.has(entry.id)) {
+      const builtIn = Object.hasOwn(navigationGroups, entry.id) ? navigationGroups[entry.id] : null;
+      const customName = !builtIn && typeof entry.name === 'string' && entry.name.trim();
+      if (!builtIn && (!/^section-[1-9][0-9]*$/.test(entry.id) || !customName)) continue;
       sections.add(entry.id);
-      layout.push({ id: entry.id, name: entry.name.trim(), collapsed: entry.collapsed === true,
+      layout.push({ id: entry.id, name: builtIn?.name ?? customName, collapsed: entry.collapsed === true,
         pages: Array.isArray(entry.pages) ? entry.pages.filter(takePage) : [] });
     }
   }
-  return [...layout, ...order.filter(takePage)];
+  const complete = [...layout, ...order.filter(takePage)];
+  return Object.entries(navigationGroups).reduce((result, [id, spec]) => addNavigationGroup(result, id, spec), complete);
 }
 
 function button(action, label, iconName, className = '', attributes = '') {
@@ -228,6 +252,20 @@ export function sidebar(state, page, apiCredits) {
         ${layout.map((entry, index) => {
           if (typeof entry === 'string') return pageLink(entry, layout[index - 1]);
           const label = escapeText(entry.name);
+          if (Object.hasOwn(navigationGroups, entry.id)) {
+            const childActive = entry.pages.includes(page);
+            return `<div class="nav-section">
+              <div class="${entry.pages.length ? 'nav-group-header nav-group-header-split' : 'nav-group-header'}">
+                <button type="button" class="nav-item nav-group-overview" data-action="navigate" data-page="${entry.id}"
+                  aria-label="${label}" title="${label}" ${page === entry.id ? 'aria-current="page"' : ''} ${childActive ? 'data-current-child' : ''}>${icon(entry.id, 19)}<span>${label}</span></button>
+                ${entry.pages.length ? `<button type="button" class="nav-item nav-group-disclosure" data-action="navigation-toggle" data-nav-section="${entry.id}"
+                  aria-label="Toggle ${label} pages" title="Toggle ${label} pages" aria-expanded="${!entry.collapsed}" aria-controls="nav-${entry.id}">${icon('chevron', 14)}</button>` : ''}
+              </div>
+              ${entry.pages.length ? `<div class="nav-section-pages" id="nav-${entry.id}" ${entry.collapsed ? 'hidden' : ''}>
+                ${entry.pages.map((id, position) => pageLink(id, entry.pages[position - 1])).join('')}
+              </div>` : ''}
+            </div>`;
+          }
           return `<div class="nav-section">
             <button type="button" class="nav-item nav-section-toggle" data-action="navigation-toggle" data-nav-section="${entry.id}"
               aria-label="${label}" title="${label}" aria-expanded="${!entry.collapsed}" aria-controls="nav-${entry.id}" ${entry.pages.includes(page) ? 'data-current-child' : ''}>${icon('folder', 19)}<span>${label}</span>${icon('chevron', 13)}</button>
@@ -512,6 +550,8 @@ function pageContent(state, view) {
   switch (view.page) {
     case 'dashboard': return dashboard(state);
     case 'settings': return settingsPage(state, view);
+    case 'cartography': return '<div id="cartography-view" class="exploration-mount"></div>';
+    case 'government': return '<div id="government-view" class="exploration-mount"></div>';
     case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';
     case 'system': return '<div id="system-view" class="exploration-mount"></div>';
     case 'sectors': return '<div id="sectors-view" class="exploration-mount"></div>';
@@ -547,7 +587,7 @@ export function app(state, view) {
     artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork', colony: 'Colony artwork', sector: 'Sector artwork',
       commander: 'Commander artwork', academy: 'Academy artwork', 'ship-class': 'Ship class artwork', terraforming: 'Terraforming artwork' })[view.artworkKind] ?? 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
-    ?? (pages[view.page] ?? pages.dashboard).title;
+    ?? pages[view.page]?.title ?? navigationGroups[view.page]?.name ?? pages.dashboard.title;
   const activePage = { dossier: view.dossierReturn === 'terraforming' ? 'terraforming' : 'system',
     'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
     ship: 'naval', 'ship-report': 'naval', 'colony-report': 'colonies', 'sector-report': 'sectors',
@@ -708,13 +748,14 @@ export function reorderNavigation(layout, busy, error) {
     return entries.map((entry, index) => {
       const id = navigationEntryId(entry);
       const section = typeof entry !== 'string';
+      const builtIn = section && Object.hasOwn(navigationGroups, id);
       const label = section ? entry.name.trim() || 'section' : pages[id].label;
       return `<li class="nav-order-entry">
         <div class="nav-order-row" data-nav-order-id="${id}" data-nav-parent="${parent}" draggable="${!busy}">
-          <span class="nav-order-item-label">${icon('grip', 18)}${section
+          <span class="nav-order-item-label">${icon('grip', 18)}${section && !builtIn
             ? `<input type="text" aria-label="Rename section" value="${escapeText(entry.name)}" maxlength="64" data-action="navigation-rename" data-nav-rename ${disabled}>`
             : `<span>${label}</span>`}</span>
-          ${section ? button('navigation-delete', 'Delete section', '', 'button-text', disabled) : sections.length ? `
+          ${section ? (builtIn ? '' : button('navigation-delete', 'Delete section', '', 'button-text', disabled)) : sections.length ? `
             <label class="nav-order-parent"><span>Move to</span>
               <select data-action="navigation-parent" aria-label="Move ${escapeText(label)} to" ${disabled}>
                 <option value="" ${parent ? '' : 'selected'}>Main sidebar</option>

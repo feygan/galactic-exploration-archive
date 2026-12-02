@@ -179,6 +179,26 @@ class ArchiveTest(unittest.TestCase):
         self.assertNotIn("navigationLayout", flat)
         self.assertEqual(flat["navigationOrder"], list(NAVIGATION_IDS))
 
+    def test_builtin_sidebar_groups_preserve_distinct_landing_ids_and_leaf_order(self):
+        self.archive.setup(self.request)
+        cartography = {"id": "cartography", "name": "Alternate name", "pages": ["system"], "collapsed": True}
+        government = {"id": "government", "name": "Government", "pages": ["sectors", "colonies"], "collapsed": False}
+        custom = {"id": "section-1", "name": "My bookmarks", "pages": ["map", "commanders"], "collapsed": True}
+        tail = [key for key in NAVIGATION_IDS if key not in ("system", "sectors", "colonies", "map", "commanders")]
+        layout = [cartography, tail[0], custom, government, *tail[1:]]
+        expected = [cartography | {"name": "Cartography"}, *layout[1:]]
+        settings = self.archive.settings({"navigationLayout": layout})["settings"]
+        self.assertEqual(settings["navigationLayout"], expected)
+        self.assertEqual(settings["navigationOrder"], ["system", tail[0], "map", "commanders", "sectors", "colonies", *tail[1:]])
+        self.assertEqual(Archive(self.archive.file.parent).state({})["settings"]["navigationLayout"], expected)
+        self.evolve_save()
+        self.assertEqual(self.archive.sync({})["settings"]["navigationLayout"], expected)
+
+        for invalid in ([*layout, "government"], [*layout, government | {"pages": []}],
+                        [cartography | {"pages": ["system", "cartography"]}, *layout[1:]]):
+            with self.subTest(layout=invalid), self.assertRaises(ArchiveError):
+                self.archive.settings({"navigationLayout": invalid})
+
     def test_explorer_builds_multistar_names_and_withholds_hidden_objects(self):
         with closing(sqlite3.connect(self.source)) as source:
             source.executescript("""
