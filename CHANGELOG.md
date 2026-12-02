@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.14.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.14.1)
+
+- Updated the [user guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.14.1/USER-GUIDE.md) included with the Windows packages.
+
 ## [v2.14.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.14.0)
 
 - Sync reads Aurora's event catalogue and imports the available player-visible log across all event types. Choose which exact types appear in the Events inbox while keeping existing event history, reports and review controls.
