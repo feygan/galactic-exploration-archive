@@ -234,24 +234,33 @@ The first import provides a baseline for detecting subsequent changes. An unsucc
 
 Use an `AuroraDB.db` containing one campaign, in the same folder as the running `Aurora.exe`. Open that campaign and the player civilisation selected in the Archive. Keep both apps running.
 
-1. In Aurora, use the calendar button to open the separate **Events** window and leave it open. Check for a **Last Time Increment** entry at the current game time. If needed, run one turn to create that entry.
-2. Click **Save Game** in Aurora and let it finish. Click **Sync** in the Archive. This lets the Archive match the running game to the latest completed save and import.
-3. In the Archive, open **Settings → Aurora autosave** and select **Start autosave**. When the button reads **Stop autosave**, the feature is active. Autosave starts off each time you open the Archive.
+1. Open **Settings → Aurora autosave**, choose one trigger, and select **Save trigger settings**. **Every completed turn** is the default. To change the trigger while autosave is running, stop autosave first.
+2. Keep Aurora’s Tactical Map open. For **Elapsed in-game time** and **Every completed turn**, also open Aurora’s separate **Events** window with the calendar button and leave it open. Check for a **Last Time Increment** entry at the current game time. If needed, run a turn to create it.
+3. Click **Save Game** in Aurora and let it finish. Click **Sync** in the Archive. This lets the Archive match the running game to the latest completed save and import.
+4. Select **Start autosave** in Settings or in the sidebar between **Latest sync summary** and the **API credit estimate**. The Archive remembers your trigger choice. Autosave starts off each time you open the Archive.
 
-#### What happens after a turn
+#### Choose a trigger
 
-The Archive looks for a newer completed increment in Aurora's **Events** window. Any increment length can trigger it, including a turn that ends early or produces no event messages. After Aurora is ready, the Archive requests **Save Game**. Aurora writes the database and rotates its usual backups. Once the Archive confirms the saved game time has advanced, it runs its normal read-only sync from `AuroraDB.db`. If you already saved the completed turn yourself, the Archive can sync that save directly.
+| Trigger | When it saves |
+| --- | --- |
+| **Real-time interval** | After 1 to 1,440 real minutes, even if the in-game clock stayed the same. The first interval starts when you enable autosave. The next starts after the save and sync finish. |
+| **Elapsed in-game time** | At the first completed turn that reaches or passes 1, 5, 10, 30, 90, 180, or 365 in-game days since the last successful sync. With 5 days selected, turns of 2, 2, and 1 day count towards the same interval. |
+| **Every completed turn** | After any newer completed increment in Aurora’s **Events** window, including a turn that ends early or produces no event messages. |
 
-**Expect a short pause between stages.** After the turn finishes there can be a brief delay before Aurora starts saving, and another before the Archive starts syncing. Longer saves and imports take more time. If several increments finish while the Archive is waiting, the next save covers the latest completed increment it can verify.
+When the selected trigger is due and Aurora is ready, the Archive requests **Save Game**. Aurora writes the database and rotates its usual backups. The Archive confirms the save before running its normal read-only sync from `AuroraDB.db`. For the two in-game triggers, if you already saved the completed turn yourself, the Archive can sync that save directly.
 
-The status next to **Sync** opens the autosave settings. Look for **Autosave on**, **Autosave waiting**, **Saving Aurora…** or **Syncing Archive…**. The settings card shows **Last Aurora save** and **Last Archive sync** as separate local times. Use **Latest sync summary** to see what came in.
+**Expect a short pause between stages.** There can be a brief delay before Aurora starts saving and another before the Archive starts syncing. If Aurora is busy when a trigger is due, the Archive waits for **Save Game** to become available. If several increments finish while the Archive is waiting, the next save covers the latest game state it can verify.
+
+The sidebar shows the current autosave status across Archive views. Look for **Autosave on**, **Autosave waiting**, **Saving Aurora…** or **Syncing Archive…**. The status next to **Sync** opens the autosave settings. The settings card shows **Last Aurora save** and **Last Archive sync** as separate local times. Use **Latest sync summary** to see what came in.
 
 #### Stop or troubleshoot autosave
 
-- Choose **Stop autosave** to stop monitoring turns. A save Aurora has already started can finish.
-- If the Archive is **waiting**, check that **Events** is open and let Aurora finish its current work. Close any Aurora dialog that is blocking **Save Game**.
+- Choose **Stop autosave** in the sidebar or Settings to stop monitoring turns. A save Aurora has already started can finish.
+- In **Settings → Aurora autosave**, check **Diagnostics** for the last Windows check, the last live and saved game times read by the Archive, the last completed increment when available, and whether Windows reported **Save Game** as available. When the real-time trigger is active, the card also shows **Next timer save due**. **Last issue** can remain visible after autosave recovers. Compare its time with the last successful save and sync.
+- If the Archive is **waiting**, let Aurora finish its current work. Close any Aurora dialog that is blocking **Save Game**. For either in-game trigger, check that **Events** is open.
 - If the live game time and the saved time differ, the settings card displays both. Save the intended game in Aurora, wait for the save, click **Sync** in the Archive, then start autosave again.
-- Closing or replacing the **Events** window, restarting Aurora, or changing the Archive's database path stops autosave. Reopen the intended game and **Events**, then follow the setup steps again.
+- If Windows temporarily cannot identify the original Aurora game window or the **Events** window required by an in-game trigger, the Archive shows **Autosave waiting** and retries. Autosave resumes when Windows can identify the required windows again.
+- If you restart Aurora, change the Archive's database path, or reopen **Events** while using an in-game trigger, follow the setup steps again. If autosave is still waiting, select **Stop autosave** first.
 - If Aurora saved and automatic sync failed, try **Sync** in the Archive. Check the latest sync summary, then start autosave again.
 
 ### Read the sync summary
