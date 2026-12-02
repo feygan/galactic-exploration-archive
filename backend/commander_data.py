@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import re
 
 from colony_data import colony_sectors, visible_colonies
+from commander_trait_lore import lore_entries
 from naval import organisation, owned_rows, text
 from source import ArchiveError, clean_text, finite_number
 
@@ -335,4 +336,5 @@ def commander(record, request):
     person = directory["records"].get(str(identity))
     if person is None:
         raise ArchiveError("selection_invalid", "The commander is unavailable in the current snapshot.")
-    return stamp | {"commander": person | {"links": list(visible_links(record, person["links"]))}}
+    links = list(visible_links(record, person["links"]))
+    return stamp | {"commander": person | {"links": links, "traitLore": lore_entries(record["campaign"], person, links)}}

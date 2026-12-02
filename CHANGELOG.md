@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.17.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.17.0)
+
+- Commander cards now pair each recorded trait with a short, personalised Archive lore vignette that draws on the person's service and background. Vignettes are available offline.
+
+[Commander backgrounds](https://github.com/feygan/galactic-exploration-archive/blob/v2.17.0/USER-GUIDE.md#read-commander-backgrounds)
+
 ## [v2.16.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.16.0)
 
 - Select or simulate a planetary governor from the colony card. The shortlist uses Aurora's administration requirements, the colony's type and facilities, and candidates' applicable bonuses, experience, local roots and leadership traits.

@@ -77,6 +77,10 @@
 .commander-facts dt { color: var(--muted); }
 .commander-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .commander-traits { padding-left: 18px; color: var(--text); margin: 14px 0 0; display: grid; gap: 6px; font-size: 13px; }
+.commander-traits-with-lore { list-style: none; padding: 0; gap: 10px; }
+.commander-traits-with-lore li + li { border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.commander-traits-with-lore strong, .commander-traits-with-lore p { overflow-wrap: anywhere; }
+.commander-traits-with-lore p { margin: 4px 0 0; color: var(--muted); line-height: 1.5; }
 .commander-medals, .commander-timeline { padding: 0; margin: 9px 0 0; list-style: none; font-size: 13px; }
 .commander-medals li, .commander-timeline li { display: flex; gap: 9px; padding-block: 8px; align-items: baseline; }
 .commander-medals li + li, .commander-timeline li + li { border-top: 1px solid var(--line-soft); }

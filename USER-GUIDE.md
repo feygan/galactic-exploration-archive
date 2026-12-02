@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.16.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.17.0 interface.
 
 ## Contents
 
@@ -549,6 +549,8 @@ Select a named commander on a naval command, fleet, or ship, or a governor on a 
 The first Sync after updating fills in origins for existing personnel. Later syncs do the same for newcomers. **Graduation world** follows Aurora's recorded education colony, with the academy name shown where available. **Homeworld** in the lore section is an Archive-created origin from inhabited colonies in your civilisation. The selection gives bigger communities more weight and takes dated evidence into account where available.
 
 The Archive keeps the chosen homeworld across syncs. It waits for a suitable inhabited colony when the synced evidence offers none. The short biography uses the available graduation, posting and trait information. A recorded local posting carries more weight in governor selection than an invented homeworld connection. A trait relevant to the work can add up to five points to a score out of 100. Personal details can inform the story. The background and appointment scores work without an API key.
+
+Open a commander's **Traits** card to see each recorded trait and its **Archive lore** vignette. The text imagines a personal habit, preference or way of working and uses the commander's service and background where available. The vignette is fictional and generated locally when you open the card.
 
 ### Create personnel reports and portraits
 

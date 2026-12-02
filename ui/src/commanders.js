@@ -111,6 +111,21 @@ function origins(profile) {
   ]) + (origin?.biography ? '<p class="commander-muted">' + escape(origin.biography) + '</p>' : '');
 }
 
+function traits(profile) {
+  const names = profile.traits ?? [];
+  if (!names.length) return '';
+  const lore = new Map((profile.traitLore ?? []).filter(item => typeof item?.narrative === 'string' && item.narrative.trim())
+    .map(item => [item.trait, item.narrative]));
+  const hasLore = names.some(name => lore.has(name));
+  return (hasLore ? '<p class="commander-muted">Trait names come from Aurora. The vignettes are Archive lore.</p>' : '')
+    + '<ul class="commander-traits' + (hasLore ? ' commander-traits-with-lore' : '') + '">'
+    + names.map(name => {
+      const narrative = lore.get(name);
+      return '<li><strong>' + escape(name) + '</strong>'
+        + (narrative ? '<p>' + escape(narrative) + '</p>' : '') + '</li>';
+    }).join('') + '</ul>';
+}
+
 function commanderCard(record) {
   const profile = record.commander;
   const branch = branches.get(profile.branch);
@@ -136,8 +151,7 @@ function commanderCard(record) {
     ]) + postingButtons, 'No service details were recorded.')
     + card('Origins and backstory', 'system', origins(profile), 'No origin details are available.')
     + card('Skills and bonuses', 'sliders', facts((profile.skills ?? []).map(skill => [skill.name, skillValue(skill)])), 'No skills were recorded.')
-    + card('Traits', 'search', profile.traits?.length ? '<ul class="commander-traits">' + profile.traits.map(trait => '<li>'
-      + escape(trait) + '</li>').join('') + '</ul>' : '', 'No traits were recorded.')
+    + card('Traits', 'search', traits(profile), 'No traits were recorded.')
     + card('Medals', 'shield', medals(profile.medals ?? []), 'No medals were recorded.')
     + card('Career history', 'history', timeline(profile.timeline ?? []), 'No career entries were recorded.', true)
     + '</div></article>';
