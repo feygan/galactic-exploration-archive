@@ -1099,6 +1099,7 @@ class AuroraSnapshot:
         return events
 
     def read_campaign(self, game_id, race_id):
+        from academy_data import read_academy_directory
         from colony_data import read_colony_directory
         from commander_data import read_commander_directory
         from discovery_evidence import build_discovery_evidence
@@ -1135,5 +1136,6 @@ class AuroraSnapshot:
         campaign["naval"] = read_naval_snapshot(self, game_id, race_id, systems, bodies)
         campaign["shipDetails"] = read_ship_snapshot(self, game_id, race_id, game["StartYear"], campaign["naval"])
         campaign["commanderDirectory"] = read_commander_directory(self, game, race_id, campaign)
+        campaign["academyDirectory"] = read_academy_directory(self, game, race_id, campaign)
         campaign["terraforming"] = read_terraforming(self, game_id, race_id, campaign)
         return campaign

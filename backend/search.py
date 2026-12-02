@@ -191,6 +191,7 @@ def stellar_candidates(conn, record):
 
 
 def record_report_candidates(conn, record):
+    import academy_reports
     import colony_reports
     import commander_reports
     import fleet_reports
@@ -203,6 +204,7 @@ def record_report_candidates(conn, record):
         ("colony", "colony", "Colony report", colony_reports),
         ("ship-class", "class", "Ship class report", ship_class_reports),
         ("commander", "commander", "Commander report", commander_reports),
+        ("academy", "academy", "Academy dossier", academy_reports),
     ):
         subject_id = noun + "Id"
         for report in module.visible_reports(conn, record):

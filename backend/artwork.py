@@ -5,6 +5,7 @@ import json
 import re
 from typing import NamedTuple
 
+import academy_artwork
 import colony_artwork
 import commander_artwork
 from creative_choices import options, selected
@@ -34,10 +35,11 @@ STYLES = {
     },
 }
 REPORT_GALLERIES = {"fleet": fleet_artwork, "ship": ship_artwork, "ship-class": ship_class_artwork,
-                    "colony": colony_artwork, "commander": commander_artwork}
+                    "colony": colony_artwork, "commander": commander_artwork, "academy": academy_artwork}
 FRANCHISE_GALLERIES = REPORT_GALLERIES | {"event": event_artwork, "terraforming": terraforming_artwork}
 THEME_GALLERIES = {"event": event_artwork, "fleet": fleet_artwork, "commander": commander_artwork,
-                   "ship": ship_artwork, "ship-class": ship_artwork, "terraforming": terraforming_artwork}
+                   "ship": ship_artwork, "ship-class": ship_artwork, "terraforming": terraforming_artwork,
+                   "academy": academy_artwork}
 SHIP_GALLERIES = ("ship", "ship-class")
 ALLOWED_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
 
@@ -214,6 +216,11 @@ def gallery_brief(conn, record, request, style, theme, visual_style, selection=N
     gallery = REPORT_GALLERIES[target_kind]
     if selection is None:
         selection = gallery.target(conn, record, target_id)
+    if target_kind == "academy":
+        prepared, source = gallery.prepared_prompt(
+            conn, record, selection, style, source_id, theme=theme, visual_direction=direction,
+        )
+        return ImageBrief(prepared, source)
     if target_kind == "commander":
         prepared, source, portrait = gallery.prepared_prompt(
             conn, record, selection, style, source_id, theme=theme, visual_direction=direction, include_inputs=include_inputs,
@@ -313,6 +320,8 @@ def prepare_import(conn, record, request):
         asset["details"]["colonyArtworkTarget"] = colony_artwork.summary_label(detail)
     elif identity[2] == "commander":
         asset["details"]["commanderArtworkTarget"] = commander_artwork.summary_label(detail)
+    elif identity[2] == "academy":
+        asset["details"]["academyArtworkTarget"] = academy_artwork.summary_label(detail)
     elif identity[2] == "terraforming":
         asset["details"]["settings"].update(terraforming_artwork.import_context(record, request, detail["gameDate"]))
     return identity, asset
@@ -431,6 +440,8 @@ def prepare_generation(conn, record, request):
         asset["details"]["shipClassArtworkTarget"] = ship_class_artwork.summary_label(detail)
     elif target_kind == "colony":
         asset["details"]["colonyArtworkTarget"] = colony_artwork.summary_label(detail)
+    elif target_kind == "academy":
+        asset["details"]["academyArtworkTarget"] = academy_artwork.summary_label(detail)
     elif target_kind == "commander":
         asset["details"]["commanderArtworkTarget"] = (
             source_report["artworkTarget"] if source_report else commander_artwork.summary_label(detail)

@@ -526,6 +526,7 @@ function pageContent(state, view) {
     case 'colony-report': return '<div id="colony-report-view" class="exploration-mount"></div>';
     case 'commanders': return '<div id="commanders-view" class="exploration-mount"></div>';
     case 'commander-report': return '<div id="commander-report-view" class="exploration-mount"></div>';
+    case 'academy-report': return '<div id="academy-report-view" class="exploration-mount"></div>';
     case 'ship-class': return '<div id="ship-class-view" class="exploration-mount"></div>';
     case 'ship-class-report': return '<div id="ship-class-report-view" class="exploration-mount"></div>';
     case 'search': return '<div id="search-view" class="exploration-mount"></div>';
@@ -538,17 +539,17 @@ function pageContent(state, view) {
 export function app(state, view) {
   const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', 'fleet-report': 'Fleet report',
     ship: 'Ship details', 'ship-report': 'Ship report', 'colony-report': 'Colony report',
-    'commander-report': 'Commander report', 'ship-class-report': 'Ship class report',
+    'commander-report': 'Commander report', 'academy-report': 'Academy dossier', 'ship-class-report': 'Ship class report',
     artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork', colony: 'Colony artwork',
-      commander: 'Commander artwork', 'ship-class': 'Ship class artwork', terraforming: 'Terraforming artwork' })[view.artworkKind] ?? 'Archive artwork',
+      commander: 'Commander artwork', academy: 'Academy artwork', 'ship-class': 'Ship class artwork', terraforming: 'Terraforming artwork' })[view.artworkKind] ?? 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? (pages[view.page] ?? pages.dashboard).title;
   const activePage = { dossier: view.dossierReturn === 'terraforming' ? 'terraforming' : 'system',
     'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
     ship: 'naval', 'ship-report': 'naval', 'colony-report': 'colonies',
-    'commander-report': 'commanders', 'ship-class-report': 'ship-class',
+    'commander-report': 'commanders', 'academy-report': 'commanders', 'ship-class-report': 'ship-class',
     artwork: ({ event: 'events', fleet: 'naval', ship: 'naval', colony: 'colonies',
-      commander: 'commanders', 'ship-class': 'ship-class', terraforming: 'terraforming' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
+      commander: 'commanders', academy: 'commanders', 'ship-class': 'ship-class', terraforming: 'terraforming' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
     ${sidebar(state, activePage, view.apiCredits)}
     <main class="main">

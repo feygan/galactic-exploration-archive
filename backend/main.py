@@ -21,6 +21,7 @@ OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "naval", "shipDetail", "route", "mapSettings",
     "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
     "terraforming", "calculateTerraforming", "createTerraformingReport",
+    "academyProfiles", "updateAcademy",
     "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "reportEditor", "saveManualReport", "importManualReport",
@@ -33,6 +34,7 @@ OPERATIONS = (
     "colonyReport", "generateColonyReport", "colonyReportFile", "deleteColonyReport", "renameColonyReport",
     "shipClassReport", "generateShipClassReport", "shipClassReportFile", "deleteShipClassReport", "renameShipClassReport",
     "commanderReport", "generateCommanderReport", "commanderReportFile", "deleteCommanderReport", "renameCommanderReport",
+    "academyReport", "generateAcademyReport", "academyReportFile", "deleteAcademyReport", "renameAcademyReport",
     "search", "eventNote", "notifications", "notificationAction",
     "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork", "recordArtworkFile",
     "renameRecordArtwork", "deleteRecordArtwork",
@@ -43,7 +45,7 @@ OPERATIONS = (
 ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport",
                     "generateFleetReport", "generateShipReport", "generateColonyReport", "suggestColonyType",
                     "generateShipClassReport", "generateCommanderReport", "generateArtwork", "generateRecordArtwork",
-                    "createTerraformingReport"}
+                    "createTerraformingReport", "generateAcademyReport"}
 
 
 def log_error(data_dir, operation, error):

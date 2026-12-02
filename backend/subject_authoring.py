@@ -2,6 +2,8 @@
 
 import json
 
+import academy_reports
+import academy_story
 import artwork
 import branding
 import colony_reports
@@ -28,6 +30,7 @@ SUBJECTS = {
     "ship-class": (ship_class_reports, ship_class_story, "class", "military"),
     "colony": (colony_reports, colony_story, "colony", "colonial"),
     "commander": (commander_reports, commander_story, "commander", "colonial"),
+    "academy": (academy_reports, academy_story, "academy", "colonial"),
 }
 
 
@@ -119,8 +122,8 @@ def prepare(conn, record, request, *, fields, imported=None):
 
     if kind == "stellar":
         category = "exploration"
-    elif kind == "commander":
-        category = commander_reports.classification(original["evidence"] if original else target)
+    elif kind in ("commander", "academy"):
+        category = module.classification(original["evidence"] if original else target)
     else:
         category = SUBJECTS[kind][3]
     conn.rollback()

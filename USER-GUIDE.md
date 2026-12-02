@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.14.1 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.15.0 interface.
 
 ## Contents
 
@@ -82,6 +82,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Commanders](#commanders)
   - [Browse personnel and assignments](#browse-personnel-and-assignments)
   - [Create personnel reports and portraits](#create-personnel-reports-and-portraits)
+  - [Manage academies and simulate appointments](#manage-academies-and-simulate-appointments)
 - [Notes and map markers](#notes-and-map-markers)
   - [Create or edit a system note](#create-or-edit-a-system-note)
   - [Keep a note on a specific world](#keep-a-note-on-a-specific-world)
@@ -158,6 +159,7 @@ You can set up and use the Archive without an OpenAI account, API key or paid AP
 | [Campaign setup and sync](#campaign-setup-and-sync) | Import an Aurora save, refresh it after playing, review changes and customise your dashboard. |
 | [Exploration](#galaxy-map) | Browse discovered systems, stars, worlds and moons. Calculate routes from saved jump-point locations, inspect surveys and minerals, and keep notes or map markers. Built-in star and body illustrations are included. |
 | [Colonies](#colonies), [Naval Organisation](#naval-organisation) and [Commanders](#commanders) | Inspect facilities, fleets, orders, ships, classes and personnel. Use the local colony-type suggestion based on the save or set your own type. |
+| [Academy commandants](#manage-academies-and-simulate-appointments) | Name and classify academies, simulate an appointment from serving personnel, and save its story. Academy dossiers support offline writing, and academy galleries support image imports and prompt preparation. |
 | [Events](#events) and [Historical Archive](#historical-archive) | Review imported events and suggestions, follow discoveries and milestones, revisit saved maps and search your campaign. |
 | [Terraforming Assistant](#terraforming-assistant) | Calculate colony costs, gas and water orders, capacity and completion forecasts. Enable lore for fleet alarm instructions and engineering reports you can create locally. |
 | [Reports and dossiers](#reports-and-dossiers) | Generate reports and surveys using the built-in writing templates. Write, edit or import reports, attach saved artwork, and view, print or export PDF and JSON files where available. |
@@ -536,6 +538,19 @@ The portrait prompt uses the age from the selected personnel snapshot or saved r
 
 When a governor has a recorded colony or a sector commander has a confirmed headquarters, the portrait uses the setting of that world. The local terrain, atmosphere, and survey evidence guide any exterior seen through a window. The Archive sends suitable saved artwork from the matching colony as an environmental reference when available. An enclosed interior is used when the exterior cannot be established for the selected date.
 
+### Manage academies and simulate appointments
+
+Save in Aurora and select **Sync** after updating the Archive. Open **Commanders → Academies**. The Archive lists one card for each colony in your civilisation with academy installations, including colonies with no residents. The card shows the installation count and the commandant recorded by Aurora, where available. Aurora has one commandant posting per colony, even when that colony has several installations.
+
+1. Select **Academy type** and enter an **Academy name**, then choose **Save academy**. The name from the save is used initially where available.
+2. Open **Name generator** if you want a suggestion. Choose **Name source** to blend local and imagined elements, use a recorded place name, or invent a name. Choose **Character** and **Institution** to set the tone and title. **Generate name** saves the suggestion. It can draw on the colony, body, system, or known landmarks on supported Solar System worlds.
+3. Choose **Simulate appointment**. A Military academy considers naval officers, a Science academy considers scientists, and a Civic academy considers administrators. Candidates must be active, currently assigned, and meet the game's commandant rank or rating requirement for that colony's installation count. The first two tiers of naval administration, all sector governors, and the governors of the three largest governed colonies by population are protected. Equal populations are ordered by colony ID. Existing Aurora commandants and people already selected for another academy in the simulation are kept in those roles.
+4. Read the **Latest simulated appointment** for the selection, previous posting, reasons and in-universe account. The shortlist weighs qualifications, years in service, relevant skills and medals where available. With a choice of candidates, a new simulation can select a different person. If there are no eligible candidates, the existing simulated appointment stays in place.
+
+The naming and selection tools run offline. The academy type, name and simulated appointment live in the Archive. To apply an appointment in the game, assign the selected person in Aurora and then save and sync to see the new Aurora commandant on the card.
+
+Choose **Academy reports** for the dossier, with offline and hosted writing, manual editing, imports and exports. **Academy artwork** opens the gallery. You can import images and prepare prompts without an API key. Generating an image within the app uses OpenAI.
+
 ## Notes and map markers
 
 ### Create or edit a system note
@@ -568,6 +583,7 @@ A report turns information from the last successful **Sync** into a document you
 | Ship class report | In **Ship classes**, select a design and choose **Class reports**. | The ship design's role, specifications, and fitted components. |
 | Colony report | In **Colonies**, select a site and choose **Colony reports**. | The colony's location, population, active type, and recorded facilities. |
 | Commander report | In **Commanders**, select a person and choose **Commander reports**. | A personnel profile covering recorded service, postings, and other known details. |
+| Academy dossier | In **Commanders → Academies**, choose **Academy reports** on the academy card. | The academy's role, location, known commandant and any simulated appointment story. |
 | Event report | In **Events**, select an event and choose **Generate report** or **Open reports**. | An in-universe account of one recorded event or archive observation, with the supported evidence and its dates. |
 
 ### Write, edit and import reports
@@ -709,6 +725,7 @@ The Archive keeps separate galleries for its report subjects. Without an API key
 | Fleet or subfleet | Open the fleet report and choose **Fleet artwork**. |
 | Individual ship | Select a ship in **Ship roster** and open **Ship artwork**. You can also open it from a ship report. |
 | Colony | Select a site in **Colonies** and open **Colony artwork**, or open it from a colony report. |
+| Academy | In **Commanders → Academies**, choose **Academy artwork**, or open it from the academy dossier. |
 
 The dedicated galleries provide a **Back** button to return to the record or report you came from. Where the gallery provides a system link, use it to inspect the associated location.
 

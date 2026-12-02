@@ -104,9 +104,9 @@ function presetLabels(record, report) {
 
 function overview(target, subject) {
   const when = date(target.gameDate, true);
-  const title = label(subject) + ' report';
+  const title = subject === 'academy' ? 'Academy dossier' : label(subject) + ' report';
   const category = subject === 'event' ? target.categoryLabel || label(target.kind) || 'Event' : title;
-  const location = subject === 'colony' ? target.bodyName || target.systemName : target.systemName;
+  const location = ['colony', 'academy'].includes(subject) ? target.bodyName || target.systemName : target.systemName;
   const summary = target.summary || (subject === 'colony' ? target.colonyType : '');
   const system = Number.isSafeInteger(target.systemId) && subject !== 'system'
     ? button('system', escape(location || 'Open system'), 'system') : '';
@@ -314,6 +314,20 @@ const commanderView = {
   illustrateArchived: true,
 };
 
+const academyView = {
+  reportKind: 'academy',
+  read: 'academyReport',
+  generate: 'generateAcademyReport',
+  rename: 'renameAcademyReport',
+  remove: 'deleteAcademyReport',
+  identity: ({ academyId }) => ({ academyId }),
+  target: record => record.target,
+  subject: () => 'academy',
+  artwork: ({ academyId }) => ['academy', academyId],
+  illustratedRevisions: true,
+  illustrateArchived: true,
+};
+
 const shipClassView = {
   reportKind: 'ship-class',
   read: 'shipClassReport',
@@ -330,6 +344,10 @@ const shipClassView = {
 
 export function createCommanderReportView(callbacks) {
   return createReportView(callbacks, commanderView);
+}
+
+export function createAcademyReportView(callbacks) {
+  return createReportView(callbacks, academyView);
 }
 
 export function createShipClassReportView(callbacks) {
@@ -840,7 +858,7 @@ function createReportView({
     switch (action) {
       case 'system': {
         const target = configuration.target(record);
-        if (subject() === 'colony') onOpenSystem?.(target.systemId, target.bodyId);
+        if (['colony', 'academy'].includes(subject())) onOpenSystem?.(target.systemId, target.bodyId);
         else onOpenSystem?.(target.systemId);
         break;
       }

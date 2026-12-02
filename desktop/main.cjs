@@ -17,6 +17,7 @@ const OPERATIONS = new Set([
   "galaxy", "system", "naval", "shipDetail", "mapSettings", "route", "dossier", "dossierPrompt",
   "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
   "terraforming", "calculateTerraforming", "createTerraformingReport",
+  "academyProfiles", "updateAcademy",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",
@@ -28,6 +29,7 @@ const OPERATIONS = new Set([
   "colonyReport", "generateColonyReport", "deleteColonyReport", "renameColonyReport",
   "shipClassReport", "generateShipClassReport", "deleteShipClassReport", "renameShipClassReport",
   "commanderReport", "generateCommanderReport", "deleteCommanderReport", "renameCommanderReport",
+  "academyReport", "generateAcademyReport", "deleteAcademyReport", "renameAcademyReport",
   "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
   "apiCreditBalance", "saveApiCreditBalance",
@@ -38,12 +40,12 @@ const OPERATIONS = new Set([
 const LONG_OPERATIONS = new Set([
   "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport",
   "generateShipReport", "generateColonyReport", "generateShipClassReport", "generateCommanderReport", "suggestColonyType", "generateRecordArtwork",
-  "saveManualReport", "importManualReport", "createTerraformingReport",
+  "saveManualReport", "importManualReport", "createTerraformingReport", "generateAcademyReport",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
   "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteFleetReport", "deleteShipReport",
-  "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteArtwork", "deleteRecordArtwork",
+  "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteAcademyReport", "deleteArtwork", "deleteRecordArtwork",
 ]);
 const IMPORT_OPERATIONS = new Map([
   ["importDossier", "report"], ["importManualReport", "manual-report"],
@@ -255,6 +257,7 @@ async function artifact(dataDirectory, query) {
   const id = value => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/.test(value);
   const fleetId = value => typeof value === "string" && /^(?:fleet|subfleet):[0-9]{1,19}$/.test(value);
   const recordId = value => Number.isSafeInteger(value) && value > 0;
+  const academyId = value => typeof value === "string" && /^[1-9][0-9]{0,15}$/.test(value) && recordId(Number(value));
   if (!query || !id(query.fileId)) {
     throw new Error("Choose a file belonging to this archive record.");
   }
@@ -262,7 +265,8 @@ async function artifact(dataDirectory, query) {
   if (Object.hasOwn(query, "targetKind")) {
     const validTarget = (["system", "star"].includes(query.targetKind) && Number.isSafeInteger(query.targetId)) ||
       (query.targetKind === "event" && id(query.targetId)) || (query.targetKind === "fleet" && fleetId(query.targetId)) ||
-      (["ship", "colony", "ship-class", "commander", "terraforming"].includes(query.targetKind) && recordId(query.targetId));
+      (["ship", "colony", "ship-class", "commander", "terraforming"].includes(query.targetKind) && recordId(query.targetId)) ||
+      (query.targetKind === "academy" && academyId(query.targetId));
     if (!validTarget) {
       throw new Error("Choose a file belonging to this archive record.");
     }
@@ -276,6 +280,10 @@ async function artifact(dataDirectory, query) {
     if (!recordId(query.commanderId)) throw new Error("Choose a file belonging to this commander.");
     operation = "commanderReportFile";
     scope = { commanderId: query.commanderId };
+  } else if (Object.hasOwn(query, "academyId")) {
+    if (!academyId(query.academyId)) throw new Error("Choose a file belonging to this academy.");
+    operation = "academyReportFile";
+    scope = { academyId: query.academyId };
   } else if (Object.hasOwn(query, "colonyId")) {
     if (!recordId(query.colonyId)) throw new Error("Choose a file belonging to this colony.");
     operation = "colonyReportFile";

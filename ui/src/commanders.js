@@ -1,4 +1,5 @@
 import { escapeText as escape, icon } from './views.js';
+import { createAcademiesView } from './academies.js';
 
 const branches = new Map([
   ['naval', 'Naval Commanders'], ['ground', 'Ground Force Commanders'],
@@ -132,8 +133,14 @@ function commanderCard(record) {
     + '</div></article>';
 }
 
-export function createCommandersView({ request, onSelect, onOpenReport, onOpenArtwork, onOpenPosting }) {
-  let root, people, list, detail, profile, selected, revision, campaignKey;
+export function createCommandersView({
+  request, onSelect, onOpenReport, onOpenArtwork, onOpenPosting, onOpenAcademyReport, onOpenCommander,
+}) {
+  const academies = createAcademiesView({
+    request, onOpenReport: onOpenAcademyReport, onOpenArtwork, onOpenCommander,
+  });
+  let root, panel, people, list, detail, profile, selected, revision, campaignKey;
+  let section = 'personnel';
   let indexSequence = 0;
   let profileSequence = 0;
   let query = '';
@@ -202,27 +209,27 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
 
   async function load(revealCommander = false) {
     const token = ++indexSequence;
-    root.innerHTML = message('Loading commanders', 'Reading the latest personnel snapshot.');
+    panel.innerHTML = message('Loading commanders', 'Reading the latest personnel snapshot.');
     try {
       const result = await request('commanders', { includeFormer: true });
       if (token !== indexSequence) return;
       if (result.status === 'syncRequired') {
-        root.innerHTML = message('Awaiting commander sync', 'Save your game in Aurora, then select Sync to import the personnel directory.');
+        panel.innerHTML = message('Awaiting commander sync', 'Save your game in Aurora, then select Sync to import the personnel directory.');
         return;
       }
       if (result.status !== 'ready') {
-        root.innerHTML = message('Personnel data unavailable', 'The synced save has no supported personnel directory.');
+        panel.innerHTML = message('Personnel data unavailable', 'The synced save has no supported personnel directory.');
         return;
       }
       people = (result.commanders ?? []).filter(person => validId(person.commanderId))
         .sort((left, right) => order.compare(left.name, right.name));
       if (!people.length) {
-        root.innerHTML = message('No commanders available', 'The synced save has no personnel records to display.');
+        panel.innerHTML = message('No commanders available', 'The synced save has no personnel records to display.');
         return;
       }
       const selectedPerson = people.find(person => person.commanderId === selected);
       if (revealCommander && selectedPerson && groupFor(selectedPerson) === 'retired') branch = 'retired';
-      root.innerHTML = (result.gameDate ? '<p class="commander-snapshot">' + icon('history', 16)
+      panel.innerHTML = (result.gameDate ? '<p class="commander-snapshot">' + icon('history', 16)
         + ' Snapshot dated ' + escape(date(result.gameDate)) + '</p>' : '')
         + '<div class="commander-layout"><section class="widget commander-directory" aria-labelledby="commander-directory-heading">'
         + '<div class="widget-header">' + icon('commanders', 18) + '<h2 id="commander-directory-heading">Personnel directory</h2></div>'
@@ -232,15 +239,15 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
         + '<option value="">All active branches</option>' + [...branches].map(([key, label]) => '<option value="' + key + '"'
           + (key === branch ? ' selected' : '') + '>' + escape(label) + '</option>').join('') + '</select></label></div>'
         + '<div class="commander-directory-list" data-commanders-list></div></section><div data-commanders-detail></div></div>';
-      list = root.querySelector('[data-commanders-list]');
-      detail = root.querySelector('[data-commanders-detail]');
+      list = panel.querySelector('[data-commanders-list]');
+      detail = panel.querySelector('[data-commanders-detail]');
       if (selectedPerson && (groupFor(selectedPerson) === 'retired') === (branch === 'retired')) void select(selected);
       else {
         clearSelection();
         drawDirectory();
       }
     } catch (error) {
-      if (token === indexSequence) root.innerHTML = message('Unable to load commanders',
+      if (token === indexSequence) panel.innerHTML = message('Unable to load commanders',
         error?.message || 'The Archive could not read the personnel directory.', 'retry-directory');
     }
   }
@@ -257,7 +264,24 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
     drawDirectory();
   }
 
+  function showSection(next, revealCommander = false) {
+    indexSequence++;
+    profileSequence++;
+    academies.unmount();
+    section = next;
+    root.querySelectorAll('[data-commanders-section]').forEach(control => {
+      control.setAttribute('aria-pressed', String(control.dataset.commandersSection === section));
+    });
+    if (section === 'academies') academies.mount(panel);
+    else void load(revealCommander);
+  }
+
   function click(event) {
+    const next = event.target.closest('[data-commanders-section]')?.dataset.commandersSection;
+    if (next) {
+      if (section !== next) showSection(next);
+      return;
+    }
     const group = event.target.closest('summary')?.parentElement;
     if (group?.dataset.commandersGroup) groupState.set(group.dataset.commandersGroup, !group.open);
     const control = event.target.closest('[data-commanders-action]');
@@ -279,26 +303,37 @@ export function createCommandersView({ request, onSelect, onOpenReport, onOpenAr
   function unmount() {
     root?.removeEventListener('click', click);
     root?.removeEventListener('input', filter);
-    root = list = detail = people = profile = null;
+    academies.unmount();
+    root = panel = list = detail = people = profile = null;
     indexSequence++;
     profileSequence++;
   }
 
-  function mount(element, { revision: nextRevision, campaignKey: nextCampaign, commanderId, revealCommander } = {}) {
-    if (element === root && revision === nextRevision && campaignKey === nextCampaign && !revealCommander) return;
+  function mount(element, {
+    revision: nextRevision, campaignKey: nextCampaign, commanderId, revealCommander, revealAcademies,
+  } = {}) {
+    if (element === root && revision === nextRevision && campaignKey === nextCampaign && !revealCommander && !revealAcademies) return;
     unmount();
     root = element;
     revision = nextRevision;
     selected = commanderId;
     if (campaignKey !== nextCampaign || revealCommander) {
+      section = 'personnel';
       query = '';
       branch = '';
       groupState.clear();
     }
+    if (revealAcademies) section = 'academies';
     campaignKey = nextCampaign;
+    root.innerHTML = '<div class="commander-sections" role="group" aria-label="Commanders views">'
+      + '<button type="button" class="button" data-commanders-section="personnel">'
+      + icon('commanders', 16) + ' Personnel directory</button>'
+      + '<button type="button" class="button" data-commanders-section="academies">'
+      + icon('colonies', 16) + ' Academies</button></div><div data-commanders-panel></div>';
+    panel = root.querySelector('[data-commanders-panel]');
     root.addEventListener('click', click);
     root.addEventListener('input', filter);
-    void load(revealCommander);
+    showSection(section, revealCommander);
   }
 
   return { mount, unmount };

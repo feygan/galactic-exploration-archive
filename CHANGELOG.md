@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.15.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.15.0)
+
+- Commanders now has an Academies view with a card for each colony that has academy installations. Set its field, generate a name with adjustable factors, and see its current Aurora commandant where recorded.
+- Simulate commandant appointments from active, assigned personnel with the appropriate qualifications. Senior naval administrative posts, sector governors, and governors of the three largest governed colonies are protected. The appointment and its story are recorded in the Archive.
+- Write or import an academy dossier, generate an offline or hosted report, and keep images in the academy's artwork gallery.
+
+[Academies guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.15.0/USER-GUIDE.md#manage-academies-and-simulate-appointments)
+
 ## [v2.14.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.14.1)
 
 - Updated the [user guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.14.1/USER-GUIDE.md) included with the Windows packages.

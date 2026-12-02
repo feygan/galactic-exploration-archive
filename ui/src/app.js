@@ -11,7 +11,7 @@ import { createCommandersView } from './commanders.js';
 import { createDossierView } from './dossier.js';
 import { createEventsView } from './events.js';
 import { createHistoryView } from './history.js';
-import { createColonyReportView, createCommanderReportView, createEventReportView, createFleetReportView,
+import { createAcademyReportView, createColonyReportView, createCommanderReportView, createEventReportView, createFleetReportView,
   createShipClassReportView, createShipReportView, createStellarReportView } from './event-report.js';
 import { createSearchView } from './search.js';
 import { createArtworkView } from './artwork.js';
@@ -31,11 +31,11 @@ const generationOperations = new Set([
   'generateDossier', 'generateEventReport', 'generateFleetReport', 'generateShipReport', 'generateStellarReport',
   'generateArtwork', 'generateRecordArtwork',
   'generateColonyReport', 'suggestColonyType', 'generateCommanderReport', 'generateShipClassReport',
-  'createTerraformingReport',
+  'createTerraformingReport', 'generateAcademyReport',
 ]);
 const alertOperations = new Set([
   ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteFleetReport', 'deleteShipReport', 'deleteStellarReport',
-  'deleteColonyReport', 'deleteCommanderReport', 'deleteShipClassReport', 'saveManualReport', 'importManualReport',
+  'deleteColonyReport', 'deleteCommanderReport', 'deleteShipClassReport', 'deleteAcademyReport', 'saveManualReport', 'importManualReport',
 ]);
 const shipBackLabels = {
   naval: 'Back to ship roster', 'ship-class': 'Back to ship class', commanders: 'Back to commander',
@@ -80,6 +80,11 @@ const view = {
   commanderReportId: null,
   commanderReportArtworkId: null,
   commanderReportReturn: 'commanders',
+  academyId: null,
+  academyReportId: null,
+  academyReportArtworkId: null,
+  academyReportReturn: 'commanders',
+  revealAcademies: false,
   colonyId: null,
   revealColony: false,
   colonyReportId: null,
@@ -186,6 +191,7 @@ const shipClasses = createShipClassesView({
 });
 const commanders = createCommandersView({
   request, onOpenReport: openCommanderReport, onOpenArtwork: openArtwork, onOpenPosting: openCommanderPosting,
+  onOpenAcademyReport: openAcademyReport, onOpenCommander: openCommander,
   onSelect: commanderId => { view.commanderId = commanderId; },
 });
 const colonies = createColoniesView({
@@ -233,6 +239,10 @@ const commanderReport = createCommanderReportView({
   request, ...reportFiles, onOpenSystem: openSystem, onBack: () => navigate(view.commanderReportReturn),
   onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
 });
+const academyReport = createAcademyReportView({
+  request, ...reportFiles, onOpenSystem: openSystem, onBack: backFromAcademyReport,
+  onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
+});
 const shipClassReport = createShipClassReportView({
   request, ...reportFiles, onOpenSystem: openSystem, onBack: () => navigate(view.shipClassReportReturn),
   onChanged: refreshArchiveState, onOpenArtwork: openArtwork,
@@ -247,7 +257,7 @@ const archiveViews = {
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
   'naval-view': naval, 'fleet-report-view': fleetReport, 'ship-view': ship, 'ship-report-view': shipReport,
   'ship-class-view': shipClasses, 'ship-class-report-view': shipClassReport,
-  'commanders-view': commanders, 'commander-report-view': commanderReport,
+  'commanders-view': commanders, 'commander-report-view': commanderReport, 'academy-report-view': academyReport,
   'colonies-view': colonies, 'colony-report-view': colonyReport,
   'terraforming-view': terraforming,
   'history-view': history, 'event-report-view': eventReport, 'stellar-report-view': stellarReport,
@@ -414,6 +424,22 @@ function openCommanderReport(commanderId, reportId = null, artworkId = null) {
   navigate('commander-report');
 }
 
+function openAcademyReport(academyId, reportId = null, artworkId = null) {
+  const origin = view.page === 'artwork' ? view.artworkReturn?.page : view.page;
+  if (origin !== 'academy-report' || view.academyId !== academyId) {
+    view.academyReportReturn = ['search', 'notifications'].includes(origin) ? origin : 'commanders';
+  }
+  view.academyId = academyId;
+  view.academyReportId = reportId;
+  view.academyReportArtworkId = artworkId;
+  navigate('academy-report');
+}
+
+function backFromAcademyReport() {
+  if (view.academyReportReturn === 'commanders') view.revealAcademies = true;
+  navigate(view.academyReportReturn);
+}
+
 function openCommanderPosting(posting) {
   switch (posting.kind) {
     case 'ship': openShip(posting.shipId); break;
@@ -458,15 +484,20 @@ function backFromArtwork() {
   if (origin.page === 'ship-report') view.shipReportId = origin.reportId;
   if (origin.page === 'colony-report') view.colonyReportId = origin.reportId;
   if (origin.page === 'commander-report') view.commanderReportId = origin.reportId;
+  if (origin.page === 'academy-report') view.academyReportId = origin.reportId;
   if (origin.page === 'ship-class-report') view.shipClassReportId = origin.reportId;
   navigate(origin.page);
 }
 
-function useArtworkInReport({ eventId, fleetId, shipId, colonyId, commanderId, classId, reportId, systemId, starId,
+function useArtworkInReport({ eventId, fleetId, shipId, colonyId, commanderId, academyId, classId, reportId, systemId, starId,
   artworkId, terraformingBodyId }) {
   if (Number.isSafeInteger(terraformingBodyId) && view.artworkReturn?.page === 'terraforming') {
     terraforming.useArtwork(terraformingBodyId, artworkId);
     backFromArtwork();
+    return;
+  }
+  if (academyId) {
+    openAcademyReport(academyId, reportId ?? view.artworkReturn?.reportId, artworkId);
     return;
   }
   if (Number.isSafeInteger(commanderId)) {
@@ -522,6 +553,7 @@ function openArchiveItem(item) {
     case 'colony-report': openColonyReport(item.colonyId, item.reportId); break;
     case 'commander': openCommander(item.commanderId); break;
     case 'commander-report': openCommanderReport(item.commanderId, item.reportId); break;
+    case 'academy-report': openAcademyReport(item.academyId, item.reportId); break;
     case 'ship-class': openShipClass(item.classId); break;
     case 'ship-class-report': openShipClassReport(item.classId, item.reportId); break;
     case 'stellar-report': openStellarReport(item.systemId, item.starId, item.reportId); break;
@@ -560,10 +592,12 @@ function renderExploration(previousMount) {
   if (component) {
     const reportIds = { dossier: view.dossierReportId, 'event-report': view.eventReportId,
       'stellar-report': view.stellarReportId, 'fleet-report': view.fleetReportId, 'ship-report': view.shipReportId,
-      'colony-report': view.colonyReportId, 'commander-report': view.commanderReportId, 'ship-class-report': view.shipClassReportId };
+      'colony-report': view.colonyReportId, 'commander-report': view.commanderReportId, 'academy-report': view.academyReportId,
+      'ship-class-report': view.shipClassReportId };
     const draftArtworkIds = { 'event-report': view.eventReportArtworkId, 'stellar-report': view.stellarReportArtworkId,
       'fleet-report': view.fleetReportArtworkId, 'ship-report': view.shipReportArtworkId, 'colony-report': view.colonyReportArtworkId,
-      'commander-report': view.commanderReportArtworkId, 'ship-class-report': view.shipClassReportArtworkId };
+      'commander-report': view.commanderReportArtworkId, 'academy-report': view.academyReportArtworkId,
+      'ship-class-report': view.shipClassReportArtworkId };
     const narrative = state.settings.dossier;
     component.mount(target, {
       revision, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
@@ -582,6 +616,8 @@ function renderExploration(previousMount) {
       revealClass: view.revealClass,
       commanderId: view.commanderId,
       revealCommander: view.revealCommander,
+      academyId: view.academyId,
+      revealAcademies: view.revealAcademies,
       colonyId: view.colonyId,
       revealColony: view.revealColony,
       reportId: reportIds[view.page],
@@ -591,7 +627,7 @@ function renderExploration(previousMount) {
       targetKind: view.artworkKind, targetId: view.artworkId,
       scenario: view.page === 'artwork' ? view.artworkScenario : null,
       start: view.page === 'terraforming' ? view.terraformingScope : null,
-      sourceReportId: ['event-report', 'fleet-report', 'ship-report', 'colony-report', 'commander-report', 'ship-class-report']
+      sourceReportId: ['event-report', 'fleet-report', 'ship-report', 'colony-report', 'commander-report', 'academy-report', 'ship-class-report']
         .includes(view.artworkReturn?.page) ? view.artworkReturn.reportId : null,
       returnPage: view.artworkReturn?.page,
       query: view.searchQuery,
@@ -605,10 +641,14 @@ function renderExploration(previousMount) {
     if (view.page === 'ship-report') view.shipReportArtworkId = null;
     if (view.page === 'colony-report') view.colonyReportArtworkId = null;
     if (view.page === 'commander-report') view.commanderReportArtworkId = null;
+    if (view.page === 'academy-report') view.academyReportArtworkId = null;
     if (view.page === 'ship-class-report') view.shipClassReportArtworkId = null;
     if (view.page === 'colonies') view.revealColony = false;
     if (view.page === 'terraforming') view.terraformingScope = null;
-    if (view.page === 'commanders') view.revealCommander = false;
+    if (view.page === 'commanders') {
+      view.revealCommander = false;
+      view.revealAcademies = false;
+    }
     if (view.page === 'ship-class') view.revealClass = false;
     if (view.page === 'naval') view.navalTargetKey = null;
     return;
@@ -909,6 +949,7 @@ async function restoreBackup() {
     view.bodyId = null;
     view.starId = null;
     view.commanderId = null;
+    view.academyId = null;
     view.classId = null;
     view.eventId = null;
     view.historyEventId = null;

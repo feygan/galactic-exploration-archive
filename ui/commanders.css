@@ -107,3 +107,74 @@
   .commander-layout { grid-template-columns: 1fr; }
   .commander-directory-list { max-height: 335px; }
 }
+
+.commander-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.commander-sections [aria-pressed="true"] {
+  background: #153042;
+  border-color: #285165;
+  color: #d9fcff;
+}
+
+.academy-intro, .academy-location {
+  color: var(--muted);
+  font-size: 13px;
+}
+.academy-intro { margin-bottom: 14px; }
+.academy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.academy-card-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.academy-card-heading svg { flex: none; color: var(--cyan); }
+.academy-card-heading h3 { font-size: 17px; overflow-wrap: anywhere; }
+.academy-card-heading .academy-location { margin-top: 3px; }
+.academy-fields {
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.academy-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.academy-field-row .form-field { flex: 1 1 120px; min-width: 0; }
+.academy-fields > .academy-location { margin-top: 7px; }
+.academy-fields > .academy-location:empty { display: none; }
+.academy-name-factors {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.academy-name-factors summary, .academy-appointment summary { cursor: pointer; }
+.academy-name-factors .academy-field-row { margin-top: 10px; }
+.academy-name-factors > .button, .academy-fields > .commander-actions { margin-top: 10px; }
+.academy-appointment, .academy-media {
+  border-top: 1px solid var(--line-soft);
+  margin-top: 12px;
+  padding-top: 11px;
+}
+.academy-appointment h4 { margin: 0 0 5px; font-size: 13px; }
+.academy-appointment .academy-location { margin-top: 3px; }
+.academy-narrative {
+  margin-top: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.academy-appointment details, .academy-notice { margin-top: 8px; font-size: 13px; }
+.academy-appointment details { color: var(--muted); }
+.academy-notice { color: var(--cyan); }
+.academy-notice.academy-error { color: #ffad9e; }

@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import sqlite3
 
+import academy_reports
+import academy_service
 import artwork
 import backup
 import branding
@@ -48,7 +50,7 @@ REPORT_EVIDENCE_VERSION = 2
 AUTHORED_REPORT_SCOPES = {
     "survey": ("bodyId",), "event": ("eventId",), "stellar": ("systemId", "starId"),
     "fleet": ("fleetId",), "ship": ("shipId",), "ship-class": ("classId",),
-    "colony": ("colonyId",), "commander": ("commanderId",),
+    "colony": ("colonyId",), "commander": ("commanderId",), "academy": ("academyId",),
 }
 
 
@@ -446,6 +448,20 @@ class Archive:
         self.require_record(record)
         return commander_data.commander(record, request)
 
+    def academyProfiles(self, _request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return academy_service.profiles(record)
+
+    def updateAcademy(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result, changed = academy_service.update(record, request)
+            if changed:
+                self.save_record(conn, revision, record)
+            return result
+
     def colonies(self, request):
         _revision, record = self.read_previous()
         self.require_record(record)
@@ -816,6 +832,21 @@ class Archive:
 
     def renameCommanderReport(self, request):
         return self.rename_report_version(request, commander_reports.rename)
+
+    def academyReport(self, request):
+        return self.read_subject_report(request, academy_reports)
+
+    def generateAcademyReport(self, request):
+        return self.generate_subject_report(request, academy_reports, "academyId", "academy-report", "Academy dossier ready")
+
+    def academyReportFile(self, request):
+        return self.subject_report_file(request, academy_reports)
+
+    def deleteAcademyReport(self, request):
+        return self.delete_report_version(request, academy_reports.delete)
+
+    def renameAcademyReport(self, request):
+        return self.rename_report_version(request, academy_reports.rename)
 
     def read_subject_report(self, request, module):
         with self.connect() as conn:
