@@ -12,8 +12,8 @@ const sizes = [
 ];
 const qualities = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['auto', 'Automatic']];
 const reportSourceLabels = { event: 'Event record', fleet: 'Fleet snapshot', ship: 'Ship snapshot', colony: 'Colony snapshot',
-  'ship-class': 'Class design', commander: 'Commander record', academy: 'Academy record', terraforming: 'Terraforming plan' };
-const snapshotSources = new Set(['fleet', 'ship', 'colony', 'ship-class', 'commander', 'academy']);
+  'ship-class': 'Class design', commander: 'Commander record', academy: 'Academy record', sector: 'Sector snapshot', terraforming: 'Terraforming plan' };
+const snapshotSources = new Set(['fleet', 'ship', 'colony', 'ship-class', 'commander', 'academy', 'sector']);
 const shipGalleries = new Set(['ship', 'ship-class']);
 const galleryLabels = { 'ship-class': 'ship class', commander: 'commander' };
 const icons = {
@@ -75,9 +75,9 @@ function errorText(error) {
 function overview(record) {
   const type = { system: 'System artwork', star: 'Star artwork', event: 'Event artwork', fleet: 'Fleet artwork',
     ship: 'Ship artwork', 'ship-class': 'Class artwork', colony: 'Colony artwork', commander: 'Commander artwork',
-    academy: 'Academy artwork', terraforming: 'Terraforming artwork' }[record.targetKind];
+    academy: 'Academy artwork', sector: 'Sector artwork', terraforming: 'Terraforming artwork' }[record.targetKind];
   const when = date(record.gameDate, true);
-  const location = ['colony', 'academy'].includes(record.targetKind) ? record.bodyName || record.systemName : record.systemName;
+  const location = ['colony', 'academy', 'sector'].includes(record.targetKind) ? record.bodyName || record.systemName : record.systemName;
   const summary = record.summary || (record.targetKind === 'colony' ? record.colonyType : '');
   const system = record.targetKind !== 'system' && Number.isSafeInteger(record.systemId) ?
     action('system', escape(location || 'Open system'), 'system') : '';
@@ -298,6 +298,7 @@ function generationContext(kind, reportId) {
   if (kind === 'commander') return ' with the selected career evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'colony') return ' with the selected colony type and facility evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'academy') return ' with the academy’s location and role' + (reportId ? ' and report passage' : '');
+  if (kind === 'sector') return ' with the selected headquarters, systems and colony evidence' + (reportId ? ' and report passage' : '');
   if (kind === 'terraforming') return ' with the calculated plan and recorded world conditions';
   return kind === 'star' ? ' with the selected star’s catalogue details' : '';
 }
@@ -437,7 +438,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     previewVersion += 1;
     const backTo = { 'event-report': 'event report', 'fleet-report': 'fleet report', 'ship-report': 'ship report',
       'colony-report': 'colony report', 'ship-class-report': 'ship class report', 'commander-report': 'commander report',
-      'academy-report': 'academy dossier' }[scope.returnPage] ??
+      'academy-report': 'academy dossier', 'sector-report': 'sector report', sectors: 'sectors' }[scope.returnPage] ??
       (scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : galleryLabels[scope.targetKind] ?? scope.targetKind);
     const back = action('back', 'Back to ' + backTo, 'back', 'dossier-quiet');
     const head = '<div class="dossier-page record-artwork-page"><header class="dossier-shell-top">' + back + '</header>';
@@ -644,7 +645,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     switch (name) {
       case 'retry': feedback(); draw(); void load(); break;
       case 'system':
-        if (['colony', 'academy', 'terraforming'].includes(scope.targetKind)) onOpenSystem?.(album.systemId, album.bodyId);
+        if (['colony', 'academy', 'sector', 'terraforming'].includes(scope.targetKind)) onOpenSystem?.(album.systemId, album.bodyId);
         else onOpenSystem?.(album.systemId);
         break;
       case 'import': void importImage(); break;
@@ -685,6 +686,8 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
           onUseInReport?.({ commanderId: scope.targetId, artworkId: item.id, reportId: scope.sourceReportId ?? draft.sourceReportId });
         } else if (scope.targetKind === 'academy' && item) {
           onUseInReport?.({ academyId: scope.targetId, artworkId: item.id, reportId: scope.sourceReportId ?? draft.sourceReportId });
+        } else if (scope.targetKind === 'sector' && item) {
+          onUseInReport?.({ sectorId: scope.targetId, artworkId: item.id, reportId: scope.sourceReportId ?? draft.sourceReportId });
         } else if (scope.targetKind === 'terraforming' && item) {
           onUseInReport?.({ terraformingBodyId: scope.targetId, artworkId: item.id });
         }

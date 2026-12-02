@@ -15,6 +15,8 @@ import fleet_reports
 import fleet_story
 import report_authoring
 import report_titles
+import sector_reports
+import sector_story
 import ship_class_reports
 import ship_class_story
 import ship_reports
@@ -31,6 +33,7 @@ SUBJECTS = {
     "colony": (colony_reports, colony_story, "colony", "colonial"),
     "commander": (commander_reports, commander_story, "commander", "colonial"),
     "academy": (academy_reports, academy_story, "academy", "colonial"),
+    "sector": (sector_reports, sector_story, "sector", "colonial"),
 }
 
 
@@ -80,6 +83,8 @@ def new_document(conn, record, kind, module, scope, target, current):
             evidence = json.loads(prior["document"])["evidence"] if prior is not None else {
                 "name": target[name_field], "snapshotDate": target["gameDate"],
             }
+            if kind == "sector" and prior is None:
+                evidence["headquarters"] = target.get("headquarters")
     return subject | {
         "schemaVersion": 1, "kind": target["targetKind"], "targetKind": target["targetKind"],
         "targetId": target["targetId"], "gameDate": target["gameDate"], "template": template,

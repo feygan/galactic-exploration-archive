@@ -27,6 +27,9 @@ import notes
 import notifications
 import report_authoring
 import search
+import sector_data
+import sector_governor
+import sector_reports
 import ship_class_artwork
 import ship_class_reports
 import ship_classes
@@ -40,7 +43,7 @@ from source import ArchiveError, open_snapshot
 
 
 WIDGET_IDS = ("exploration", "survey", "discoveries", "events", "suggestions", "reports", "notifications")
-NAVIGATION_IDS = ("dashboard", "map", "system", "colonies", "terraforming", "naval", "ship-class",
+NAVIGATION_IDS = ("dashboard", "map", "system", "sectors", "colonies", "terraforming", "naval", "ship-class",
                   "commanders", "events", "history", "search", "notifications", "settings")
 EMPTY_STATE = {
     "configured": False, "settings": None, "identity": None, "dashboard": None, "syncSummary": None,
@@ -53,6 +56,7 @@ AUTHORED_REPORT_SCOPES = {
     "survey": ("bodyId",), "event": ("eventId",), "stellar": ("systemId", "starId"),
     "fleet": ("fleetId",), "ship": ("shipId",), "ship-class": ("classId",),
     "colony": ("colonyId",), "commander": ("commanderId",), "academy": ("academyId",),
+    "sector": ("sectorId",),
 }
 
 
@@ -469,6 +473,30 @@ class Archive:
         self.require_record(record)
         return colony_data.colonies(record, request)
 
+    def sectors(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return sector_data.sectors(record, request)
+
+    def sector(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        result = sector_data.sector(record, request)
+        return result | {"sectorAppointment": sector_governor.appointment_for(record, request.get("sectorId"))}
+
+    def sectorGovernorSelection(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return sector_governor.selection(record, request)
+
+    def appointSectorGovernor(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = sector_governor.appoint(record, request)
+            self.save_record(conn, revision, record)
+            return result
+
     def colony(self, request):
         _revision, record = self.read_previous()
         self.require_record(record)
@@ -863,6 +891,21 @@ class Archive:
 
     def renameAcademyReport(self, request):
         return self.rename_report_version(request, academy_reports.rename)
+
+    def sectorReport(self, request):
+        return self.read_subject_report(request, sector_reports)
+
+    def generateSectorReport(self, request):
+        return self.generate_subject_report(request, sector_reports, "sectorId", "sector-report", "Sector report ready")
+
+    def sectorReportFile(self, request):
+        return self.subject_report_file(request, sector_reports)
+
+    def deleteSectorReport(self, request):
+        return self.delete_report_version(request, sector_reports.delete)
+
+    def renameSectorReport(self, request):
+        return self.rename_report_version(request, sector_reports.rename)
 
     def read_subject_report(self, request, module):
         with self.connect() as conn:

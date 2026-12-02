@@ -4,7 +4,7 @@ from datetime import date
 from math import isfinite
 import random
 
-from governor_service import reserved_governor_ids
+from governor_service import reserved_governor_ids, reserved_sector_ids
 from source import ArchiveError
 
 
@@ -183,7 +183,7 @@ def simulate(record, academy, profile):
     minimum = number(academy.get("scienceRequirement") if branch == "scientist" else academy["installationCount"])
     if minimum is None or minimum <= 0:
         return None, 0
-    incumbents = reserved_governor_ids(record)
+    incumbents = reserved_governor_ids(record) | reserved_sector_ids(record)
     for key, other in snapshot["records"].items():
         if key != str(academy["colonyId"]):
             appointment = profile_for(record, other).get("appointment") or {}

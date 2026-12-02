@@ -3,6 +3,7 @@ const iconPaths = {
   dashboard: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
   map: '<path d="m6 7 6 9m0 0 6-8M6 7l12 1"/><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><circle cx="18.5" cy="7.5" r="2.5"/>',
   system: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v2.5m0 16v2.5M1.5 12H4m16 0h2.5"/>',
+  sectors: '<path d="M12 2.5 21 7.7v8.6l-9 5.2-9-5.2V7.7l9-5.2Zm0 5v9m-3.9-6.8 7.8 4.6m0-4.6-7.8 4.6"/>',
   naval: '<path d="M12 3v12m-3-9h6M4 12c0 5 3 8 8 9 5-1 8-4 8-9m-16 0 3 3m13-3-3 3"/><circle cx="12" cy="3" r="1.5"/>',
   fleet: '<path d="m12 3 8 14-8-3-8 3 8-14Zm0 11v7M8 20l4 1 4-1"/>',
   commanders: '<circle cx="12" cy="7" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2m-10-1 2.5-2 2.5 2"/>',
@@ -119,6 +120,7 @@ const pages = {
   dashboard: { title: 'Exploration Dashboard', label: 'Dashboard', icon: 'dashboard' },
   map: { title: 'Galaxy Map', label: 'Galaxy Map', icon: 'map' },
   system: { title: 'System Explorer', label: 'System Explorer', icon: 'system' },
+  sectors: { title: 'Sectors', label: 'Sectors', icon: 'sectors' },
   colonies: { title: 'Colonies', label: 'Colonies', icon: 'colonies' },
   terraforming: { title: 'Terraforming Assistant', label: 'Terraforming', icon: 'terraforming' },
   naval: { title: 'Naval Organisation', label: 'Naval Organisation', icon: 'naval' },
@@ -512,6 +514,7 @@ function pageContent(state, view) {
     case 'settings': return settingsPage(state, view);
     case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';
     case 'system': return '<div id="system-view" class="exploration-mount"></div>';
+    case 'sectors': return '<div id="sectors-view" class="exploration-mount"></div>';
     case 'colonies': return '<div id="colonies-view" class="exploration-mount"></div>';
     case 'terraforming': return '<div id="terraforming-view" class="exploration-mount"></div>';
     case 'naval': return '<div id="naval-view" class="exploration-mount"></div>';
@@ -523,6 +526,7 @@ function pageContent(state, view) {
     case 'fleet-report': return '<div id="fleet-report-view" class="exploration-mount"></div>';
     case 'ship': return '<div id="ship-view" class="exploration-mount"></div>';
     case 'ship-report': return '<div id="ship-report-view" class="exploration-mount"></div>';
+    case 'sector-report': return '<div id="sector-report-view" class="exploration-mount"></div>';
     case 'colony-report': return '<div id="colony-report-view" class="exploration-mount"></div>';
     case 'commanders': return '<div id="commanders-view" class="exploration-mount"></div>';
     case 'commander-report': return '<div id="commander-report-view" class="exploration-mount"></div>';
@@ -538,17 +542,17 @@ function pageContent(state, view) {
 
 export function app(state, view) {
   const title = { dossier: 'Planetary dossier', 'event-report': 'Event report', 'fleet-report': 'Fleet report',
-    ship: 'Ship details', 'ship-report': 'Ship report', 'colony-report': 'Colony report',
+    ship: 'Ship details', 'ship-report': 'Ship report', 'colony-report': 'Colony report', 'sector-report': 'Sector report',
     'commander-report': 'Commander report', 'academy-report': 'Academy dossier', 'ship-class-report': 'Ship class report',
-    artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork', colony: 'Colony artwork',
+    artwork: ({ fleet: 'Fleet artwork', ship: 'Ship artwork', colony: 'Colony artwork', sector: 'Sector artwork',
       commander: 'Commander artwork', academy: 'Academy artwork', 'ship-class': 'Ship class artwork', terraforming: 'Terraforming artwork' })[view.artworkKind] ?? 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? (pages[view.page] ?? pages.dashboard).title;
   const activePage = { dossier: view.dossierReturn === 'terraforming' ? 'terraforming' : 'system',
     'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
-    ship: 'naval', 'ship-report': 'naval', 'colony-report': 'colonies',
+    ship: 'naval', 'ship-report': 'naval', 'colony-report': 'colonies', 'sector-report': 'sectors',
     'commander-report': 'commanders', 'academy-report': 'commanders', 'ship-class-report': 'ship-class',
-    artwork: ({ event: 'events', fleet: 'naval', ship: 'naval', colony: 'colonies',
+    artwork: ({ event: 'events', fleet: 'naval', ship: 'naval', colony: 'colonies', sector: 'sectors',
       commander: 'commanders', academy: 'commanders', 'ship-class': 'ship-class', terraforming: 'terraforming' })[view.artworkKind] ?? 'system' }[view.page] ?? view.page;
   return `<div class="app-shell">
     ${sidebar(state, activePage, view.apiCredits)}

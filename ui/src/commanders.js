@@ -7,7 +7,7 @@ const branches = new Map([
   ['other', 'Other Personnel'], ['retired', 'Retired and deceased'],
 ]);
 const statuses = { active: 'Active', retired: 'Retired', deceased: 'Deceased' };
-const postingIcons = { 'naval-command': 'naval', fleet: 'fleet', ship: 'fleet', colony: 'colonies', system: 'system' };
+const postingIcons = { 'naval-command': 'naval', fleet: 'fleet', ship: 'fleet', colony: 'colonies', system: 'system', sector: 'sectors' };
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 const order = new Intl.Collator('en-GB', { sensitivity: 'base', numeric: true });
 const calendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });

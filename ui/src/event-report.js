@@ -106,7 +106,7 @@ function overview(target, subject) {
   const when = date(target.gameDate, true);
   const title = subject === 'academy' ? 'Academy dossier' : label(subject) + ' report';
   const category = subject === 'event' ? target.categoryLabel || label(target.kind) || 'Event' : title;
-  const location = ['colony', 'academy'].includes(subject) ? target.bodyName || target.systemName : target.systemName;
+  const location = ['colony', 'academy', 'sector'].includes(subject) ? target.bodyName || target.systemName : target.systemName;
   const summary = target.summary || (subject === 'colony' ? target.colonyType : '');
   const system = Number.isSafeInteger(target.systemId) && subject !== 'system'
     ? button('system', escape(location || 'Open system'), 'system') : '';
@@ -300,6 +300,20 @@ const colonyView = {
   illustrateArchived: true,
 };
 
+const sectorView = {
+  reportKind: 'sector',
+  read: 'sectorReport',
+  generate: 'generateSectorReport',
+  rename: 'renameSectorReport',
+  remove: 'deleteSectorReport',
+  identity: ({ sectorId }) => ({ sectorId }),
+  target: record => record.target,
+  subject: () => 'sector',
+  artwork: ({ sectorId }) => ['sector', sectorId],
+  illustratedRevisions: true,
+  illustrateArchived: true,
+};
+
 const commanderView = {
   reportKind: 'commander',
   read: 'commanderReport',
@@ -372,6 +386,10 @@ export function createShipReportView(callbacks) {
 
 export function createColonyReportView(callbacks) {
   return createReportView(callbacks, colonyView);
+}
+
+export function createSectorReportView(callbacks) {
+  return createReportView(callbacks, sectorView);
 }
 
 function createReportView({
@@ -858,7 +876,7 @@ function createReportView({
     switch (action) {
       case 'system': {
         const target = configuration.target(record);
-        if (['colony', 'academy'].includes(subject())) onOpenSystem?.(target.systemId, target.bodyId);
+        if (['colony', 'academy', 'sector'].includes(subject())) onOpenSystem?.(target.systemId, target.bodyId);
         else onOpenSystem?.(target.systemId);
         break;
       }

@@ -1105,6 +1105,7 @@ class AuroraSnapshot:
         from discovery_evidence import build_discovery_evidence
         from governor_data import read_governor_directory
         from naval import read_naval_snapshot
+        from sector_data import read_sector_directory
         from ship_data import read_ship_snapshot
         from terraforming_data import read_terraforming
 
@@ -1139,5 +1140,6 @@ class AuroraSnapshot:
         campaign["commanderDirectory"] = read_commander_directory(self, game, race_id, campaign)
         campaign["academyDirectory"] = read_academy_directory(self, game, race_id, campaign)
         campaign["governorDirectory"] = read_governor_directory(self, game, race_id, campaign)
+        campaign["sectorDirectory"] = read_sector_directory(self, game, race_id, campaign)
         campaign["terraforming"] = read_terraforming(self, game_id, race_id, campaign)
         return campaign

@@ -19,6 +19,7 @@ const OPERATIONS = new Set([
   "terraforming", "calculateTerraforming", "createTerraformingReport",
   "academyProfiles", "updateAcademy",
   "governorSelection", "appointGovernor",
+  "sectors", "sector", "sectorGovernorSelection", "appointSectorGovernor",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",
@@ -31,6 +32,7 @@ const OPERATIONS = new Set([
   "shipClassReport", "generateShipClassReport", "deleteShipClassReport", "renameShipClassReport",
   "commanderReport", "generateCommanderReport", "deleteCommanderReport", "renameCommanderReport",
   "academyReport", "generateAcademyReport", "deleteAcademyReport", "renameAcademyReport",
+  "sectorReport", "generateSectorReport", "deleteSectorReport", "renameSectorReport",
   "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
   "apiCreditBalance", "saveApiCreditBalance",
@@ -41,12 +43,12 @@ const OPERATIONS = new Set([
 const LONG_OPERATIONS = new Set([
   "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport",
   "generateShipReport", "generateColonyReport", "generateShipClassReport", "generateCommanderReport", "suggestColonyType", "generateRecordArtwork",
-  "saveManualReport", "importManualReport", "createTerraformingReport", "generateAcademyReport",
+  "saveManualReport", "importManualReport", "createTerraformingReport", "generateAcademyReport", "generateSectorReport",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
   "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteFleetReport", "deleteShipReport",
-  "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteAcademyReport", "deleteArtwork", "deleteRecordArtwork",
+  "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteAcademyReport", "deleteSectorReport", "deleteArtwork", "deleteRecordArtwork",
 ]);
 const IMPORT_OPERATIONS = new Map([
   ["importDossier", "report"], ["importManualReport", "manual-report"],
@@ -266,7 +268,7 @@ async function artifact(dataDirectory, query) {
   if (Object.hasOwn(query, "targetKind")) {
     const validTarget = (["system", "star"].includes(query.targetKind) && Number.isSafeInteger(query.targetId)) ||
       (query.targetKind === "event" && id(query.targetId)) || (query.targetKind === "fleet" && fleetId(query.targetId)) ||
-      (["ship", "colony", "ship-class", "commander", "terraforming"].includes(query.targetKind) && recordId(query.targetId)) ||
+      (["ship", "colony", "ship-class", "commander", "terraforming", "sector"].includes(query.targetKind) && recordId(query.targetId)) ||
       (query.targetKind === "academy" && academyId(query.targetId));
     if (!validTarget) {
       throw new Error("Choose a file belonging to this archive record.");
@@ -285,6 +287,10 @@ async function artifact(dataDirectory, query) {
     if (!academyId(query.academyId)) throw new Error("Choose a file belonging to this academy.");
     operation = "academyReportFile";
     scope = { academyId: query.academyId };
+  } else if (Object.hasOwn(query, "sectorId")) {
+    if (!recordId(query.sectorId)) throw new Error("Choose a file belonging to this sector.");
+    operation = "sectorReportFile";
+    scope = { sectorId: query.sectorId };
   } else if (Object.hasOwn(query, "colonyId")) {
     if (!recordId(query.colonyId)) throw new Error("Choose a file belonging to this colony.");
     operation = "colonyReportFile";

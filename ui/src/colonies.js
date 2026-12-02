@@ -63,8 +63,9 @@ function directoryRow(colony, selected) {
 
 function fieldList(fields) {
   const rows = fields.filter(([, value]) => value !== '' && value != null);
-  return rows.length ? `<dl class="colony-facts">${rows.map(([key, value, commanderId, controls = '']) =>
-    `<div><dt>${escape(key)}</dt><dd>${commanderLink(value, commanderId)}${controls}</dd></div>`).join('')}</dl>` : '';
+  return rows.length ? `<dl class="colony-facts">${rows.map(([key, value, commanderId, controls = '', linkAction]) =>
+    `<div><dt>${escape(key)}</dt><dd>${linkAction ? action(linkAction, value, '', 'commander-link')
+      : commanderLink(value, commanderId)}${controls}</dd></div>`).join('')}</dl>` : '';
 }
 
 function roles(item) {
@@ -87,11 +88,12 @@ function card(title, symbol, contents, key) {
 
 function overview(colony) {
   const governor = typeof colony.governor === 'string' ? colony.governor : colony.governor?.name;
+  const sectorLink = Number.isSafeInteger(colony.sectorId) && colony.sectorId > 0 ? 'sector' : null;
   const facilities = colony.hasFacilities === false ? '0' : numeric(colony.installationTotal);
   return card('Colony overview', 'colonies', fieldList([
     ['Population', population(colony) || 'Unavailable'], ['Facilities', facilities || 'Unavailable'],
     ['Governor', governor || 'No governor recorded', governor ? colony.governorId : null, '<div data-colony-governor-control></div>'],
-    ['Sector', colony.sectorName], ['Sector governor', colony.sectorGovernor, colony.sectorGovernorId],
+    ['Sector', colony.sectorName, null, '', sectorLink], ['Sector governor', colony.sectorGovernor, colony.sectorGovernorId],
     ['Political status', colony.politicalStatus], ['Species', colony.speciesName],
     ['Colony cost', numeric(colony.colonyCost)], ['Infrastructure', numeric(colony.infrastructure)],
     ['Available colonists', numeric(colony.availableColonists, ' million')], ['Unrest', numeric(colony.unrest)],
@@ -163,7 +165,7 @@ function detailMarkup(colony, editor, canSuggest, canTerraform) {
 }
 
 export function createColoniesView({
-  request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect, onOpenCommander, onOpenTerraforming,
+  request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect, onOpenCommander, onOpenSector, onOpenTerraforming,
 }) {
   const governorPicker = createGovernorPanel({ request });
   let root, list, detailPanel, key, data, colony, selected, selectedInput, canSuggest, campaign, governorAppointment;
@@ -350,6 +352,7 @@ export function createColoniesView({
     if (actionName === 'retry-record') void select(selected, true);
     if (!colony) return;
     if (actionName === 'system') onOpenSystem?.(colony.systemId);
+    if (actionName === 'sector') onOpenSector?.(colony.sectorId);
     if (actionName === 'body') onOpenSystem?.(colony.systemId, colony.bodyId);
     if (actionName === 'report') onOpenReport?.(colony.colonyId);
     if (actionName === 'artwork') onOpenArtwork?.('colony', colony.colonyId);

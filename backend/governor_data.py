@@ -19,6 +19,8 @@ OTHER_YARD_WORKERS = Decimal("0.000025")
 
 
 def nonnegative(value):
+    if isinstance(value, Decimal):
+        return value if value.is_finite() and value >= 0 else None
     value = finite_number(value)
     return Decimal(str(value)) if value is not None and value >= 0 else None
 

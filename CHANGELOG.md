@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.18.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.18.0)
+
+- **Sectors** in the sidebar shows synced regional administration and links to member systems, colonies, headquarters and governors.
+- Shortlist administrators for the sector's required rating, select or simulate a governor, and record the result as Archive lore. The ranking considers the member colonies and their facilities.
+- Create sector reports and keep a sector artwork gallery. Offline writing, manual report editing, report imports and image imports are available without an OpenAI key.
+
+[Sectors guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.18.0/USER-GUIDE.md#sectors)
+
 ## [v2.17.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.17.0)
 
 - Commander cards now pair each recorded trait with a short, personalised Archive lore vignette that draws on the person's service and background. Vignettes are available offline.

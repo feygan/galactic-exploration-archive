@@ -3,6 +3,10 @@ import { escapeText as escape, icon } from './views.js';
 
 const calendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
+const scopes = {
+  colony: { kind: 'colony', identity: 'colonyId', preview: 'governorSelection', appoint: 'appointGovernor' },
+  sector: { kind: 'sector', identity: 'sectorId', preview: 'sectorGovernorSelection', appoint: 'appointSectorGovernor' },
+};
 const factorLabels = {
   colonyFit: 'Colony fit', experience: 'Experience', localRoots: 'Local roots',
   civicConfidence: 'Civic confidence', traits: 'Traits', transferCost: 'Transfer cost',
@@ -37,17 +41,17 @@ function reasons(values) {
   return '<ul class="governor-reasons">' + values.slice(0, 3).map(value => '<li>' + escape(value) + '</li>').join('') + '</ul>';
 }
 
-function scoreDetails(factors, traits) {
+function scoreDetails(factors, traits, kind) {
   if (!factors) return '';
   const values = Object.entries(factorLabels).filter(([key]) => Number.isFinite(factors[key]));
   const matched = (Array.isArray(traits) ? traits : []).map(item => item.name).filter(Boolean);
   return '<details class="governor-score-details"><summary>Score breakdown</summary><dl>'
-    + values.map(([key, label]) => '<div><dt>' + escape(label) + '</dt><dd>'
+    + values.map(([key, label]) => '<div><dt>' + escape(kind === 'sector' && key === 'colonyFit' ? 'Sector fit' : label) + '</dt><dd>'
       + escape(number.format(key === 'transferCost' ? -factors[key] || 0 : factors[key])) + '</dd></div>').join('')
     + '</dl>' + (matched.length ? '<p>Traits counted · ' + escape(matched.join(', ')) + '</p>' : '') + '</details>';
 }
 
-function appointmentMarkup(appointment, options) {
+function appointmentMarkup(appointment, options, kind) {
   if (!appointment?.name) return '';
   const method = options?.methods?.find(item => item.id === appointment.method)?.label;
   const priority = appointment.evidence?.effectivePriority
@@ -59,18 +63,19 @@ function appointmentMarkup(appointment, options) {
     + (details ? ' <span class="colony-muted">' + escape(details) + '</span>' : '') + '</p>'
     + (source ? '<p class="colony-muted">Transfer from ' + escape(source) + '</p>' : '')
     + (appointment.narrative ? '<p class="governor-narrative">' + escape(appointment.narrative) + '</p>' : '')
-    + reasons(appointment.reasons) + scoreDetails(appointment.evidence?.factors, appointment.evidence?.traitsInSelection)
+    + reasons(appointment.reasons) + scoreDetails(appointment.evidence?.factors, appointment.evidence?.traitsInSelection, kind)
     + '</section>';
 }
 
-function bonusLabels(bonuses) {
+function bonusLabels(bonuses, kind) {
   return (Array.isArray(bonuses) ? bonuses : []).filter(bonus => bonus.name && Number.isFinite(bonus.value))
-    .map(bonus => bonus.name + ' ' + number.format(bonus.value) + (bonus.unit || ''));
+    .map(bonus => bonus.name + ' ' + number.format(bonus.value) + (bonus.unit || '')
+      + (kind === 'sector' && Number.isFinite(bonus.sectorValue) ? ' (' + bonus.sectorValue + (bonus.unit || '') + ' at sector level)' : ''));
 }
 
-function candidateMarkup(candidate, selected) {
+function candidateMarkup(candidate, selected, kind) {
   const { commanderId, name, administrationRating, score, currentPosting, sourceColony } = candidate;
-  const bonuses = bonusLabels(candidate.bonuses);
+  const bonuses = bonusLabels(candidate.bonuses, kind);
   const traits = Array.isArray(candidate.traits) ? candidate.traits.filter(Boolean) : [];
   return '<li class="governor-candidate"><div class="governor-candidate-title">'
     + '<input type="radio" name="governor-candidate" data-governor-field="candidate" value="' + commanderId
@@ -82,10 +87,10 @@ function candidateMarkup(candidate, selected) {
       : currentPosting ? '<p class="colony-muted">' + escape(currentPosting) + '</p>' : '')
     + (bonuses.length ? '<p class="governor-bonuses">' + escape(bonuses.join(' · ')) + '</p>' : '')
     + (traits.length ? '<p class="colony-muted">Traits · ' + escape(traits.join(' · ')) + '</p>' : '')
-    + reasons(candidate.reasons) + scoreDetails(candidate.factors, candidate.traitsInSelection) + '</li>';
+    + reasons(candidate.reasons) + scoreDetails(candidate.factors, candidate.traitsInSelection, kind) + '</li>';
 }
 
-function panelMarkup(view) {
+function panelMarkup(view, kind, titleId) {
   const { result, appointment, selected, busy, error, notice, settings } = view;
   const disabled = Boolean(busy);
   const ready = result?.status === 'ready';
@@ -95,17 +100,18 @@ function panelMarkup(view) {
   const priority = result?.effectivePriority;
   const pressures = result?.pressures ?? [];
   const filters = ready ? '<div class="governor-fields">'
-    + field('priority', 'Colony priority', result.options.priorities, settings.priority)
+    + field('priority', kind === 'sector' ? 'Sector priority' : 'Colony priority', result.options.priorities, settings.priority)
     + field('method', 'Appointment method', result.options.methods, settings.method)
     + '<label class="check-line"><input type="checkbox" data-governor-field="allowTransfers"'
     + (settings.allowTransfers ? ' checked' : '') + '> Allow transfers from eligible colonies</label></div>' : '';
   const shortlist = candidates.length ? '<fieldset class="governor-shortlist"><legend>Shortlist</legend><ul>'
-    + candidates.map(item => candidateMarkup(item, selected)).join('') + '</ul></fieldset>'
+    + candidates.map(item => candidateMarkup(item, selected, kind)).join('') + '</ul></fieldset>'
     + '<div class="colony-actions">' + action('simulate', 'Simulate appointment', 'commanders', { primary: true, disabled })
     + action('record', 'Record selected appointment', 'check', { disabled: disabled || selected == null }) + '</div>' : '';
   const message = ready ? (!candidates.length && !disabled ? 'No eligible administrators match this shortlist.' : '')
-    : (result?.message || (result ? 'Governor eligibility is unavailable for this colony.' : ''));
-  return '<div class="widget-header">' + icon('commanders', 18) + '<h3 id="colony-governor-title" tabindex="-1">Governor selection</h3></div>'
+    : (result?.message || (result ? 'Governor eligibility is unavailable for this ' + kind + '.' : ''));
+  return '<div class="widget-header">' + icon('commanders', 18) + '<h3 id="' + titleId + '" tabindex="-1">'
+    + (kind === 'sector' ? 'Sector governor selection' : 'Governor selection') + '</h3></div>'
     + '<p class="colony-muted">Save a simulated appointment here. Make the actual assignment in Aurora.</p>'
     + (minimum ? '<p class="governor-minimum">' + escape(minimum) + '</p>' : '')
     + (priority ? '<p class="colony-muted">Current focus · ' + escape(priority) + '</p>' : '')
@@ -116,26 +122,29 @@ function panelMarkup(view) {
     + (error ? '<p class="colony-type-error" role="alert">' + escape(error) + '</p>' : '')
     + (error && !result ? action('retry', 'Try again', 'refresh', { disabled }) : '')
     + (notice ? '<p class="colony-type-notice" role="status">' + escape(notice) + '</p>' : '')
-    + appointmentMarkup(appointment, result?.options);
+    + appointmentMarkup(appointment, result?.options, kind);
 }
 
-export function createGovernorPanel({ request }) {
+export function createGovernorPanel({ request, scope = 'colony' }) {
+  const { kind, identity, preview, appoint } = scopes[scope];
+  const panelId = kind + '-governor-panel';
+  const titleId = kind + '-governor-title';
   let control, panel, view;
 
   function render() {
     control.innerHTML = '<button type="button" class="button button-text governor-toggle" data-governor-toggle'
-      + ' aria-expanded="' + view.open + '" aria-controls="colony-governor-panel">'
+      + ' aria-expanded="' + view.open + '" aria-controls="' + panelId + '">'
       + icon('commanders', 15) + (view.open ? 'Hide governor selection' : 'Select governor') + '</button>'
       + summary(view.appointment);
     panel.hidden = !view.open;
     panel.setAttribute('aria-busy', Boolean(view.busy));
-    panel.innerHTML = view.open ? panelMarkup(view) : '';
+    panel.innerHTML = view.open ? panelMarkup(view, kind, titleId) : '';
   }
 
   function restoreFocus(selector) {
     if (!selector || document.activeElement !== document.body) return;
     const target = control.querySelector(selector) || panel.querySelector(selector);
-    const fallback = panel.querySelector('#colony-governor-title') || control.querySelector('[data-governor-toggle]');
+    const fallback = panel.querySelector('#' + titleId) || control.querySelector('[data-governor-toggle]');
     (target && !target.disabled ? target : fallback)?.focus({ preventScroll: true });
   }
 
@@ -146,9 +155,9 @@ export function createGovernorPanel({ request }) {
     current.notice = '';
     render();
     try {
-      const payload = { colonyId: current.colonyId, ...current.settings };
+      const payload = { [identity]: current.id, ...current.settings };
       if (kind === 'record') payload.commanderId = commanderId;
-      const result = await request(kind === 'preview' ? 'governorSelection' : 'appointGovernor', payload);
+      const result = await request(kind === 'preview' ? preview : appoint, payload);
       if (current !== view) return;
       current.result = result;
       current.settings = result.settings ?? current.settings;
@@ -173,9 +182,9 @@ export function createGovernorPanel({ request }) {
     if (!view || !event.target.closest('[data-governor-toggle]')) return;
     view.open = !view.open;
     if (view.open) {
-      if (!view.result && !view.busy) void update('preview', null, '#colony-governor-title');
+      if (!view.result && !view.busy) void update('preview', null, '#' + titleId);
       else render();
-      panel.querySelector('#colony-governor-title')?.focus();
+      panel.querySelector('#' + titleId)?.focus();
       return;
     }
     render();
@@ -203,12 +212,12 @@ export function createGovernorPanel({ request }) {
   }
 
   return {
-    mount(container, { colonyId, type }, appointment) {
-      if (view?.colonyId !== colonyId) view = { colonyId, type, appointment, settings: {}, open: false };
+    mount(container, { [identity]: id, type }, appointment) {
+      if (view?.id !== id) view = { id, type, appointment, settings: {}, open: false };
       const changed = view.type !== type;
       if (changed) view = { ...view, type, result: null, busy: '', error: '', notice: '', selected: null };
-      control = container.querySelector('[data-colony-governor-control]');
-      panel = container.querySelector('[data-colony-governor-panel]');
+      control = container.querySelector('[data-' + kind + '-governor-control]');
+      panel = container.querySelector('[data-' + kind + '-governor-panel]');
       control.addEventListener('click', toggle);
       panel.addEventListener('click', click);
       panel.addEventListener('change', change);

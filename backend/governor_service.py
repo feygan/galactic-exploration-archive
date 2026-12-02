@@ -5,6 +5,7 @@ from datetime import date
 from math import isfinite
 import random
 import re
+from typing import NamedTuple
 
 import colony_data
 import directory_visibility
@@ -137,6 +138,14 @@ def reserved_governor_ids(record, excluding_colony=None):
             if key in colonies and key != str(excluding_colony) and (person_id := current_person(item, people)) is not None}
 
 
+def reserved_sector_ids(record, excluding_sector=None):
+    campaign = record["campaign"]
+    people = campaign.get("commanderDirectory", {}).get("records", {})
+    sectors = campaign.get("sectorDirectory", {}).get("records", {})
+    return {person_id for key, item in record.get("sectorAppointments", {}).items()
+            if key in sectors and key != str(excluding_sector) and (person_id := current_person(item, people)) is not None}
+
+
 def reserved_academy_ids(record, people):
     academies = record["campaign"].get("academyDirectory", {}).get("records", {})
     profiles = record.get("settings", {}).get("academyProfiles", {})
@@ -154,6 +163,17 @@ def focus_roles(colony):
 def normalise(weights):
     total = sum(weights.values())
     return {key: value / total for key, value in weights.items()} if total else {}
+
+
+def prioritise(weights, priority):
+    override = normalise(PRIORITIES[priority][1])
+    if override:
+        weights = {key: 0.72 * override.get(key, 0) + 0.28 * weights.get(key, 0)
+                   for key in BONUSES if key in override or key in weights}
+    leading = sorted(weights, key=lambda key: (-weights[key], key))
+    prominent = [key for key in leading[1:2] if weights[key] >= 0.15]
+    label = PRIORITIES[priority][0] if override else " and ".join(BONUSES[key] for key in leading[:1] + prominent)
+    return normalise(weights), label
 
 
 def colony_focus(record, colony, priority):
@@ -192,15 +212,9 @@ def colony_focus(record, colony, priority):
         pressures.append("The save lists shipyards at this colony.")
 
     effective = "economic-transition" if priority == "automatic" and depleted else priority
-    override = normalise(PRIORITIES[effective][1])
-    if override:
-        role_mix = {key: 0.72 * override.get(key, 0) + 0.28 * role_mix.get(key, 0)
-                    for key in BONUSES if key in override or key in role_mix}
+    role_mix, label = prioritise(role_mix, effective)
     roles_present = sorted(roles, key=lambda role: (-roles[role], role))
-    leading = sorted(role_mix, key=lambda key: (-role_mix[key], key))
-    prominent = [key for key in leading[1:2] if role_mix[key] >= 0.15]
-    label = PRIORITIES[effective][0] if override else " and ".join(BONUSES[key] for key in leading[:1] + prominent)
-    return normalise(role_mix), label, pressures, roles_present, roles_present[0] if roles_present else None
+    return role_mix, label, pressures, roles_present, roles_present[0] if roles_present else None
 
 
 def relevant_skills(person, weights):
@@ -251,8 +265,21 @@ def trait_credit(person, roles, pressures):
     return min(5, len(matched) * 2.5), matched
 
 
+class CandidateContext(NamedTuple):
+    by_name: dict
+    comparable: dict
+    weights: dict
+    roles: list
+    pressures: list
+    method: str
+    today: str | None
+    local_colonies: set
+    local_bodies: set
+    scope: str
+
+
 def score_candidate(context, person, post, source_colony):
-    colony, by_name, comparable, weights, roles, pressures, method, today = context
+    by_name, comparable, weights, roles, pressures, method, today, local_colonies, local_bodies, scope = context
     skills = relevant_skills(person, weights)
     fit = 65 * sum(weights[skill["name"].casefold()] * min(1, skill["value"] / 30) for skill in skills)
     experience_cap, roots_cap, civic_cap = METHODS[method][1]
@@ -265,10 +292,9 @@ def score_candidate(context, person, post, source_colony):
                                       + (0.07 * min(tenure, 3) if similar else 0))
 
     origin = person.get("origin") or {}
-    body_id = colony.get("bodyId")
-    home = origin.get("colonyId") == colony["colonyId"] or (body_id is not None and origin.get("bodyId") == body_id)
-    graduate_world = body_id is not None and person.get("graduationBodyId") == body_id
-    posted = colony["colonyId"] in postings
+    home = origin.get("colonyId") in local_colonies or origin.get("bodyId") in local_bodies
+    graduate_world = person.get("graduationBodyId") in local_bodies
+    posted = bool(local_colonies & postings)
     roots = roots_cap * min(1, (0.55 if posted else 0) + (0.3 if graduate_world else 0) + (0.25 if home else 0))
 
     merit_words = [word for bonus, weight in weights.items() if weight >= 0.2 for word in MEDAL_FOCUS[bonus]]
@@ -280,16 +306,18 @@ def score_candidate(context, person, post, source_colony):
     civic = civic_cap * min(1, (0.55 if relevant_medal else 0) + min(reliability / 30, 1) * 0.45)
     traits, matched = trait_credit(person, roles, pressures)
 
+    mandate = "sector" if scope == "sector" else "colonial"
     reasons = [(65 * weights[skill["name"].casefold()] * min(1, skill["value"] / 30),
-                f"+{skill['value']:g}% {skill['name']} fits the colonial mandate") for skill in skills]
+                f"+{skill['value']:g}% {skill['name']} fits the {mandate} mandate") for skill in skills]
     if similar:
         reasons.append((experience_cap * 0.4, f"Recorded service at comparable colony {similar['name']}"))
     if career:
         reasons.append((experience_cap * 0.6 * min(career / 20, 1), f"{career} recorded years in service"))
     if posted:
-        reasons.append((roots_cap * 0.55, "Previously assigned to this colony"))
+        reasons.append((roots_cap * 0.55, "Previously assigned to a member colony" if scope == "sector"
+                        else "Previously assigned to this colony"))
     if graduate_world:
-        reasons.append((roots_cap * 0.3, "Graduated on this world"))
+        reasons.append((roots_cap * 0.3, "Graduated in this sector" if scope == "sector" else "Graduated on this world"))
     if home:
         reasons.append((roots_cap * 0.25, "Local homeworld connection in Archive lore"))
     if relevant_medal:
@@ -311,6 +339,26 @@ def score_candidate(context, person, post, source_colony):
     }, matched
 
 
+def governor_settings(request, prior, methods, scope):
+    saved = prior or {}
+    priority = request.get("priority", saved.get("priority", "automatic"))
+    default = "council" if scope == "sector" else next(iter(methods))
+    method = request.get("method", saved.get("method") if saved.get("method") in methods else default)
+    allow_transfers = request.get("allowTransfers", saved.get("allowTransfers", False))
+    if (not isinstance(priority, str) or priority not in PRIORITIES or not isinstance(method, str)
+            or method not in methods or type(allow_transfers) is not bool):
+        raise ArchiveError("input_invalid", f"Choose a valid {scope} priority, appointment method and transfer setting.")
+    return {"priority": priority, "method": method, "allowTransfers": allow_transfers}
+
+
+def governor_options(methods, automatic_label=None):
+    return {
+        "priorities": [{"id": key, "label": (automatic_label or label) if key == "automatic" else label}
+                       for key, (label, _) in PRIORITIES.items()],
+        "methods": [{"id": key, "label": label} for key, (label, _) in methods.items()],
+    }
+
+
 def selection(record, request):
     colony_id = colony_data.colony_id(request)
     campaign = record["campaign"]
@@ -323,16 +371,10 @@ def selection(record, request):
     evidence = directory.get("colonies", {}).get(str(colony_id), {})
     people = campaign.get("commanderDirectory", {}).get("records", {})
     prior = appointment_for(record, colony_id)
-    saved = prior or {}
     methods = {key: item for key, item in METHODS.items()
                if key != "election" or colony.get("populationMillions") != 0}
-    priority = request.get("priority", saved.get("priority", "automatic"))
-    method = request.get("method", saved.get("method") if saved.get("method") in methods else next(iter(methods)))
-    allow_transfers = request.get("allowTransfers", saved.get("allowTransfers", False))
-    if (not isinstance(priority, str) or priority not in PRIORITIES or not isinstance(method, str)
-            or method not in methods or type(allow_transfers) is not bool):
-        raise ArchiveError("input_invalid", "Choose a valid colony priority, appointment method and transfer setting.")
-    weights, priority_label, pressures, roles, _champion = colony_focus(record, colony, priority)
+    settings = governor_settings(request, prior, methods, "colony")
+    weights, priority_label, pressures, roles, _champion = colony_focus(record, colony, settings["priority"])
     incumbent_id = evidence.get("incumbentId")
     name = people.get(str(incumbent_id), {}).get("name") or colony.get("governor")
     minimum = number(evidence.get("requirement"))
@@ -340,9 +382,7 @@ def selection(record, request):
         "status": "ready", "colonyId": colony_id, "colonyName": colony["name"], "requirement": minimum,
         "currentGovernor": {"commanderId": incumbent_id, "name": name} if name else None,
         "appointment": prior, "candidates": [], "effectivePriority": priority_label, "pressures": pressures,
-        "options": {"priorities": [{"id": key, "label": label} for key, (label, _) in PRIORITIES.items()],
-                    "methods": [{"id": key, "label": label} for key, (label, _) in methods.items()]},
-        "settings": {"priority": priority, "method": method, "allowTransfers": allow_transfers},
+        "options": governor_options(methods), "settings": settings,
     }
     if directory.get("version") != 1:
         return result | {"status": "needs-sync", "message": "Save in Aurora and sync the Archive to load governor eligibility."}
@@ -352,11 +392,22 @@ def selection(record, request):
     if colony_id in directory_visibility.removed_ids(record, "colony"):
         return result | {"status": "unavailable", "message": "Restore this colony before recording a governor appointment."}
 
-    reserved = reserved_governor_ids(record, colony_id) | reserved_academy_ids(record, people)
+    reserved = reserved_governor_ids(record, colony_id) | reserved_academy_ids(record, people) | reserved_sector_ids(record)
     comparable = {item["colonyId"]: item for item in colonies.values()
                   if item["colonyId"] != colony_id and comparable_posting(colony, item, roles)}
-    context = colony, unique_colony_names(colonies), comparable, weights, roles, pressures, method, campaign.get("gameDate")
-    for key, posting in directory.get("candidates", {}).items():
+    body_id = colony.get("bodyId")
+    context = CandidateContext(unique_colony_names(colonies), comparable, weights, roles, pressures,
+                               settings["method"], campaign.get("gameDate"), {colony_id},
+                               {body_id} if body_id is not None else set(), "colony")
+    result["candidates"] = candidate_rows(campaign, minimum, incumbent_id, reserved, settings, context, colony_id)
+    return result
+
+
+def candidate_rows(campaign, minimum, incumbent_id, reserved, settings, context, target_colony=None):
+    people = campaign.get("commanderDirectory", {}).get("records", {})
+    colonies = campaign.get("colonyDirectory", {}).get("records", {})
+    candidates = []
+    for key, posting in campaign["governorDirectory"].get("candidates", {}).items():
         person = people.get(key)
         identifier = posting.get("commanderId")
         qualification = number(posting.get("qualification"))
@@ -366,21 +417,22 @@ def selection(record, request):
             continue
         source_colony = colonies.get(str(posting.get("colonyId"))) if posting.get("assigned") else None
         if posting.get("assigned") is True:
-            if not allow_transfers or not source_colony or source_colony["colonyId"] == colony_id:
+            if not settings["allowTransfers"] or not source_colony or source_colony["colonyId"] == target_colony:
                 continue
         elif posting.get("assigned") is not False:
             continue
         score, reasons, bonuses, breakdown, matched = score_candidate(context, person, posting, source_colony)
-        result["candidates"].append({
+        if context.scope == "sector":
+            bonuses = [bonus | {"sectorValue": round(bonus["value"] / 4, 3)} for bonus in bonuses]
+        candidates.append({
             "commanderId": identifier, "name": person["name"], "administrationRating": qualification,
             "currentPosting": person.get("assignment") or "Unassigned", "bonuses": bonuses, "traits": person.get("traits", []),
-            "score": score, "reasons": reasons or ["Meets the colony’s administration requirement"],
+            "score": score, "reasons": reasons or [f"Meets the {context.scope}’s administration requirement"],
             "sourceColony": ({"colonyId": source_colony["colonyId"], "name": source_colony["name"]}
                              if source_colony else None),
             "factors": breakdown, "traitsInSelection": matched,
         })
-    result["candidates"].sort(key=lambda item: (-item["score"], item["name"].casefold(), item["commanderId"]))
-    return result
+    return sorted(candidates, key=lambda item: (-item["score"], item["name"].casefold(), item["commanderId"]))
 
 
 def choose_candidate(candidates, identity):
@@ -411,6 +463,12 @@ def narrative(colony_name, candidate, method, mandate, constituency, pressures):
         opening = f"The regional administration issued an emergency commission naming {person} governor of {colony_name}."
         backing = f"The first orders directed the governor to {mandate}. {constituency.capitalize()} agreed to help carry them out."
     detail = " The appointment brief also took account of the colony’s recorded pressures." if pressures else ""
+    return opening + " " + backing + detail + appointment_notes(candidate)
+
+
+def appointment_notes(candidate):
+    detail = ""
+    person = candidate["name"]
     if candidate["traitsInSelection"]:
         trait = candidate["traitsInSelection"][0]["name"]
         detail += f" In the hearing, a delegate pointed to the candidate’s recorded trait “{trait}” as a good fit for the posting."
@@ -420,7 +478,7 @@ def narrative(colony_name, candidate, method, mandate, constituency, pressures):
         detail += " The reception that followed included a plant-based table at the governor’s request."
     if candidate["sourceColony"]:
         detail += f" The commission included a handover for the existing post at {candidate['sourceColony']['name']}."
-    return opening + " " + backing + detail
+    return detail
 
 
 def appoint(record, request):

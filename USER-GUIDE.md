@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.17.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.18.0 interface.
 
 ## Contents
 
@@ -11,6 +11,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Galaxy map](#galaxy-map)
 - [Route planner](#route-planner)
 - [System Explorer](#system-explorer)
+- [Sectors](#sectors)
 - [Colonies](#colonies)
 - [Terraforming Assistant](#terraforming-assistant)
 - [Naval Organisation](#naval-organisation)
@@ -63,6 +64,10 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Inspect a star](#inspect-a-star)
   - [Inspect a planet, moon, or minor body](#inspect-a-planet-moon-or-minor-body)
   - [Inspect jump points and colonies](#inspect-jump-points-and-colonies)
+- [Sectors](#sectors)
+  - [Browse a sector](#browse-a-sector)
+  - [Select a sector governor](#select-a-sector-governor)
+  - [Create sector reports and artwork](#create-sector-reports-and-artwork)
 - [Colonies](#colonies)
   - [Browse settlements and outposts](#browse-settlements-and-outposts)
   - [Review or change a colony type](#review-or-change-a-colony-type)
@@ -161,6 +166,7 @@ You can set up and use the Archive without an OpenAI account, API key or paid AP
 | [Campaign setup and sync](#campaign-setup-and-sync) | Import an Aurora save, refresh it after playing, review changes and customise your dashboard. |
 | [Exploration](#galaxy-map) | Browse discovered systems, stars, worlds and moons. Calculate routes from saved jump-point locations, inspect surveys and minerals, and keep notes or map markers. Built-in star and body illustrations are included. |
 | [Colonies](#colonies), [Naval Organisation](#naval-organisation) and [Commanders](#commanders) | Inspect facilities, fleets, orders, ships, classes and personnel. Use the local colony-type suggestion based on the save or set your own type. |
+| [Sectors](#sectors) | Browse regional headquarters, governors, systems and colonies. Shortlist administrators and simulate a sector appointment. Write or import reports, prepare an artwork prompt and import images. |
 | [Planetary governors](#select-a-planetary-governor) and [Commander backgrounds](#read-commander-backgrounds) | Shortlist and simulate governors, record the outcome and its story, and build commander backstories automatically on Sync. |
 | [Academy commandants](#manage-academies-and-simulate-appointments) | Name and classify academies, simulate an appointment from serving personnel, and save its story. Academy dossiers support offline writing, and academy galleries support image imports and prompt preparation. |
 | [Events](#events) and [Historical Archive](#historical-archive) | Review imported events and suggestions, follow discoveries and milestones, revisit saved maps and search your campaign. |
@@ -424,6 +430,24 @@ The **Jump points** panel lists local points and explored outgoing links. Select
 
 The system's **Own colonies** panel lists settlements and outposts throughout that system. The equivalent panel in a body's details narrows the list to that particular world. Select a colony to open its record in **Colonies**. Missing population figures are marked **Population unavailable**.
 
+## Sectors
+
+### Browse a sector
+
+Save in Aurora and select **Sync** after updating. Open **Sectors** in the sidebar and choose a region. The overview shows the headquarters, recorded governor, surface population, systems, colonies and principal activities where the save supplies them. Select a linked system, colony, headquarters or commander to open its record. Membership follows Aurora's assignments, so a nearby system belongs to the sector only when Aurora records that assignment.
+
+### Select a sector governor
+
+Choose **Select governor** under **Administration** to see qualified active administrators. The sector requires a rating one point above the highest colony requirement in its member systems, with a minimum of A2. The eligibility check uses the save's population, installation and shipyard evidence. The panel explains when qualification cannot be verified. [Aurora civilian governance reference](https://aurora4x-reference.vercel.app/civilian-governance-and-sectors/#required-administration-and-eligibility)
+
+Use **Sector fit** to weigh the needs of the member colonies, or choose a specific priority. The shortlist weighs applicable bonuses and the region's operations alongside recorded experience, local links and relevant traits. Available administrators are included by default. Turn on **Allow transfers from eligible colonies** to consider serving planetary governors with transferable posts. Existing sector governors, protected planetary governors and academy commandants are excluded from transfers.
+
+Choose an appointment method, then select **Simulate appointment** or pick a candidate and use **Record selected appointment**. The Archive keeps the outcome and story alongside Aurora's recorded officeholder. To make the assignment in the game, select the candidate in Aurora, then save and sync.
+
+### Create sector reports and artwork
+
+From the sector card, open **Sector reports** to write, generate or import a report. Offline writing uses the synced region and can include the simulated appointment as a labelled lore section. The report view provides revision history and PDF and JSON exports. Open **Sector artwork** to keep images for the region and attach one to a report. Image imports and prompt preparation run locally. Image generation uses the configured OpenAI image model.
+
 ## Colonies
 
 ### Browse settlements and outposts
@@ -604,6 +628,7 @@ A report turns information from the last successful **Sync** into a document you
 | Ship report | In a fleet's **Ship roster**, select a ship and choose **Ship reports**. | The vessel's recorded assignment and condition, its class design, and named fitted systems. |
 | Ship class report | In **Ship classes**, select a design and choose **Class reports**. | The ship design's role, specifications, and fitted components. |
 | Colony report | In **Colonies**, select a site and choose **Colony reports**. | The colony's location, population, active type, and recorded facilities. |
+| Sector report | In **Sectors**, select a sector and choose **Sector reports**. | Regional headquarters, membership, population, activities and governor information. |
 | Commander report | In **Commanders**, select a person and choose **Commander reports**. | A personnel profile covering recorded service, postings, and other known details. |
 | Academy dossier | In **Commanders → Academies**, choose **Academy reports** on the academy card. | The academy's role, location, known commandant and any simulated appointment story. |
 | Event report | In **Events**, select an event and choose **Generate report** or **Open reports**. | An in-universe account of one recorded event or archive observation, with the supported evidence and its dates. |
@@ -747,6 +772,7 @@ The Archive keeps separate galleries for its report subjects. Without an API key
 | Fleet or subfleet | Open the fleet report and choose **Fleet artwork**. |
 | Individual ship | Select a ship in **Ship roster** and open **Ship artwork**. You can also open it from a ship report. |
 | Colony | Select a site in **Colonies** and open **Colony artwork**, or open it from a colony report. |
+| Sector | Select a sector in **Sectors** and open **Sector artwork**, or open it from a sector report. |
 | Academy | In **Commanders → Academies**, choose **Academy artwork**, or open it from the academy dossier. |
 
 The dedicated galleries provide a **Back** button to return to the record or report you came from. Where the gallery provides a system link, use it to inspect the associated location.
