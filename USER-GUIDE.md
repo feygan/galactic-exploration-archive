@@ -4,6 +4,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 
 ## Contents
 
+- [Use the Archive without OpenAI](#use-the-archive-without-openai)
 - [Installation and updates](#installation-and-updates)
 - [Campaign setup and sync](#campaign-setup-and-sync)
 - [Dashboard and navigation](#dashboard-and-navigation)
@@ -29,6 +30,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 <details>
 <summary>Show all subsections</summary>
 
+- [Use the Archive without OpenAI](#use-the-archive-without-openai)
 - [Installation and updates](#installation-and-updates)
   - [Install for Windows](#install-for-windows)
   - [Update an existing installation](#update-an-existing-installation)
@@ -85,6 +87,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Keep a note on a specific world](#keep-a-note-on-a-specific-world)
   - [Mark a system on the map](#mark-a-system-on-the-map)
 - [Reports and dossiers](#reports-and-dossiers)
+  - [Write, edit and import reports](#write-edit-and-import-reports)
   - [Generate a report and choose a writing method](#generate-a-report-and-choose-a-writing-method)
   - [Initial planetary surveys and resurveys](#initial-planetary-surveys-and-resurveys)
   - [Link an existing survey](#link-an-existing-survey)
@@ -146,6 +149,23 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 
 </details>
 
+## Use the Archive without OpenAI
+
+You can set up and use the Archive without an OpenAI account, API key or paid API credits. Leave **Enable OpenAI generation** off in **Settings → AI and artwork**. The features below run locally and use no OpenAI API credits.
+
+| Feature | What works without an API key |
+| --- | --- |
+| [Campaign setup and sync](#campaign-setup-and-sync) | Import an Aurora save, refresh it after playing, review changes and customise your dashboard. |
+| [Exploration](#galaxy-map) | Browse discovered systems, stars, worlds and moons. Calculate routes from saved jump-point locations, inspect surveys and minerals, and keep notes or map markers. Built-in star and body illustrations are included. |
+| [Colonies](#colonies), [Naval Organisation](#naval-organisation) and [Commanders](#commanders) | Inspect facilities, fleets, orders, ships, classes and personnel. Use the local colony-type suggestion based on the save or set your own type. |
+| [Events](#events) and [Historical Archive](#historical-archive) | Review imported events and suggestions, follow discoveries and milestones, revisit saved maps and search your campaign. |
+| [Terraforming Assistant](#terraforming-assistant) | Calculate colony costs, gas and water orders, capacity and completion forecasts. Enable lore for fleet alarm instructions and engineering reports you can create locally. |
+| [Reports and dossiers](#reports-and-dossiers) | Generate reports and surveys using the built-in writing templates. Write, edit or import reports, attach saved artwork, and view, print or export PDF and JSON files where available. |
+| [Artwork](#artwork) | Prepare and copy illustration prompts, import your own images, browse and export saved artwork, and use it in reports. |
+| [Backups and moving to another PC](#backups-and-moving-to-another-pc) | Create, export and restore Archive backups. Local settings, notifications and report branding also work without a key. |
+
+The hosted features that require an API key and a configured model are **OpenAI report writing**, **Generate image** and **Suggest with OpenAI** for colony types. You can skip [AI setup](#ai-and-artwork) and [the API credit estimate](#api-credit-estimate) if you use the local options.
+
 ## Installation and updates
 
 ### Install for Windows
@@ -186,6 +206,8 @@ The portable app uses **ArchiveData** beside the executable when it can write th
 ## Campaign setup and sync
 
 ### Connect your Aurora save
+
+Setup and **Sync** read your local Aurora save and work without configuring OpenAI.
 
 1. On **Connect your Aurora save**, use **Browse** or enter the path to `AuroraDB.db`.
 2. Select **Validate database**. The Archive checks that the file is readable and displays the **Saved game**, **Player civilisation**, and in-game date when available.
@@ -323,7 +345,7 @@ Choose **Swap endpoints** to reverse both systems and their selected locations, 
 
 ### Understand the route result
 
-The planner looks for the shortest measured distance through explored jump connections. It adds the straight-line distances between relevant points inside each system and displays the number of jumps separately. A route with more jumps can have a shorter measured distance. Jump crossings appear in the leg list with a dash in the distance column. System-to-system distances on the drawn map and travel times are outside this calculation.
+The planner finds the shortest measured route locally using synced jump connections and coordinates. It adds the straight-line distances between relevant points inside each system and displays the number of jumps separately. A route with more jumps can have a shorter measured distance. Jump crossings appear in the leg list with a dash in the distance column. System-to-system distances on the drawn map and travel times are outside this calculation.
 
 | Result | How to read it |
 | --- | --- |
@@ -349,7 +371,7 @@ The diagrams are schematic. Colours, sizes, angles, and spacing are illustrative
 
 ### How body icons are chosen
 
-The orbit diagrams, body catalogue and details panel share the same body portrait. Each recognised terrain and each fallback body type has 16 prepared illustrations. The Archive picks a terrain group where applicable, then uses four temperature bands and four atmosphere bands to choose within the group. Similar conditions give similar portraits. Gas giants use cloud decks, and comet activity is illustrated from the latest distance to their host star and its luminosity when those measurements are available.
+The orbit diagrams, body catalogue and details panel share the same body portrait. The Archive selects these pictures locally from its bundled illustrations. Each recognised terrain and each fallback body type has 16 prepared illustrations. The Archive picks a terrain group where applicable, then uses four temperature bands and four atmosphere bands to choose within the group. Similar conditions give similar portraits. Gas giants use cloud decks, and comet activity is illustrated from the latest distance to their host star and its luminosity when those measurements are available.
 
 Recognised Solar System bodies with a bundled spacecraft image use it while their recorded conditions remain close to Aurora's starting values. A substantial change in terrain, temperature, pressure, hydrosphere or orbit switches the portrait to the current conditions. The Archive also checks major changes in gas composition for Earth, Venus, Mars and Titan when the save has that data. A terraformed Mercury can therefore show its new terrain and atmosphere. [Solar System image credits](https://github.com/feygan/galactic-exploration-archive/blob/v1.7.0/ui/assets/bodies/sol/README.md)
 
@@ -405,11 +427,11 @@ Choose **Delete colony** on a colony card to remove it from the directory and th
 
 Where Aurora identifies a site by its function, the Archive shows that category. For other sites, including populated colonies, the Archive uses the recorded mix of facilities to suggest a type and explains the evidence for it. Read the [Aurora 4X installations reference](https://aurora4x.net/wiki/index.php/Installations) for what the installations do.
 
-Choose **Edit type** and **Save type** to use your own label. A saved custom label remains in effect after Sync. Select **Use automatic type** to restore the suggested type. If your OpenAI narrative model is configured, choose **Suggest with OpenAI** in the editor and review the suggestion before saving.
+Choose **Edit type** and **Save type** to use your own label. A saved custom label remains in effect after Sync. Select **Use automatic type** to restore the locally suggested type. Both options work without an API key. If your OpenAI narrative model is configured, choose **Suggest with OpenAI** in the editor and review the suggestion before saving.
 
 ### Create colony reports and artwork
 
-Open **Colony reports** from a colony card. Choose offline writing or your configured OpenAI text model, and optionally attach an image from **Colony artwork**. The report takes the active colony type and facilities from the selected colony record. Each revision keeps the evidence used when it was created.
+Open **Colony reports** from a colony card. Choose **Offline writing** to build a report from the active colony type and facilities in the selected record, or choose your configured OpenAI text model. You can attach a saved image from **Colony artwork** with either method. Each revision keeps the evidence used when it was created.
 
 Use the colony's artwork gallery to import an image or generate one from a prepared prompt. The prompt can use the active colony type, the host environment, and the facilities supported by the selected snapshot or report. Open a saved report through **Report history** or **Search** for PDF and JSON export, renaming, or deletion.
 
@@ -420,6 +442,8 @@ Choose from 30 **Biosphere treatment** options separately. **Follow planetary su
 ## Terraforming Assistant
 
 ### Calculate a terraforming plan offline
+
+The calculator uses the latest synced save data and runs without an API key. The lore toggle also works locally and adds atmosphere preferences, fleet alarms and optional engineering reports.
 
 1. After updating, choose **Sync** to read the terraforming inputs from the Aurora save. Then choose **Terraforming** in the left menu, or open it from a colony or body.
 2. Select the system, star and body. The list sorts numeric colony costs from lowest to highest, followed by unknown costs and then **CC N/A**. Numeric costs can include Aurora's gravity suffixes. A body below 0.1 g can have a numeric colony cost even though it cannot retain an atmosphere for terraforming. High atmospheric pressure can raise the numeric cost. **CC N/A** identifies a body that cannot be colonised by the planning species, such as a gas giant or a body above the species' maximum gravity.
@@ -448,9 +472,9 @@ The timer forecasts the dose using synced capacity and the modelled construction
 
 ### Write a report and illustrate the plan
 
-Turn on **Enable lore, reports and artwork** after selecting a body. The report controls let you choose a scientist or planetary engineer voice, theme, style, and writing method. Offline writing includes an in-universe recommendation alongside the planned orders, timings, population figures, and forecast assumptions. Choose your configured hosted model when you want AI-assisted prose. Open the saved report in the body's dossier to edit, rename, print, export, or delete a revision.
+Turn on **Enable lore, fleet alarms, reports and artwork** after selecting a body. The report controls let you choose a scientist or planetary engineer voice, theme, style, and writing method. Choose **Offline writing** for a locally written in-universe recommendation alongside the planned orders, timings, population figures, and forecast assumptions. Choose your configured hosted model when you want AI-assisted prose. Open the saved report in the body's dossier to edit, rename, print, export, or delete a revision.
 
-Open **Terraforming artwork** to illustrate the plan. Choose an artwork type, theme, sci-fi visual style, and the usual image settings. Prepared prompts use the selected body and forecast and can be edited before generation. You can also import your own image and manage the results in the gallery. Turn the checkbox off to return to the calculator.
+Open **Terraforming artwork** to illustrate the plan. Choose an artwork type, theme, sci-fi visual style, and the usual image settings. Prepared prompts use the selected body and forecast and can be edited before generation. You can prepare a prompt, import your own image and manage saved artwork in the gallery without an API key. Turn the checkbox off to return to the calculator.
 
 To revisit illustrations from any plan, open the relevant body's dossier and choose **Artwork**. Look for **Terraforming artwork** in the list, with the original targets and dates where available. Saved illustrations from earlier versions appear automatically after updating. Starting another plan keeps those illustrations on the same body. The dossier and the Terraforming gallery share the saved image, so a rename or deletion applies in both places. You can also select an image as **Cover artwork** for a dossier report.
 
@@ -466,7 +490,7 @@ Expand branches in **Command structure** or use **Find a command or fleet** to f
 
 **Overview** shows the fleet's recorded location and available summary figures. **Ship roster** lists its ships. Open **Movement orders**, **Standing orders**, or **Formation orders** to review those assignments. Movement orders appear in queue order. A subfleet can show movement and standing orders inherited from its parent fleet.
 
-The view reads the last successful import for your selected civilisation. Save in Aurora and sync again to see recent changes. Naval records are read-only in the Archive.
+The view reads the last successful local import for your selected civilisation and needs no API key. Save in Aurora and sync again to see recent changes. Naval records are read-only in the Archive.
 
 ### Inspect an individual ship
 
@@ -482,7 +506,7 @@ Choose **Delete class** to remove a design from the class directory. The Archive
 
 ### Set a class artwork standard
 
-Open **Ship artwork** or **Class artwork**, select an illustration, and check **Use as class standard**. An image selected on a ship is copied to its exact class gallery. Sister ships can preview that standard and select it for reports. Fleet artwork offers the class standard as the default reference for that design. Uncheck it to clear the standard, or select a different class image to replace it. Keep images of damaged or modified individual ships in their own galleries.
+Open **Ship artwork** or **Class artwork**, select an imported or saved illustration, and check **Use as class standard**. An image selected on a ship is copied to its exact class gallery. Sister ships can preview that standard and select it for reports without an API key. Fleet artwork offers the class standard as the default reference for that design. Uncheck it to clear the standard, or select a different class image to replace it. Keep images of damaged or modified individual ships in their own galleries.
 
 ### Show civilian shipping
 
@@ -500,7 +524,7 @@ Select a named commander on a naval command, fleet, or ship, or a governor on a 
 
 ### Create personnel reports and portraits
 
-Open **Commander reports** on a commander card to generate an offline or hosted profile, view saved revisions, and export PDF or JSON. Choose **Report theme** for the aspect of the person's record you want to explore and **Report style** for how to present it. In **Commander artwork**, choose one of 30 **Visual theme** options to set the portrait's scene. Use **Visual style** to choose among the same 35 sci-fi looks as colony and naval artwork, adapted for wardrobe, materials and lighting. Appearance and presentation are open to artistic interpretation where the save gives no details. A saved portrait can illustrate a personnel report.
+Open **Commander reports** on a commander card and choose **Offline writing** to build a profile from the saved personnel record. You can also choose a configured hosted model. View saved revisions and export PDF or JSON from the same screen. Choose **Report theme** for the aspect of the person's record you want to explore and **Report style** for how to present it. In **Commander artwork**, choose one of 30 **Visual theme** options to set the portrait's scene. Use **Visual style** to choose among the same 35 sci-fi looks as colony and naval artwork, adapted for wardrobe, materials and lighting. Appearance and presentation are open to artistic interpretation where the save gives no details. You can import a portrait and use it in a personnel report without an API key.
 
 The portrait prompt uses the age from the selected personnel snapshot or saved report. A recognisable given name guides whether the fictional portrait depicts a man or a woman. An unfamiliar or ambiguous name gets a 50/50 choice that stays consistent for the same commander. This is a portrait choice and is saved with generated artwork.
 
@@ -557,7 +581,7 @@ For a planetary survey whose data needs to be checked against the body and used 
 3. Review the writing method, report type, classification, and artwork if those controls are present. **Report theme** changes the emphasis of an account. **Report style** changes how the report presents it. The available choices depend on the subject.
 4. Choose **Generate report** or **Generate and set current**. The newest revision becomes **Current** in **Report history**. Earlier revisions remain selectable.
 
-**Offline template** appears in planetary dossiers and event reports. System and star reports call their local option **Offline writing**. Both use the data already stored in the Archive and can run without an API key. If the configured OpenAI text model is available, **Writing method** also offers that model. Choosing it sends the evidence prepared for that report to OpenAI for the narrative. The PDF and JSON are saved in the Archive after generation.
+Choose **Offline template** in planetary dossiers and event reports, or **Offline writing** for other report types. The Archive combines the selected subject’s synced evidence with its built-in writing templates to create the report locally. If the configured OpenAI text model is available, **Writing method** also offers that model. Choosing it sends the evidence prepared for that report to OpenAI for the narrative. The Archive builds and saves the PDF and JSON for either writing method.
 
 If the **Generate** action is disabled or the viewer asks for a sync, save your progress in Aurora and choose **Sync** in the Archive. A planetary survey also needs a confirmed host star. Existing files can still be opened if the viewer is waiting for updated survey evidence.
 
@@ -597,19 +621,19 @@ Use **System report** for an account of the whole system, or **Open star report*
 | **Traveller's gazetteer** | A guide to the system or star as seen by an in-universe traveller. |
 | **Deep-space feature** | A longer-view feature focused on the known characteristics of the subject. This is the default for star reports. |
 
-These reports open with the account, include a fictional section titled **An imagined passage**, and present the supporting recorded facts separately. Choose **System artwork** or **Star artwork** in the report viewer to open the gallery for that subject. If it has images, the generation form offers **Report artwork**. Choose **Override default classification** to apply a different classification to this revision.
+Choose **Offline writing** to build the account locally from the known system or star record. These reports open with the account, include a fictional section titled **An imagined passage**, and present the supporting recorded facts separately. Choose **System artwork** or **Star artwork** in the report viewer to open the gallery for that subject. If it has images, the generation form offers **Report artwork**. Choose **Override default classification** to apply a different classification to this revision.
 
 ### Fleet reports
 
 Select a fleet or subfleet in **Naval Organisation** and choose **Fleet reports**. Generate a dated account of its command, location, ship classes, and recorded assignments, using the latest synced fleet data. The report identifies the available orders and distinguishes them from any interpretation of the fleet's role.
 
-Choose offline writing or your configured OpenAI model. Use the report theme and style to emphasise an aspect of the fleet's work and choose how it reads. Use **Report history** to reopen older revisions, rename a report, or delete it. Each revision has PDF and JSON files. Find saved reports in **Search** even if their fleet is no longer in the current naval snapshot.
+Choose **Offline writing** or your configured OpenAI model. Use the report theme and style to emphasise an aspect of the fleet's work and choose how it reads. Use **Report history** to reopen older revisions, rename a report, or delete it. Each revision has PDF and JSON files. Find saved reports in **Search** even if their fleet is no longer in the current naval snapshot.
 
 Open **Fleet artwork** to import an image or prepare a prompt for your configured image model. Rename or delete saved images in the gallery. Select an image as **Report artwork** when generating a report to embed a copy in its PDF. To illustrate a saved report, choose **Use in fleet report** from the gallery, then **Create illustrated revision** to keep its wording and add the picture to a new PDF.
 
 ### Ship reports and artwork
 
-From the ship record, open its reports and choose offline writing or the configured OpenAI model. Ships and ship classes have independent **Report theme** and **Report style** selectors. Ship reports use the class design and the vessel's condition from the date of the last sync. **Report history** holds the saved revisions. Use the usual rename, delete, preview, print, and export controls for each revision.
+From the ship or class record, open its reports and choose **Offline writing** or the configured OpenAI model. Ships and ship classes have independent **Report theme** and **Report style** selectors. Ship reports use the class design and the vessel's condition from the date of the last sync. **Report history** holds the saved revisions. Use the usual rename, delete, preview, print, and export controls for each revision.
 
 Use the **Military**, **Logistics**, and **Science** selectors in the ship and class report or artwork form. Each starts at **N/A** and offers 20 ship types. For a freighter, for example, choose its type under **Logistics** and leave the other two at **N/A**. You can use more than one selector for a ship with several roles. Reports use the selections to focus the writing, and artwork uses them to emphasise relevant features of the hull. The save's equipment and figures remain authoritative. New reports and generated pictures keep their selected roles.
 
@@ -623,7 +647,7 @@ The class role and fitted equipment guide the layout. A fuel harvester emphasise
 
 An event report presents a briefing with the date, location, source, and available participants. Research accounts can use the project's recorded purpose and the site and people in the log. A personnel account can use the posting recorded at the time and distinguish death, retirement and long-term illness. A mining account distinguishes the exhaustion of one named mineral from the exhaustion of every deposit on that body. Terrain reports can use the recorded change and cause. For discoveries, the Archive credits a ship or commander when it finds an unambiguous historical match. Supporting records and later observations carry their own dates. Some reports include a separately labelled **Dramatised reconstruction**. Treat that scene as campaign fiction.
 
-**Report type** sets the purpose of the event report. **Report theme** and **Report style** set its emphasis and presentation. To illustrate the event, select a visual theme and style in **Event artwork**.
+Choose **Offline template** to write the event report from the available evidence without an API key. **Report type** sets the purpose of the event report. **Report theme** and **Report style** set its emphasis and presentation. To illustrate the event, select a visual theme and style in **Event artwork** or import an image there.
 
 | Report type | Typical use |
 | --- | --- |
@@ -636,6 +660,8 @@ An event report presents a briefing with the date, location, source, and availab
 The observed event category suggests a default style. Pick any available style in **Report style** to change how the account is presented. If the event has saved images, **Report artwork** lets you include one. **Event artwork** in the report view opens that event's gallery. **Override default classification** applies to the new report only. When viewing the event in the **Exploration journal**, use **Open report** to return to its saved reports.
 
 ### Read, print and export reports
+
+You can open, print and export saved reports locally, including reports originally written using OpenAI.
 
 | Control | What it does |
 | --- | --- |
@@ -664,7 +690,7 @@ Reports capture the civilisation branding, number, and classification used when 
 
 ## Artwork
 
-The Archive keeps a separate gallery for each body, system, star component, event, fleet, ship, and colony. Import an image you already have, or use the gallery's subject details to prepare an illustration prompt. An image can stay in the gallery on its own or be included in a new report for the same subject.
+The Archive keeps separate galleries for its report subjects. Without an API key, you can import, preview and export images, attach them to reports, and prepare prompts from the gallery's subject details. To bring in an illustration made elsewhere, copy the prepared prompt if you want it and import the finished file. New images generated within the Archive use OpenAI.
 
 ### Open the right gallery
 
@@ -744,7 +770,7 @@ In a star gallery, **Use in star report** opens the generation form with that im
 
 ## Events
 
-Open **Events** in the sidebar to review player-visible records imported during **Sync**. The Event Inbox is a working list of suggestions. Use the [Historical Archive](#historical-archive) to revisit the campaign’s recorded events, including ones you have already reviewed.
+Open **Events** in the sidebar to review player-visible records imported during **Sync**. The Event Inbox builds its suggestions locally from the save and changes found during sync. Use the [Historical Archive](#historical-archive) to revisit the campaign’s recorded events, including ones you have already reviewed.
 
 ### Inbox and Reviewed
 
@@ -872,7 +898,7 @@ The links at the top of **Settings** jump to the corresponding card. Each card w
 
 ### AI and artwork
 
-The Archive can generate reports locally with its templates. Enabling OpenAI adds hosted narrative and image generation when the corresponding model is configured.
+For local use, leave **Enable OpenAI generation** unchecked. You can leave the model fields blank and skip creating an API key. See [Use the Archive without OpenAI](#use-the-archive-without-openai) for the local workflows. To enable hosted report writing, image generation or colony-type suggestions, follow the steps below.
 
 1. In Windows, open **Edit environment variables for your account** and create a user variable named `OPENAI_API_KEY` with your OpenAI API key as its value.
 2. Close and reopen the Archive so the new process can read the variable. The **AI and artwork** card tells you whether the key is available to the current session.
@@ -931,6 +957,8 @@ $models.data.id | Sort-Object
 Match the ID to the feature's endpoint before saving it. If the button is available but OpenAI rejects generation, check the exact spelling, the key's project permissions and its API usage limits. Check current rates with OpenAI when comparing models. The Archive's credit tracker can mark a request as unpriced if its local pricing table lacks the selected model. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing) · [API credit estimate](#api-credit-estimate)
 
 ### API credit estimate
+
+You can leave the balance blank if you use the Archive without OpenAI. The estimate is for hosted generation requests made through the Archive.
 
 1. In **Settings → API credits**, choose **View API credit balance** to open OpenAI’s billing overview in your browser.
 2. Enter that balance in **Known balance (USD)** and select **Save credit balance**.
