@@ -18,6 +18,7 @@ const OPERATIONS = new Set([
   "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
   "terraforming", "calculateTerraforming", "createTerraformingReport",
   "academyProfiles", "updateAcademy",
+  "governorSelection", "appointGovernor",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",

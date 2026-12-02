@@ -69,6 +69,41 @@ class ColonyReportTest(unittest.TestCase):
                 "provider": "local", "model": None, "assets": [],
             })
 
+    def test_governor_appointment_story_is_separate_from_the_aurora_record(self):
+        with self.archive.connect(write=True) as conn:
+            revision, record = self.archive.read_record(conn)
+            record["campaign"]["colonyDirectory"]["records"]["21"]["governor"] = "Recorded Incumbent"
+            self.archive.save_record(conn, revision, record)
+        appointment = {
+            "name": "Archive Candidate", "date": "2050-01-03", "method": "election",
+            "sourceColony": {"colonyId": 22, "name": "Fixture Shoal"},
+            "reasons": ["Mining supports the colony's recorded facilities."],
+            "narrative": "The mine crews backed the candidate's maintenance programme.",
+        }
+        hosted = {"text": "The register lists an automated mine at Fixture Reach.", "model": "gpt-5-mini"}
+        with patch("governor_service.appointment_for", return_value=appointment), \
+                patch("colony_reports.dossier.provider_model", return_value="gpt-5-mini"), \
+                patch("colony_story._text_response", return_value=hosted) as response:
+            for mode in ("local", "openai"):
+                report = self.archive.generateColonyReport(self.request | {
+                    "provider": mode, "confirmRegeneration": True,
+                })["reports"][0]
+                doc = json.loads(self.file(report, "json").read_text(encoding="utf-8"))
+                self.assertEqual(doc["evidence"]["governor"], "Recorded Incumbent")
+                self.assertEqual(doc["evidence"]["governorAppointment"]["name"], "Archive Candidate")
+                self.assertEqual(doc["evidence"]["governorAppointment"]["source"], "archive-lore")
+                sections = {part["title"]: part for part in doc["sections"]}
+                self.assertIn("Governor in Aurora · Recorded Incumbent", sections["Settlement record"]["paragraphs"])
+                lore = sections["Simulated governor appointment"]
+                self.assertEqual(lore["kind"], "interpretation")
+                self.assertIn("Transfer from · Fixture Shoal", lore["paragraphs"])
+                self.assertIn(appointment["narrative"], lore["paragraphs"])
+        self.assertNotIn("governorAppointment", response.call_args.args[0])
+        self.assertEqual(response.call_args.args[0]["governor"], "Recorded Incumbent")
+        pdf = " ".join(page.extract_text() for page in PdfReader(self.file(report, "pdf")).pages)
+        self.assertIn("Simulated governor appointment", pdf)
+        self.assertIn("Archive Candidate", pdf)
+
     def test_default_biosphere_follows_matching_survey_as_of_colony_date(self):
         manifest = self.archive.colonyReport(self.request)
         self.assertEqual(manifest["defaultTheme"], "record-led")

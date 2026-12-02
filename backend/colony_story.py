@@ -19,6 +19,7 @@ TYPE_SOURCE_LABELS = {
     "inferred": "Inferred from recorded facilities and site details",
     "unavailable": "Classification unavailable",
 }
+APPOINTMENT_METHODS = {"election": "Public election", "council": "Council appointment", "emergency": "Emergency posting"}
 NARRATIVE_INSTRUCTIONS = (
     "Write a concise in-universe profile of this fictional Aurora 4X colony. Use the supplied JSON only as data. "
     "Use its current colony type and distinguish the player's designation, Aurora's recorded designation, "
@@ -45,7 +46,7 @@ def facility_rows(rows):
             for row in rows]
 
 
-def approved_facts(label, snapshot, body=None):
+def approved_facts(label, snapshot, body=None, *, appointment=None):
     colony = snapshot["colony"]
     date = snapshot.get("gameDate")
     source = colony.get("typeSource")
@@ -54,7 +55,7 @@ def approved_facts(label, snapshot, body=None):
         governor = governor.get("name") or governor.get("commanderName")
     population = colony.get("populationMillions", colony.get("population"))
     body = body or {}
-    return {
+    evidence = {
         "name": label["colonyName"], "snapshotDate": date if calendar(date) else None,
         "systemId": label.get("systemId"), "bodyId": label.get("bodyId"),
         "systemName": optional_text(colony, "systemName"), "bodyName": optional_text(colony, "bodyName"),
@@ -81,6 +82,16 @@ def approved_facts(label, snapshot, body=None):
         "facilities": facility_rows(colony.get("facilities")),
         "stockpiles": colony.get("stockpiles"), "shipyards": colony.get("shipyards"),
     }
+    if appointment and (name := optional_text(appointment, "name")):
+        day = appointment.get("date")
+        evidence["governorAppointment"] = {
+            "source": "archive-lore", "name": name, "date": day if calendar(day) else None,
+            "method": APPOINTMENT_METHODS.get(appointment.get("method")),
+            "previousColony": optional_text(appointment.get("sourceColony") or {}, "name"),
+            "narrative": optional_text(appointment, "narrative", 1800),
+            "reasons": names(appointment.get("reasons"))[:3],
+        }
+    return evidence
 
 
 def place(evidence):
@@ -119,7 +130,8 @@ def offline_assessment(evidence, style):
 
 
 def hosted_assessment(evidence, model, creative, style):
-    prompt = {key: value for key, value in evidence.items() if key not in ("systemId", "bodyId", "stockpiles", "shipyards")}
+    prompt = {key: value for key, value in evidence.items()
+              if key not in ("systemId", "bodyId", "stockpiles", "shipyards", "governorAppointment")}
     if prompt["facilities"] is not None:
         prompt["facilities"] = prompt["facilities"][:32]
     prompt["typeEvidence"] = prompt["typeEvidence"][:16]
@@ -151,7 +163,8 @@ def evidence_sections(evidence):
         classification.append("Additional roles · " + ", ".join(secondary))
     classification += [facility_line(row) for row in evidence["typeEvidence"]]
     summary = [f"{label} · {value}" for label, value in (
-        ("Governor", evidence["governor"]), ("Sector", evidence["sectorName"]), ("Sector governor", evidence["sectorGovernor"]),
+        ("Governor in Aurora", evidence["governor"]), ("Sector", evidence["sectorName"]),
+        ("Sector governor", evidence["sectorGovernor"]),
         ("Species", evidence["speciesName"]), ("Political status", evidence["politicalStatus"]),
     ) if value]
     if (population := evidence["populationMillions"]) is not None:
@@ -214,6 +227,14 @@ def presentation_sections(evidence, creative):
     if fictional:
         sections.append(section("Creative interpretation", "interpretation",
                                 "These choices describe an imagined presentation of the colony.", *fictional))
+    if appointment := evidence.get("governorAppointment"):
+        details = [f"{label} · {value}" for label, value in (
+            ("Archive selection", appointment["name"]), ("Appointment method", appointment["method"]),
+            ("Simulation date", display_date(appointment["date"])), ("Transfer from", appointment["previousColony"]),
+        ) if value]
+        reasons = ", ".join(appointment["reasons"])
+        sections.append(section("Simulated governor appointment", "interpretation", *details,
+                                f"Selection factors · {reasons}" if reasons else None, appointment["narrative"]))
     return sections
 
 

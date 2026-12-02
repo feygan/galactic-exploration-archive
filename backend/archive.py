@@ -15,9 +15,11 @@ import branding
 import colony_data
 import colony_reports
 import commander_data
+import commander_origins
 import commander_reports
 import dossier
 import fleet_reports
+import governor_service
 import history
 import history_assets
 import naval
@@ -470,7 +472,21 @@ class Archive:
     def colony(self, request):
         _revision, record = self.read_previous()
         self.require_record(record)
-        return colony_data.colony(record, request)
+        result = colony_data.colony(record, request)
+        return result | {"governorAppointment": governor_service.appointment_for(record, request.get("colonyId"))}
+
+    def governorSelection(self, request):
+        _revision, record = self.read_previous()
+        self.require_record(record)
+        return governor_service.selection(record, request)
+
+    def appointGovernor(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = governor_service.appoint(record, request)
+            self.save_record(conn, revision, record)
+            return result
 
     def terraforming(self, request):
         _, record = self.read_previous()
@@ -1164,6 +1180,7 @@ class Archive:
         }
         branding.discover_emblem(record)
         approved_events = campaign.pop("events")
+        commander_origins.synchronise(record, campaign)
         with self.connect(write=True) as conn:
             self.assert_revision(conn, None)
             stamp = utc_now()
@@ -1197,6 +1214,7 @@ class Archive:
         approved_events = campaign.pop("events")
         previous = record["campaign"]
         keep_verified_data(previous, campaign)
+        commander_origins.synchronise(record, campaign, previous=previous)
         with self.connect(write=True) as conn:
             self.assert_revision(conn, revision)
             backup_settings = backup.preferences(settings.get("backups"))

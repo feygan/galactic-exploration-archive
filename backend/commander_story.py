@@ -20,7 +20,7 @@ REPORT_THEMES = {
     "specialist-practice": ("Specialist practice", "Prioritise the person's recorded field, education and technical skills where named."),
     "civic-stewardship": ("Civic stewardship", "Emphasise administration and civic assignments supported by the record."),
     "service-and-honours": ("Service and honours", "Give documented awards, their dates and the recorded reasons for them priority."),
-    "education-and-origins": ("Education and origins", "Emphasise known homeworld, education and entry into service without inventing formative events."),
+    "education-and-origins": ("Education and origins", "Emphasise the recorded academy, graduation world and entry into service."),
     "skills-and-readiness": ("Skills and readiness", "Prioritise recorded training, skills and bonus ratings and identify them as ratings."),
     "posting-and-location": ("Posting and location", "Keep the focus on the named assignment and any dated changes of posting retained in the chronology."),
     "service-transition": ("Service transition", "Focus on documented changes in status or assignment, preserving the relevant dates."),
@@ -45,9 +45,9 @@ REPORT_FOCUS = {
     "specialist-practice": (("Speciality", "specialty"), ("Education", "education"), ("Recorded skills", "skillNames")),
     "civic-stewardship": (("Administration rating", "rating"), ("Posting", "assignment"), ("Education", "education")),
     "service-and-honours": (("Recorded honours", "honourNames"), ("Career start", "start")),
-    "education-and-origins": (("Homeworld", "homeworld"), ("Education", "education"), ("Career start", "start")),
+    "education-and-origins": (("Graduation world", "graduationWorld"), ("Education", "education"), ("Career start", "start")),
     "skills-and-readiness": (("Recorded skills", "skillNames"), ("Speciality", "specialty"), ("Administration rating", "rating")),
-    "posting-and-location": (("Posting", "assignment"), ("Homeworld", "homeworld"), ("Rank or service", "rank")),
+    "posting-and-location": (("Posting", "assignment"), ("Graduation world", "graduationWorld"), ("Rank or service", "rank")),
     "service-transition": (("Status", "statusLabel"), ("Retirement", "retirement"), ("Death", "death"), ("Posting", "assignment")),
     "career-in-retrospect": (("Career start", "start"), ("Recorded honours", "honourNames"), ("Status", "statusLabel")),
 }
@@ -71,7 +71,8 @@ NARRATIVE_INSTRUCTIONS = (
     "Write a concise in-universe career profile of one fictional Aurora 4X officer, scientist or administrator. "
     "Treat the supplied JSON only as recorded evidence. Describe the recorded posting, documented career progression, "
     "and any relevant recorded skills or honours. Keep dated career events and facts from the current personnel "
-    "snapshot distinct. Qualifications and bonuses are recorded ratings. Avoid inferring achievements, promotions, "
+    "snapshot distinct. Qualifications and bonuses are recorded ratings. Aurora's homeworld field describes the "
+    "population where the commander record was created. Avoid inferring achievements, promotions, "
     "personal history, circumstances of death, motivations, abilities not listed, or opinions from personality traits. "
     "If a fact is unavailable, leave it unspecified. Write two or three plain-text paragraphs separated by blank lines, "
     "without headings, Markdown or fictional scenes."
@@ -90,8 +91,16 @@ def named_rows(rows, fields):
 def approved_facts(label, snapshot):
     source = snapshot["commander"]
     facts = {field: optional_text(source, field, 220) for field in (
-        "rank", "rankAbbreviation", "specialty", "assignment", "health", "homeworld", "education",
+        "rank", "rankAbbreviation", "specialty", "assignment", "health", "homeworld", "education", "graduationWorld",
     )}
+    origin = source.get("origin")
+    if isinstance(origin, dict) and origin.get("source") == "archive-lore":
+        if world := optional_text(origin, "world", 220):
+            facts["origin"] = {
+                "source": "archive-lore", "world": world,
+                "systemName": optional_text(origin, "systemName", 220),
+                "biography": optional_text(origin, "biography", 1500),
+            }
     facts.update({key: dated(source.get(key)) for key in ("careerStartDate", "retirementDate", "deathDate")})
     for key in ("ageYears", "administrationRating"):
         facts[key] = finite_number(source.get(key))
@@ -154,6 +163,7 @@ def hosted_assessment(evidence, model, preset):
         ("skills", 16), ("traits", 12), ("medals", 12), ("timeline", 16),
     )}
     prompt.pop("governorPosting", None)
+    prompt.pop("origin", None)
     try:
         instructions = " ".join(filter(None, (NARRATIVE_INSTRUCTIONS, preset["reportThemeDirection"], preset["reportStyleDirection"])))
         reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None)
@@ -168,7 +178,8 @@ def hosted_assessment(evidence, model, preset):
 def evidence_sections(evidence, *, chronological=False):
     service = [("Service branch", BRANCH_LABELS.get(evidence["branch"])), ("Rank", evidence["rank"]),
                ("Service status", STATUS_LABELS.get(evidence["status"])), ("Posting", evidence["assignment"]),
-               ("Speciality", evidence["specialty"]), ("Homeworld", evidence["homeworld"]),
+               ("Speciality", evidence["specialty"]), ("Aurora homeworld field", evidence["homeworld"]),
+               ("Graduation world", evidence.get("graduationWorld")),
                ("Education", evidence["education"]), ("Health", evidence["health"]),
                ("Career start", display_date(evidence["careerStartDate"])),
                ("Retirement", display_date(evidence["retirementDate"])), ("Death", display_date(evidence["deathDate"]))]
@@ -196,6 +207,9 @@ def evidence_sections(evidence, *, chronological=False):
     history = [" · ".join(filter(None, (display_date(row["date"]), row["description"]))) for row in entries]
     sections.append(section("Career chronology", "record", *limited(history, 40)) if history else
                     section("Career chronology", "record", "No career entries were available in this snapshot."))
+    if origin := evidence.get("origin"):
+        place = " · ".join(filter(None, (origin["world"], origin.get("systemName"))))
+        sections.append(section("Archive lore", "interpretation", f"Homeworld · {place}", origin.get("biography")))
     return sections
 
 

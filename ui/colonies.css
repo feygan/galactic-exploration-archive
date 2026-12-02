@@ -68,7 +68,7 @@
 .colony-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .colony-actions button { min-height: 33px; font-size: 12px; }
 .colony-facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.colony-facts div { min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-inset); padding: 8px; }
+.colony-facts > div { min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-inset); padding: 8px; }
 .colony-facts dt { color: var(--muted); font-size: 11px; }
 .colony-facts dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 650; }
 .colony-type-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 7px; }
@@ -98,6 +98,56 @@
 .colony-shipyards li span { color: var(--muted); }
 .colony-message .button { margin-top: 9px; }
 .system-colony-button { min-height: 26px; padding: 0; text-align: start; }
+
+.governor-toggle.button { min-height: 27px; margin-top: 3px; padding-inline: 0; font-size: 12px; text-align: start; }
+.governor-summary { display: grid; gap: 3px; margin-top: 6px; }
+.governor-summary > span { font-size: 11px; font-weight: 400; color: var(--muted); }
+.colony-governor-panel > :is(.colony-muted, .governor-minimum) + :is(.colony-muted, .governor-minimum) { margin-top: 5px; }
+.colony-governor-panel > .button { margin-top: 8px; }
+.governor-minimum { font-size: 13px; font-weight: 650; }
+.governor-interaction, .governor-shortlist { min-inline-size: 0; padding: 0; margin: 10px 0 0; border: 0; }
+.governor-interaction:empty { display: none; }
+.governor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  align-items: end;
+  gap: 8px 12px;
+}
+.governor-fields .check-line { grid-column: 1 / -1; }
+.governor-shortlist legend, .governor-outcome h4 { font-size: 13px; font-weight: 650; margin: 0 0 5px; }
+.governor-shortlist > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  align-items: start;
+  gap: 7px;
+  margin: 0;
+  padding: 0 3px 2px 0;
+  max-height: min(460px, 52vh);
+  overflow: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.governor-candidate, .governor-outcome {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-inset);
+  overflow-wrap: anywhere;
+}
+.governor-candidate:has(input:checked) { border-color: #528768; }
+.governor-candidate-title { display: flex; gap: 4px 7px; align-items: center; flex-wrap: wrap; }
+.governor-rating, .governor-score, .governor-bonuses, .governor-reasons { color: var(--muted); font-size: 12px; }
+.governor-score, .governor-bonuses { color: #c2e7cc; }
+.governor-candidate p { margin-top: 4px; }
+.governor-reasons { margin: 5px 0 0; padding-inline-start: 17px; line-height: 1.4; }
+.governor-score-details { margin-top: 5px; font-size: 12px; color: var(--muted); }
+.governor-score-details summary { cursor: pointer; color: #b4decb; }
+.governor-score-details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 3px 9px; margin: 5px 0; }
+.governor-score-details dl div { display: flex; justify-content: space-between; gap: 4px; }
+.governor-score-details dd { margin: 0; color: var(--text); }
+.governor-interaction .colony-actions, .governor-outcome { margin-top: 9px; }
+.governor-narrative { margin-top: 6px; white-space: pre-line; font-size: 13px; line-height: 1.5; }
 
 @media (max-width: 1200px) {
   .colony-layout { grid-template-columns: minmax(177px, .72fr) minmax(0, 2fr); }

@@ -96,6 +96,8 @@ class CommanderDirectoryTests(unittest.TestCase):
         self.assertEqual((person["status"], person["administrationRating"], person["ageYears"], person["health"]),
                          ("active", 8, 25, "Good"))
         self.assertEqual(person["education"], "Fixture Academy")
+        self.assertEqual((person["educationColonyId"], person["graduationBodyId"]), (11, 100))
+        self.assertEqual(person["graduationWorld"], self.archive.colony({"colonyId": 11})["colony"]["bodyName"])
         self.assertEqual(person["careerStartDate"], "2049-01-01")
         self.assertEqual(person["traits"], ["Diligent"])
         self.assertEqual(person["skills"][0], {"name": "Survey", "value": 25, "unit": "%"})
@@ -147,6 +149,18 @@ class CommanderDirectoryTests(unittest.TestCase):
         _, record = self.archive.read_previous()
         record["campaign"].pop("commanderDirectory")
         self.assertEqual(commanders(record, {})["status"], "syncRequired")
+
+    def test_sync_keeps_an_origin_through_later_service_changes(self):
+        before = self.person(57)["origin"]
+        with closing(sqlite3.connect(self.source)) as db, db:
+            db.execute("UPDATE FCT_Commander SET CommandType = 3, CommandID = 11 WHERE GameID = 8 AND CommanderID = 57")
+        unchanged = self.source.read_bytes()
+        self.archive.sync({})
+        after = self.person(57)["origin"]
+        self.assertEqual((before["bodyId"], before["source"]), (100, "archive-lore"))
+        self.assertEqual((before["colonyId"], before["world"]), (after["colonyId"], after["world"]))
+        self.assertIn("Planetary governor", after["biography"])
+        self.assertEqual(self.source.read_bytes(), unchanged)
 
 
 if __name__ == "__main__":

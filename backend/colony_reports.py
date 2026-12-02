@@ -82,8 +82,11 @@ def target(conn, record, request, *, require_current=False):
 
 
 def facts(record, label, current):
+    from governor_service import appointment_for
+
     body = record["campaign"]["bodies"].get(str(label.get("bodyId")))
-    return colony_story.approved_facts(label, current, body)
+    appointment = appointment_for(record, label["colonyId"])
+    return colony_story.approved_facts(label, current, body, appointment=appointment)
 
 
 def approved_survey(conn, record, evidence):

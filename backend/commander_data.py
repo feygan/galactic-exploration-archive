@@ -234,6 +234,7 @@ def read_commander_directory(source, game, race_id, campaign):
     schools = school_name(source, game_id, race_id)
     age_at_graduation = graduation_ages(source, game_id)
     assignments = posting_catalogue(source, game_id, race_id, campaign, schools)
+    colonies = campaign["colonyDirectory"]["records"]
     histories = career_history(source, game_id, race_id, epoch)
     skills = bonuses(source, game_id, race_id)
     traits = personality(source, game_id, race_id)
@@ -251,9 +252,13 @@ def read_commander_directory(source, game, race_id, campaign):
         last_day = last_event[1] if last_event else None
         career = finite_number(row["CareerStart"])
         observed = campaign["gameTime"] if status == "active" else last_event[0] if last_event else None
-        age = age_years(career, observed, age_at_graduation.get(row["SpeciesID"], 21))
+        graduation_age = age_at_graduation.get(row["SpeciesID"])
+        age = age_years(career, observed, graduation_age or 21)
         assignment, assigned, links = posting(row, status, assignments)
         home = campaign["bodies"].get(str(row["HomeworldID"]))
+        education_id = row["EducationColony"]
+        education_id = education_id if type(education_id) is int and 0 < education_id <= 2**53 - 1 else None
+        graduation = colonies.get(str(education_id), {})
         directory["records"][str(identity)] = {
             "commanderId": identity, "name": name, "branch": branch, "status": status,
             "rank": text(rank, "RankName") or clean_text(row["Title"]) or None,
@@ -261,7 +266,10 @@ def read_commander_directory(source, game, race_id, campaign):
             "specialty": text(fields.get(row["ResSpecID"]), "FieldName") if branch == "scientist" else None,
             "administrationRating": next((item["value"] for _, bonus_id, item in skills.get(identity, []) if bonus_id == 25), None),
             "assignment": assignment, "assigned": assigned,
-            "homeworld": home["name"] if home else None, "education": schools.get(row["EducationColony"]),
+            "homeworld": home["name"] if home else None, "education": schools.get(education_id),
+            "educationColonyId": education_id, "graduationWorld": graduation.get("bodyName"),
+            "graduationBodyId": graduation.get("bodyId"), "graduationSystemId": graduation.get("systemId"),
+            "speciesId": row["SpeciesID"], "graduationAge": graduation_age,
             "careerStartDate": dated(epoch, career), "ageYears": age,
             "health": health_label(row["HealthRisk"], age) if status == "active" else None,
             "retirementDate": last_day if status == "retired" else None, "deathDate": last_day if status == "deceased" else None,

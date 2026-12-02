@@ -101,6 +101,16 @@ function postings(profile) {
   return (profile?.links ?? []).filter(link => Object.hasOwn(postingIcons, link.kind));
 }
 
+function origins(profile) {
+  const origin = profile.origin;
+  return facts([
+    ['Homeworld · Archive lore', origin?.world ?? 'Unavailable'],
+    ['Graduation world', profile.graduationWorld ?? 'Unavailable'],
+    ['Academy', profile.education],
+    ['Aurora origin record', profile.homeworld === profile.graduationWorld ? '' : profile.homeworld],
+  ]) + (origin?.biography ? '<p class="commander-muted">' + escape(origin.biography) + '</p>' : '');
+}
+
 function commanderCard(record) {
   const profile = record.commander;
   const branch = branches.get(profile.branch);
@@ -120,11 +130,11 @@ function commanderCard(record) {
     + card('Service record', 'commanders', facts([
       ['Assignment', profile.assignment || (profile.assigned === false && profile.status === 'active' ? 'Unassigned' : '')],
       ['Speciality', profile.specialty], ['Administration rating', profile.administrationRating],
-      ['Homeworld', profile.homeworld], ['Education', profile.education],
       ['Age', Number.isFinite(profile.ageYears) ? number.format(profile.ageYears) + ' years' : ''],
       ['Health', profile.health], ['Career start', date(profile.careerStartDate)], ['Retirement', date(profile.retirementDate)],
       ['Death', date(profile.deathDate)], ['Personnel flags', careerNotes.join(', ')],
     ]) + postingButtons, 'No service details were recorded.')
+    + card('Origins and backstory', 'system', origins(profile), 'No origin details are available.')
     + card('Skills and bonuses', 'sliders', facts((profile.skills ?? []).map(skill => [skill.name, skillValue(skill)])), 'No skills were recorded.')
     + card('Traits', 'search', profile.traits?.length ? '<ul class="commander-traits">' + profile.traits.map(trait => '<li>'
       + escape(trait) + '</li>').join('') + '</ul>' : '', 'No traits were recorded.')

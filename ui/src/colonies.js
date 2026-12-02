@@ -1,6 +1,7 @@
 import { escapeText as escape, icon } from './views.js';
 import { commanderLink } from './commanders.js';
 import { confirmDirectoryRemoval } from './directory-removal.js';
+import { createGovernorPanel } from './governors.js';
 
 const amount = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
 const names = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' });
@@ -62,8 +63,8 @@ function directoryRow(colony, selected) {
 
 function fieldList(fields) {
   const rows = fields.filter(([, value]) => value !== '' && value != null);
-  return rows.length ? `<dl class="colony-facts">${rows.map(([key, value, commanderId]) =>
-    `<div><dt>${escape(key)}</dt><dd>${commanderLink(value, commanderId)}</dd></div>`).join('')}</dl>` : '';
+  return rows.length ? `<dl class="colony-facts">${rows.map(([key, value, commanderId, controls = '']) =>
+    `<div><dt>${escape(key)}</dt><dd>${commanderLink(value, commanderId)}${controls}</dd></div>`).join('')}</dl>` : '';
 }
 
 function roles(item) {
@@ -88,7 +89,8 @@ function overview(colony) {
   const governor = typeof colony.governor === 'string' ? colony.governor : colony.governor?.name;
   const facilities = colony.hasFacilities === false ? '0' : numeric(colony.installationTotal);
   return card('Colony overview', 'colonies', fieldList([
-    ['Population', population(colony) || 'Unavailable'], ['Facilities', facilities || 'Unavailable'], ['Governor', governor, colony.governorId],
+    ['Population', population(colony) || 'Unavailable'], ['Facilities', facilities || 'Unavailable'],
+    ['Governor', governor || 'No governor recorded', governor ? colony.governorId : null, '<div data-colony-governor-control></div>'],
     ['Sector', colony.sectorName], ['Sector governor', colony.sectorGovernor, colony.sectorGovernorId],
     ['Political status', colony.politicalStatus], ['Species', colony.speciesName],
     ['Colony cost', numeric(colony.colonyCost)], ['Infrastructure', numeric(colony.infrastructure)],
@@ -155,13 +157,16 @@ function detailMarkup(colony, editor, canSuggest, canTerraform) {
     ${colony.removed ? action('restore', 'Restore colony', 'refresh', 'button button-text')
       : action('delete', 'Delete colony', 'close', 'button button-text')}
     </div></section><div class="colony-detail-grid">${overview(colony)}${typeCard(colony, editor, canSuggest)}</div>
+    <section class="widget colony-card colony-governor-panel" id="colony-governor-panel"
+      aria-labelledby="colony-governor-title" data-colony-governor-panel hidden></section>
     ${facilitiesCard(colony)}<div class="colony-detail-grid colony-extra">${stockpilesCard(colony)}${shipyardsCard(colony)}</div>`;
 }
 
 export function createColoniesView({
   request, onOpenSystem, onOpenReport, onOpenArtwork, onSelect, onOpenCommander, onOpenTerraforming,
 }) {
-  let root, list, detailPanel, key, data, colony, selected, selectedInput, canSuggest, campaign;
+  const governorPicker = createGovernorPanel({ request });
+  let root, list, detailPanel, key, data, colony, selected, selectedInput, canSuggest, campaign, governorAppointment;
   let directoryRequest = 0, recordRequest = 0;
   let query = '', systemFilter = '';
   let showRemoved = false, removalPending = false, directoryNotice;
@@ -183,6 +188,7 @@ export function createColoniesView({
 
   function drawDetail() {
     detailPanel.innerHTML = detailMarkup(colony, editor, canSuggest, typeof onOpenTerraforming === 'function');
+    governorPicker.mount(detailPanel, colony, governorAppointment);
   }
 
   function showDirectoryNotice(text, failed = false) {
@@ -198,6 +204,8 @@ export function createColoniesView({
     selected = id;
     onSelect?.(id ?? null);
     colony = null;
+    governorPicker.reset();
+    governorAppointment = null;
     editor = {};
     const token = ++recordRequest;
     renderDirectory();
@@ -214,6 +222,7 @@ export function createColoniesView({
         return;
       }
       colony = response.colony;
+      governorAppointment = response.governorAppointment ?? colony.governorAppointment ?? null;
       drawDetail();
       if (focus) detailPanel.querySelector('#colony-name')?.focus();
     } catch (error) {
@@ -225,6 +234,7 @@ export function createColoniesView({
     const token = ++directoryRequest;
     recordRequest++;
     colony = null;
+    governorPicker.reset();
     root.innerHTML = message('Loading colonies', 'Reading the latest colony snapshot.');
     try {
       const result = await request('colonies', { showRemoved });
@@ -397,6 +407,7 @@ export function createColoniesView({
     root?.removeEventListener('submit', submit);
     directoryRequest++;
     recordRequest++;
+    governorPicker.reset();
     root = null;
     colony = null;
     data = null;

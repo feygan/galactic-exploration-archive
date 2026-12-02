@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.16.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.16.0)
+
+- Select or simulate a planetary governor from the colony card. The shortlist uses Aurora's administration requirements, the colony's type and facilities, and candidates' applicable bonuses, experience, local roots and leadership traits.
+- Sync adds recorded graduation worlds and automatically creates stable Archive lore homeworlds and short biographies for commanders. Colony and personnel reports can include the new lore alongside their recorded evidence.
+
+[Governor selection](https://github.com/feygan/galactic-exploration-archive/blob/v2.16.0/USER-GUIDE.md#select-a-planetary-governor) · [Commander backgrounds](https://github.com/feygan/galactic-exploration-archive/blob/v2.16.0/USER-GUIDE.md#read-commander-backgrounds)
+
 ## [v2.15.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.15.0)
 
 - Commanders now has an Academies view with a card for each colony that has academy installations. Set its field, generate a name with adjustable factors, and see its current Aurora commandant where recorded.

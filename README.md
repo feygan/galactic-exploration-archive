@@ -6,14 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.15.0**
+**Current release · v2.16.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.15.0/GalacticExplorationArchive-v2.15.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.15.0/GalacticExplorationArchive-v2.15.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.16.0/GalacticExplorationArchive-v2.16.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.16.0/GalacticExplorationArchive-v2.16.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.16.0
+
+- Shortlist, select or simulate planetary governor appointments from a colony card. Candidate bonuses are weighed against what the colony does, along with experience, local connections and relevant traits. [Governor selection guide](USER-GUIDE.md#select-a-planetary-governor)
+- Sync shows commanders' recorded graduation worlds and automatically creates lasting homeworlds and short biographies for Archive lore. [Commander background guide](USER-GUIDE.md#read-commander-backgrounds)
 
 ## New in v2.15.0
 

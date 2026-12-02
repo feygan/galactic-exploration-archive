@@ -22,6 +22,7 @@ OPERATIONS = (
     "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
     "terraforming", "calculateTerraforming", "createTerraformingReport",
     "academyProfiles", "updateAcademy",
+    "governorSelection", "appointGovernor",
     "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
     "dossier", "dossierPrompt", "dossierFile", "generateDossier", "importDossier", "importArtwork", "generateArtwork",
     "reportEditor", "saveManualReport", "importManualReport",

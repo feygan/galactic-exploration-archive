@@ -171,6 +171,38 @@ class CommanderReportTest(unittest.TestCase):
         self.archive.deleteCommanderReport(details | {"confirmDeletion": True})
         self.assertEqual([item["id"] for item in self.archive.commanderReport(self.request)["reports"]], [original["id"]])
 
+    def test_graduation_and_archive_homeworld_have_separate_provenance(self):
+        with self.archive.connect(write=True) as conn:
+            revision, record = self.archive.read_record(conn)
+            commander = record["campaign"]["commanderDirectory"]["records"]["11"]
+            commander.update({
+                "homeworld": "Aurora register world", "graduationWorld": "Academy World", "education": "Survey Academy",
+                "origin": {"source": "archive-lore", "world": "Colony Home", "systemName": "Local Sector",
+                           "biography": "Ada Vale grew up near the colony's civilian docks."},
+            })
+            self.archive.save_record(conn, revision, record)
+        hosted = {"text": "The register records an education at Survey Academy.", "model": "gpt-5-mini"}
+        with patch("commander_reports.dossier.provider_model", return_value="gpt-5-mini"), \
+                patch("commander_story._text_response", return_value=hosted) as response:
+            for mode in ("local", "openai"):
+                report = self.archive.generateCommanderReport(self.request | {
+                    "provider": mode, "confirmRegeneration": True,
+                })["reports"][0]
+                doc = self.document(report)
+                self.assertEqual(doc["evidence"]["graduationWorld"], "Academy World")
+                self.assertEqual(doc["evidence"]["origin"]["world"], "Colony Home")
+                sections = {part["title"]: part for part in doc["sections"]}
+                self.assertIn("Graduation world · Academy World", sections["Personnel record"]["paragraphs"])
+                self.assertIn("Aurora homeworld field · Aurora register world", sections["Personnel record"]["paragraphs"])
+                self.assertEqual(sections["Archive lore"]["kind"], "interpretation")
+                self.assertIn("Homeworld · Colony Home · Local Sector", sections["Archive lore"]["paragraphs"])
+                self.assertIn("Ada Vale grew up near the colony's civilian docks.", sections["Archive lore"]["paragraphs"])
+        self.assertNotIn("origin", response.call_args.args[0])
+        self.assertEqual(response.call_args.args[0]["graduationWorld"], "Academy World")
+        pdf = " ".join(page.extract_text() for page in PdfReader(self.report_file(report, "pdf")).pages)
+        self.assertIn("Archive lore", pdf)
+        self.assertIn("Colony Home", pdf)
+
     def test_portrait_prompt_bounds_unusually_long_unicode_fields(self):
         evidence = dict.fromkeys(("name", "rank", "specialty", "snapshotDate", "assignment"), "Étoile 雲 " * 1200)
         prompt = commander_artwork.portrait_prompt(evidence, "posting-portrait")

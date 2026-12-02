@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.15.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.16.0 interface.
 
 ## Contents
 
@@ -66,6 +66,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Colonies](#colonies)
   - [Browse settlements and outposts](#browse-settlements-and-outposts)
   - [Review or change a colony type](#review-or-change-a-colony-type)
+  - [Select a planetary governor](#select-a-planetary-governor)
   - [Create colony reports and artwork](#create-colony-reports-and-artwork)
 - [Terraforming Assistant](#terraforming-assistant)
   - [Calculate a terraforming plan offline](#calculate-a-terraforming-plan-offline)
@@ -81,6 +82,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Show civilian shipping](#show-civilian-shipping)
 - [Commanders](#commanders)
   - [Browse personnel and assignments](#browse-personnel-and-assignments)
+  - [Read commander backgrounds](#read-commander-backgrounds)
   - [Create personnel reports and portraits](#create-personnel-reports-and-portraits)
   - [Manage academies and simulate appointments](#manage-academies-and-simulate-appointments)
 - [Notes and map markers](#notes-and-map-markers)
@@ -159,6 +161,7 @@ You can set up and use the Archive without an OpenAI account, API key or paid AP
 | [Campaign setup and sync](#campaign-setup-and-sync) | Import an Aurora save, refresh it after playing, review changes and customise your dashboard. |
 | [Exploration](#galaxy-map) | Browse discovered systems, stars, worlds and moons. Calculate routes from saved jump-point locations, inspect surveys and minerals, and keep notes or map markers. Built-in star and body illustrations are included. |
 | [Colonies](#colonies), [Naval Organisation](#naval-organisation) and [Commanders](#commanders) | Inspect facilities, fleets, orders, ships, classes and personnel. Use the local colony-type suggestion based on the save or set your own type. |
+| [Planetary governors](#select-a-planetary-governor) and [Commander backgrounds](#read-commander-backgrounds) | Shortlist and simulate governors, record the outcome and its story, and build commander backstories automatically on Sync. |
 | [Academy commandants](#manage-academies-and-simulate-appointments) | Name and classify academies, simulate an appointment from serving personnel, and save its story. Academy dossiers support offline writing, and academy galleries support image imports and prompt preparation. |
 | [Events](#events) and [Historical Archive](#historical-archive) | Review imported events and suggestions, follow discoveries and milestones, revisit saved maps and search your campaign. |
 | [Terraforming Assistant](#terraforming-assistant) | Calculate colony costs, gas and water orders, capacity and completion forecasts. Enable lore for fleet alarm instructions and engineering reports you can create locally. |
@@ -437,6 +440,17 @@ Where Aurora identifies a site by its function, the Archive shows that category.
 
 Choose **Edit type** and **Save type** to use your own label. A saved custom label remains in effect after Sync. Select **Use automatic type** to restore the locally suggested type. Both options work without an API key. If your OpenAI narrative model is configured, choose **Suggest with OpenAI** in the editor and review the suggestion before saving.
 
+### Select a planetary governor
+
+Save in Aurora and select **Sync** after updating. In **Colonies**, select a colony and open **Select governor** under **Governor**. The card shows the governor recorded by Aurora and the latest simulated appointment separately.
+
+1. Check the administration requirement. Choose a colony priority or use the default based on the current colony type and facilities. A mining bonus has more influence on a mining settlement, while a colony with shipyards can also benefit from shipbuilding experience.
+2. Choose **Popular election**, **Council appointment**, or **Emergency posting** under **Appointment method**. Elections give local ties more influence. Council and emergency appointments put more emphasis on experience.
+3. Review eligible, active administrators and the reasons for their ranking. Enable transfers if you want candidates already governing other colonies. Sector governors, academy commandants, and governors of the three largest governed colonies stay in post. Aurora's qualification rules apply to every candidate.
+4. Select a candidate in **Shortlist** and use **Record selected appointment**, or choose **Simulate appointment**. Applicable bonuses drive the ranking, with smaller contributions from experience, local connections and job-relevant personality traits. Close races can produce different winners.
+
+The Archive records the outcome as lore. You can include it in a colony report and use the named candidate when making the appointment in Aurora. The selector and its story run offline.
+
 ### Create colony reports and artwork
 
 Open **Colony reports** from a colony card. Choose **Offline writing** to build a report from the active colony type and facilities in the selected record, or choose your configured OpenAI text model. You can attach a saved image from **Colony artwork** with either method. Each revision keeps the evidence used when it was created.
@@ -529,6 +543,12 @@ If the save does not record a fleet's shipping-line status, enable **Show civili
 Open **Commanders** in the sidebar to browse or search active naval officers, ground force officers, scientists, and administrators. Each Sync moves newly retired or deceased personnel out of the active directory. Select **Retired and deceased** in **Service branch** to browse former personnel still recorded in the save. Select a person to see their rank or specialty, posting, biographical fields, bonuses, traits, medals, and career timeline where recorded.
 
 Select a named commander on a naval command, fleet, or ship, or a governor on a colony card, to open the matching personnel record. Where the record has a visible assignment, you can use its link to return to the relevant ship, fleet, colony, or system. Save in Aurora and select **Sync** to refresh postings and career entries.
+
+### Read commander backgrounds
+
+The first Sync after updating fills in origins for existing personnel. Later syncs do the same for newcomers. **Graduation world** follows Aurora's recorded education colony, with the academy name shown where available. **Homeworld** in the lore section is an Archive-created origin from inhabited colonies in your civilisation. The selection gives bigger communities more weight and takes dated evidence into account where available.
+
+The Archive keeps the chosen homeworld across syncs. It waits for a suitable inhabited colony when the synced evidence offers none. The short biography uses the available graduation, posting and trait information. A recorded local posting carries more weight in governor selection than an invented homeworld connection. A trait relevant to the work can add up to five points to a score out of 100. Personal details can inform the story. The background and appointment scores work without an API key.
 
 ### Create personnel reports and portraits
 
