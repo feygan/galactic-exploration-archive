@@ -6,18 +6,18 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.11.1**
+**Current release · v2.12.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.11.1/GalacticExplorationArchive-v2.11.1-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.11.1/GalacticExplorationArchive-v2.11.1-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.12.0/GalacticExplorationArchive-v2.12.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.12.0/GalacticExplorationArchive-v2.12.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
 
-## New in v2.11.1
+## New in v2.12.0
 
-- Water vapour orders now label **Maximum Atm 0** as **no automatic stop** and show the manual checkpoint, expected vapour reading, and estimated water moved separately. [Terraforming Assistant](USER-GUIDE.md#calculate-a-terraforming-plan-offline)
+- Water orders use an automatic **Maximum Atm** cutoff while water stays airborne. Cold or warm stages give you a copy-ready **Fleet Message** delay and reminder. [Terraforming water orders](USER-GUIDE.md#set-water-orders-and-fleet-alarms)
 
 ## Explore your campaign
 

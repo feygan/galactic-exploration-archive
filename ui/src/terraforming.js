@@ -155,6 +155,25 @@ function gasTable(gases) {
     '<p>No gas pressures shown.</p>';
 }
 
+function waterCheckpoint(step) {
+  if (step.waterOrderMode === 'automatic-pressure') {
+    const event = step.action === 'remove' ? 'Gas Removed' : 'Terraforming Report';
+    const forecast = Number.isFinite(step.switchHydroPercent) ?
+      `<small>Estimated water coverage at stop is ${amount(step.switchHydroPercent, '%')}.</small>` : '';
+    return `<small>Aurora stops this order at the pressure cutoff and logs the ${event} event.</small>${forecast}`;
+  }
+  if (!Number.isFinite(step.switchHydroPercent)) {
+    return step.stopCondition ? `<small>${escape(step.stopCondition)}</small>` : '';
+  }
+  const coverage = `<strong>${amount(step.switchHydroPercent, '%')} water coverage</strong>`;
+  const action = step.waterOrderMode === 'fleet-message' ?
+    `At the fleet message, expect around ${coverage}. Check the result and stop or switch manually.` :
+    `Stop or switch manually at ${coverage}.`;
+  const vapour = Number.isFinite(step.switchWaterVapourAtm) ?
+    `<small>Expect ${atm(step.switchWaterVapourAtm)} of water vapour in the atmosphere at that point.</small>` : '';
+  return `<small>${action}</small>${vapour}`;
+}
+
 function planTable(steps, date, mode) {
   if (!steps?.length) return '';
   const acrossOrbit = mode === 'whole-orbit' || mode === 'best-habitability';
@@ -166,23 +185,48 @@ function planTable(steps, date, mode) {
     <tbody>${steps.map((step, index) => {
       const action = { add: 'Add', remove: 'Remove', wait: 'Wait' }[step.action] || 'Review';
       const limit = step.action === 'wait' ? '-' : maximumAtm(step.targetAtm);
-      const checkpoint = Number.isFinite(step.switchHydroPercent) ?
-        `<small>Stop or switch manually at <strong>${amount(step.switchHydroPercent, '%')} water coverage</strong>.</small>${
-          Number.isFinite(step.switchWaterVapourAtm) ?
-            `<small>Expect ${atm(step.switchWaterVapourAtm)} of water vapour in the atmosphere at that point.</small>` : ''}` :
-        step.stopCondition ? `<small>${escape(step.stopCondition)}</small>` : '';
       const transfer = step.waterTransferAtm > 0 && Number.isFinite(step.waterTransferAtm) ?
         `<small>Estimated water ${step.action === 'remove' ? 'removed' : 'added'} is ${atm(step.waterTransferAtm)} equivalent.</small>` : '';
       const ending = dateLabel(step.finishDate) || dateLabel(date, step.cumulativeYears);
       const cost = acrossOrbit && Object.hasOwn(step.projected ?? {}, 'wholeOrbitColonyCost') ?
         step.projected.wholeOrbitColonyCost : step.projected?.colonyCost;
       return `<tr><th scope="row">${index + 1}</th><td><strong>${action}</strong>${step.gas ? ` <span>${escape(step.gas)}</span>` : ''}</td>
-        <td>${limit}${checkpoint}${transfer}</td><td>${amount(step.years, ' years')}${ending ? `<small>${escape(ending)}</small>` : ''}</td>
+        <td>${limit}${waterCheckpoint(step)}${transfer}</td><td>${amount(step.years, ' years')}${ending ? `<small>${escape(ending)}</small>` : ''}</td>
         <td>${amount(cost)}</td><td>${amount(step.projected?.hydroPercent, '%')}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
 
-function planMarkup(result, changed) {
+function fleetAlarmField(id, label, copyLabel, value, multiline, disabled) {
+  const state = disabled ? 'disabled' : '';
+  const field = multiline ? `<textarea id="${id}" rows="3" readonly ${state}>${escape(value)}</textarea>` :
+    `<input id="${id}" type="text" value="${escape(value)}" readonly ${state}>`;
+  return `<div class="terraform-fleet-alarm-field"><label for="${id}">${label}</label><div>
+    ${field}<button type="button" class="button" data-terraform-copy="${id}" ${state}>${copyLabel}</button>
+    </div></div>`;
+}
+
+function fleetAlarmMarkup(steps, disabled) {
+  const alarms = (steps || []).map((step, index) => {
+    const alarm = step.fleetMessage;
+    if (step.waterOrderMode !== 'fleet-message' || !Number.isSafeInteger(alarm?.delaySeconds) ||
+        alarm.delaySeconds <= 0 || !alarm.message) return '';
+    const id = `terraform-fleet-alarm-${index + 1}`;
+    const eta = dateLabel(alarm.etaDate);
+    return `<section class="terraform-fleet-alarm" data-terraform-fleet-alarm aria-labelledby="${id}">
+      <h4 id="${id}">Step ${index + 1} · ${step.action === 'remove' ? 'Remove' : 'Add'} ${escape(step.gas)}</h4>
+      ${eta ? `<p class="terraform-form-note">Estimated alarm date <strong>${escape(eta)}</strong></p>` : ''}
+      ${fleetAlarmField(`${id}-delay`, 'Order Delay (seconds)', 'Copy delay', alarm.delaySeconds, false, disabled)}
+      ${fleetAlarmField(`${id}-message`, 'Message Text', 'Copy message', alarm.message, true, disabled)}
+      <p class="terraform-form-note" data-terraform-copy-status role="status"></p>
+    </section>`;
+  }).join('');
+  return alarms ? `<section class="terraform-fleet-alarms" aria-labelledby="terraform-fleet-alarms-heading">
+    <h3 id="terraform-fleet-alarms-heading">Fleet message alarms</h3>
+    <p class="terraform-form-note">Start a one-off <strong>Send Message</strong> order at the fleet’s current location when you start each listed water step. Leave <strong>Cycle Moves</strong> off. Check the result when the message arrives.</p>
+    ${alarms}</section>` : '';
+}
+
+function planMarkup(result, changed, busy) {
   if (!result?.plan) return '';
   const { plan, gameDate, bodyName } = result;
   const ready = plan.status === 'ready' && plan.reached !== false;
@@ -215,6 +259,7 @@ function planMarkup(result, changed) {
       `<p>Automatic water target <strong>${amount(plan.target.hydroPercent, '%')}</strong></p>` : ''}
     ${Number.isFinite(plan.effectiveRateAtmPerYear) ? `<p>Modelled terraforming output <strong>${atm(plan.effectiveRateAtmPerYear)} per year</strong></p>` : ''}
     ${planTable(plan.steps, gameDate, plan.orbit?.mode)}
+    ${fleetAlarmMarkup(plan.steps, changed || busy)}
     ${plan.current?.gases?.length || projected?.gases?.length ? `<details>
       <summary>Atmospheric gas breakdown</summary><div class="terraform-grid-two"><div><h3>Current gases</h3>${gasTable(plan.current?.gases)}</div>
       ${projected ? `<div><h3>${atPoint ? 'Projected gases at planning point' : 'Projected gases'}</h3>${gasTable(projected.gases)}</div>` : ''}
@@ -291,7 +336,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
 
   function redrawResults() {
     if (!root) return;
-    root.querySelector('[data-terraform-results]').innerHTML = planMarkup(result, !currentResult()) + artisticPanel();
+    root.querySelector('[data-terraform-results]').innerHTML = planMarkup(result, !currentResult(), busy) + artisticPanel();
   }
 
   function draw() {
@@ -467,12 +512,33 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
 
   function click(event) {
     if (event.target.closest('[data-terraform-retry]') && !busy) void load(scope);
+    const copy = event.target.closest('[data-terraform-copy]');
+    if (copy && !busy && currentResult()) {
+      void copyFleetAlarm(copy);
+      return;
+    }
     if (!lore || busy) return;
     if (event.target.closest('[data-terraform-artwork]') && canPublish()) {
       onOpenArtwork?.('terraforming', data.body.bodyId, { scenario: result.scenario || input() });
     }
     if (event.target.closest('[data-terraform-open-report]') && savedReport?.savedReportId) {
       onOpenReport?.(savedReport.systemId, savedReport.bodyId, savedReport.savedReportId);
+    }
+  }
+
+  async function copyFleetAlarm(control) {
+    const alarm = control.closest('[data-terraform-fleet-alarm]');
+    const field = alarm.querySelector(`#${control.dataset.terraformCopy}`);
+    const status = alarm.querySelector('[data-terraform-copy-status]');
+    status.textContent = '';
+    try {
+      await navigator.clipboard.writeText(field.value);
+      status.textContent = 'Copied to clipboard.';
+    } catch {
+      if (!field.isConnected) return;
+      field.focus();
+      field.select();
+      status.textContent = 'Press Ctrl+C to copy the selected field.';
     }
   }
 

@@ -3,7 +3,7 @@
 from copy import copy
 from dataclasses import dataclass
 from datetime import date, timedelta
-from math import ceil, isfinite, pi
+from math import ceil, floor, isfinite, pi
 
 from source import ArchiveError
 
@@ -13,6 +13,7 @@ EARTH_CAPACITY_MILLIONS = 12_000
 KELVIN_OFFSET = 273.15
 WATER_ATM_PER_PERCENT = 0.025
 WATER_TRANSFER_PER_YEAR = 0.1
+SECONDS_PER_YEAR = 365 * 86400
 HYDRO_TOLERANCE = 0.1
 TEMPERATURE_TOLERANCE = 0.1
 EPSILON = 1e-7
@@ -385,6 +386,67 @@ class Climate:
     def water_mass(self, state):
         return state.hydro * WATER_ATM_PER_PERCENT + state.gases.get(self.water, 0)
 
+    def stays_vapour(self, state):
+        reference = self.weather(state, self.base_c)
+        if reference[0] <= self.vapour_threshold:
+            return False
+        points = [self.orbit_point(position) for position in (0, 0.25, 0.5, 0.75, 1)]
+        if any(point is None for point in points):
+            # A saved hot reading cannot rule out a cooler season on an unknown orbit.
+            return not self.orbit and self.body.get("bodyClass") != 2 and number(self.body.get("eccentricity")) == 0
+        return all(self.point_weather(state, point, reference)[0] > self.vapour_threshold for point in points)
+
+    def hot_water_order(self, state, target_mass, *, measured_start=False):
+        """Model the first construction cycle that trips the absolute pressure cutoff."""
+        if (measured_start and self.body["surfaceTemperatureC"] <= self.vapour_threshold) or not self.stays_vapour(state):
+            return None
+        vapour = state.gases.get(self.water, 0)
+        surface = state.hydro * WATER_ATM_PER_PERCENT
+        change = target_mass - (surface + vapour)
+        direction = 1 if change > 0 else -1
+
+        cycle = self.capacity["cycleYears"]
+        amount = self.capacity["rate"] * cycle
+        evaporation = WATER_TRANSFER_PER_YEAR * cycle
+        ticks = max(1, floor(abs(change) / amount + 0.5))
+        # Adding a gas absent from the table creates its entry before the first target check.
+        if direction > 0 and vapour <= EPSILON and surface <= EPSILON:
+            ticks = max(2, ticks)
+
+        def conditions(tick):
+            evaporated = min(surface, tick * evaporation)
+            air = max(0, vapour + direction * tick * amount + evaporated)
+            return State(state.gases | {self.water: air}, (surface - evaporated) / WATER_ATM_PER_PERCENT)
+
+        before, after = conditions(ticks - 1), conditions(ticks)
+        air_before, air_after = before.gases[self.water], after.gases[self.water]
+        wanted_air = target_mass - after.hydro * WATER_ATM_PER_PERCENT
+        cutoff = round(wanted_air, 8)
+        if direction > 0:
+            if not air_before <= cutoff < air_after:
+                cutoff = round((air_before + air_after) / 2, 8)
+            valid = 0 < cutoff and air_before <= cutoff < air_after
+        else:
+            # Evaporation can briefly raise vapour pressure even during removal.
+            earlier_low = min(air_before, conditions(1).gases[self.water]) if ticks > 1 else air_before
+            if not air_after <= cutoff < earlier_low:
+                cutoff = round((earlier_low + air_after) / 2, 8)
+            valid = (0 < cutoff and air_after <= cutoff < earlier_low
+                     and (air_after > EPSILON or after.hydro <= EPSILON))
+        if not valid:
+            return None
+
+        # Test the stage across the orbit, around the depletion of the surface reservoir,
+        # and at a conservative low-pressure/low-hydro state between the endpoints.
+        depleted = ceil(surface / evaporation)
+        samples = {1, ticks // 2, ticks - 1, ticks}
+        samples.update(tick for tick in (depleted - 1, depleted) if 0 < tick < ticks)
+        minimum = State(state.gases | {self.water: min(vapour, air_after)}, after.hydro)
+        if not self.stays_vapour(minimum) or any(not self.stays_vapour(conditions(tick)) for tick in samples):
+            return None
+        state.gases, state.hydro = after.gases, after.hydro
+        return cutoff, ticks * cycle
+
     def advance_water(self, state, years):
         if self.water is None:
             return
@@ -417,10 +479,22 @@ class Climate:
         rate = self.capacity["rate"]
         if change > 0:
             years = change / rate
-            divisions = max(1, min(120, ceil(years * 12)))
-            for _ in range(divisions):
-                state.gases[self.water] = state.gases.get(self.water, 0) + change / divisions
-                self.advance_water(state, years / divisions)
+            cycle = self.capacity["cycleYears"]
+            full_cycles, remaining = divmod(years, cycle)
+            batch_size = max(1, ceil(full_cycles / 720))
+            vapour_per_cycle = rate * cycle
+            while full_cycles:
+                count = min(batch_size, full_cycles)
+                self.advance_water(state, cycle)
+                if count > 1:
+                    # Approximate long runs in groups, leaving the final injection airborne.
+                    state.gases[self.water] = state.gases.get(self.water, 0) + vapour_per_cycle * (count - 1)
+                    self.advance_water(state, cycle * (count - 1))
+                state.gases[self.water] = state.gases.get(self.water, 0) + vapour_per_cycle
+                full_cycles -= count
+            if remaining > 0:
+                self.advance_water(state, remaining)
+                state.gases[self.water] = state.gases.get(self.water, 0) + rate * remaining
             return years
         years = 0
         # In the game, removing atmospheric water can draw from the surface only after evaporation.
@@ -466,6 +540,9 @@ def capacity(body, snapshot, settings):
         effective_orbit = orbit * (effective_orbit / actual_orbit if actual_orbit else 1)
     surface_ratio = 4 * pi * body["radiusKm"] ** 2 / EARTH_SURFACE_KM2
     rate = (effective_ground + effective_orbit) * snapshot["rateAtmPerUnitYear"] * snapshot["gameSpeed"] / surface_ratio
+    cycle_seconds = number(snapshot.get("constructionCycleSeconds"))
+    if cycle_seconds is None or cycle_seconds <= 0:
+        cycle_seconds = 5 * 86400
 
     def infrastructure(field):
         values = [number(colony.get(field)) for colony in colonies]
@@ -479,7 +556,7 @@ def capacity(body, snapshot, settings):
         "orbitalUnavailable": orbit is None and any(colony.get("orbitalUnits") is None for colony in colonies),
         "groundEstimate": any(colony.get("groundEffectiveUnits") is None for colony in colonies),
         "orbitalEstimate": any(colony.get("orbitalEffectiveUnits") is None for colony in colonies),
-        "cycleYears": max(1 / 365, value_or(snapshot.get("constructionCycleSeconds"), 5 * 86400) / 31_536_000),
+        "cycleYears": cycle_seconds / SECONDS_PER_YEAR,
         "infrastructure": infrastructure("infrastructure"), "colonies": colonies,
     }
 
@@ -655,6 +732,7 @@ def simulate(climate, start, proposed, route, day):
     state = start.clone()
     elapsed, steps = 0, []
     desired_water = climate.water_mass(proposed)
+    dose_completed = False
     dry = set(start.gases) | set(proposed.gases)
     dry.discard(climate.water)
     gas_changes = [gas for gas in sorted(dry)
@@ -675,18 +753,27 @@ def simulate(climate, start, proposed, route, day):
         })
 
     def work_water(target):
+        nonlocal dose_completed
         water_before = climate.water_mass(state)
         change = target - water_before
         if climate.water is None or abs(change) <= 0.00001:
             return
-        years = climate.work_water(state, target)
+        automatic = climate.hot_water_order(state, target, measured_start=not steps)
+        target_atm, years = automatic if automatic else (0, climate.work_water(state, target))
         if years > EPSILON:
-            # A zero Maximum Atm leaves Aurora's automatic pressure stop disabled.
-            record(climate.water, "add" if change > 0 else "remove", 0, years,
+            if automatic:
+                dose_completed = target == desired_water
+                mode = {"waterOrderMode": "automatic-pressure"}
+            else:
+                mode = {"waterOrderMode": "fleet-message", "fleetMessage": {
+                    "delaySeconds": max(1, ceil(years * SECONDS_PER_YEAR)),
+                    "etaDate": date_after(day, elapsed + years),
+                }}
+            record(climate.water, "add" if change > 0 else "remove", target_atm, years,
                    waterTransferAtm=round(abs(climate.water_mass(state) - water_before), 8),
                    switchHydroPercent=round(state.hydro, 4),
                    switchWaterVapourAtm=round(state.gases.get(climate.water, 0), 8),
-                   stopCondition="Switch manually at the projected water coverage and atmospheric vapour readings.")
+                   **mode)
 
     if route == "Water first":
         work_water(desired_water)
@@ -697,7 +784,8 @@ def simulate(climate, start, proposed, route, day):
         action = "add" if target > state.gases.get(gas, 0) else "remove"
         years = climate.gas_work(state, gas, target)
         record(gas, action, target, years)
-    work_water(desired_water)
+    if not dose_completed:
+        work_water(desired_water)
     if climate.water is not None:
         settle = abs(proposed.hydro - state.hydro) * WATER_ATM_PER_PERCENT / WATER_TRANSFER_PER_YEAR
         old_hydro = state.hydro
@@ -709,6 +797,24 @@ def simulate(climate, start, proposed, route, day):
                 record(None, "wait", None, settle)
             else:
                 state = before
+    body = " ".join((climate.body.get("name") or f"Body #{climate.body['bodyId']}").split())
+    for index, step in enumerate(steps):
+        alarm = step.get("fleetMessage")
+        if alarm is None:
+            continue
+        coverage = f"{step['switchHydroPercent']:g}"
+        vapour = f"{step['switchWaterVapourAtm']:g}"
+        following = steps[index + 1] if index + 1 < len(steps) else None
+        if following is None:
+            follow_up = "Stop the water order."
+        elif following["action"] == "wait":
+            follow_up = "Stop the water order and allow the water to settle."
+        elif following["gasId"] == climate.water:
+            follow_up = "Switch to the next water stage."
+        else:
+            follow_up = f"Next order: {following['action'].capitalize()} {following['gas']}."
+        alarm["message"] = (f"{body} water dose due. Check Hydro Extent (forecast {coverage}%) and Water Vapour "
+                            f"(forecast {vapour} atm). {follow_up}")
     return {"route": route, "years": elapsed, "steps": steps, "projected": climate.metrics(state)}
 
 
@@ -891,9 +997,10 @@ def plan(body, inputs, request):
     result.update(
         current=current, projected=current_projection, effectiveRateAtmPerYear=round(rate, 10),
         assumptions=[
-            "Estimates compare modelled routes at constant tech and output. Gas work is continuous in the estimate; Aurora applies whole production increments.",
-            "Water can condense or evaporate during other work. Maximum Atm of 0 disables Aurora's automatic stop. "
-            "Switch water orders manually at their checkpoint. The estimated water moved counts surface water and vapour together.",
+            "Estimates compare routes at constant tech and output. Long water forecasts group construction cycles. "
+            "In-game cycle timing can shift the actual dose at an alarm or pressure cutoff.",
+            "Water transfer estimates include surface water and atmospheric vapour. Automatic pressure targets use a modelled hot stage "
+            "that keeps water airborne. A fleet message marks the forecast switch point for other water stages.",
             "Future thermal and phase changes are estimates. Check the next sync before switching orders.",
         ],
         capacity={key: climate.capacity[key] for key in
@@ -970,9 +1077,16 @@ def plan(body, inputs, request):
         return result | {"status": "unreachable", "details": message,
                          "targetAssessment": target_assessment(current, targets, climate, message)}
 
+    prefer_automatic = body["surfaceTemperatureC"] > climate.vapour_threshold and climate.stays_vapour(start)
+
     def ranking(estimate):
         item, _reference = estimate
-        return route_rank(item["projected"], targets, item["years"], start, climate)
+        rank = route_rank(item["projected"], targets, item["years"], start, climate)
+        if not prefer_automatic:
+            return rank
+        # Rank after the physical outcome, ahead of speed or any aesthetic tiebreaker.
+        alarms = sum(step.get("waterOrderMode") == "fleet-message" for step in item["steps"])
+        return (*rank[:5], alarms, *rank[5:])
 
     choice = min(estimates, key=ranking)
     chosen, reference = choice
@@ -998,6 +1112,8 @@ def plan(body, inputs, request):
         detail = "Modelled route that meets the targets while retaining the most compatible native gas."
     elif targets["preference"] == "distinctive":
         detail = "Modelled route to the targets with an alternative buffer mix."
+    elif prefer_automatic and any(step.get("waterOrderMode") == "automatic-pressure" for step in chosen["steps"]):
+        detail = "Modelled route to the targets with an automatic water pressure cutoff."
     if reference.point != climate.point:
         result["current"] = reference.metrics(start, measured=True)
         if saved_cost is not None:

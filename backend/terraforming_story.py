@@ -148,8 +148,13 @@ def step_line(index, step, mode=None):
     if (target_atm := step.get("targetAtm")) is not None and step.get("action") != "wait":
         limit = " (no automatic stop)" if target_atm == 0 else ""
         order.append(f"Maximum Atm {reading(target_atm, 'atm', 8)}{limit}")
+    automatic_water = step.get("waterOrderMode") == "automatic-pressure"
+    if automatic_water:
+        event = "Gas Removed" if step.get("action") == "remove" else "Terraforming Report"
+        order.append(f"Aurora stops the water order at its pressure cutoff and posts a {event} event")
     if step.get("switchHydroPercent") is not None:
-        order.append(f"switch manually at {reading(step['switchHydroPercent'])}% water coverage")
+        coverage = f"{reading(step['switchHydroPercent'])}% water coverage"
+        order.append(f"water stage ends at a projected {coverage}" if automatic_water else f"switch manually at {coverage}")
         if step.get("switchWaterVapourAtm") is not None:
             order.append(f"expected atmospheric water vapour {reading(step['switchWaterVapourAtm'], 'atm', 8)} at that point")
     if step.get("waterTransferAtm") is not None:
@@ -170,6 +175,17 @@ def step_line(index, step, mode=None):
     if projected.get("hydroPercent") is not None:
         order.append(f"stage hydro {reading(projected['hydroPercent'], '%')}")
     return f"{index}. " + ". ".join(order) + "."
+
+
+def fleet_alarm_lines(steps):
+    lines = []
+    for index, step in enumerate(steps, 1):
+        if alarm := step.get("fleetMessage"):
+            delay = alarm.get("delaySeconds")
+            message = text(alarm.get("message"), 500)
+            if type(delay) is int and delay > 0 and message:
+                lines.extend((f"Step {index} Order Delay (seconds) - {delay}", f"Message Text - {message}"))
+    return lines
 
 
 def offline_story(name, body, steps, plan, creative):
@@ -314,6 +330,7 @@ def compose(body, plan, request, *, model=None):
     steps = plan.get("steps") or ()
     orbit = plan.get("orbit") or {}
     orders = [step_line(index, step, orbit.get("mode")) for index, step in enumerate(steps, 1)]
+    alarms = fleet_alarm_lines(steps)
     current = state_lines(plan["current"])
     if (recorded_cost := finite_number(plan["current"].get("recordedColonyCost"))) is not None:
         current.insert(0, f"Colony cost in save - {reading(recorded_cost, precision=4)}")
@@ -364,6 +381,10 @@ def compose(body, plan, request, *, model=None):
         section("Projected conditions and population", "evidence", *(projected or ["Projected readings unavailable."])),
         section(headings[2], "fiction", *story["handover"]),
     ]
+    if alarms:
+        sections.insert(4, section("Fleet Message alarms", "record",
+                                   "Start the delay with its water order. Use a one-off Send Message at the fleet's current location.",
+                                   *alarms))
     if assumptions:
         sections.append(section("Forecast assumptions", "record", *assumptions))
     return {"title": f"{name} — {REPORT_TYPE}", "sections": sections}

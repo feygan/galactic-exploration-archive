@@ -4,7 +4,7 @@ from copy import deepcopy
 import unittest
 
 from source import ArchiveError
-from terraforming_plan import body_colony_cost, plan
+from terraforming_plan import Climate, SECONDS_PER_YEAR, State, body_colony_cost, plan
 
 
 def gas(gas_id, name, *, warming=False, cooling=False, cutoff=-200):
@@ -60,7 +60,7 @@ def eccentric_world():
 
 
 class TerraformingPlanTest(unittest.TestCase):
-    def test_frozen_world_can_reach_exact_cost_goal_using_automatic_water(self):
+    def test_frozen_world_uses_timed_water_dose_to_reach_exact_cost_goal(self):
         body, inputs = world(), snapshot()
         result = plan(body, inputs, {"targetCost": 0})
         self.assertEqual(result["status"], "ready", result["details"])
@@ -73,14 +73,55 @@ class TerraformingPlanTest(unittest.TestCase):
         self.assertEqual(result["orders"][0]["gas"], "Water Vapour")
         water = next(step for step in result["steps"] if step["gas"] == "Water Vapour")
         self.assertEqual(water["targetAtm"], 0)
-        self.assertEqual(water["switchWaterVapourAtm"], 0)
-        self.assertAlmostEqual(water["waterTransferAtm"], water["switchHydroPercent"] * 0.025, places=5)
+        self.assertEqual(water["waterOrderMode"], "fleet-message")
+        self.assertLess(water["switchWaterVapourAtm"], 0.002)
+        water_mass = water["switchHydroPercent"] * 0.025 + water["switchWaterVapourAtm"]
+        self.assertAlmostEqual(water["waterTransferAtm"], water_mass, places=5)
         self.assertGreater(water["waterTransferAtm"], 0.5)
+        delay = water["waterTransferAtm"] / result["effectiveRateAtmPerYear"] * SECONDS_PER_YEAR
+        self.assertAlmostEqual(water["fleetMessage"]["delaySeconds"], delay, delta=8)
+        self.assertEqual(water["fleetMessage"]["etaDate"], water["finishDate"])
+        self.assertIn("Body #99", water["fleetMessage"]["message"])
+        self.assertIn("Next order: Add", water["fleetMessage"]["message"])
         self.assertEqual(len(result["alternatives"]), 3)
         self.assertTrue(result["steps"][-1]["finishDate"].startswith("22"))
         self.assertEqual(plan(body, inputs, {"targetCost": 0}), result)
         self.assertEqual(body, world())
         self.assertEqual(inputs, snapshot())
+
+    def test_hot_world_uses_absolute_atm_before_cooling_to_target_hydro(self):
+        body = world() | {"surfaceTemperatureC": 123.85, "baseTemperatureC": 82.19, "eccentricity": 0,
+                          "atmospherePressureAtm": 1.17, "atmosphere": atmosphere({7: 0.6, 10: 0.2, 5: 0.37})}
+        result = plan(body, snapshot(), {"targetCost": 0, "targetHydro": 30, "targetTemperatureC": 17})
+        self.assertTrue(result["reached"], result["details"])
+        self.assertAlmostEqual(result["projected"]["hydroPercent"], 30, delta=0.1)
+        water, cooling = result["steps"][:2]
+        self.assertEqual(water["gas"], "Water Vapour")
+        self.assertEqual(cooling["gas"], "Frigusium")
+        self.assertEqual(water["waterOrderMode"], "automatic-pressure")
+        self.assertNotIn("fleetMessage", water)
+        self.assertAlmostEqual(water["targetAtm"], 0.754, delta=0.005)
+        self.assertGreater(water["switchWaterVapourAtm"], water["targetAtm"])
+        self.assertAlmostEqual(water["waterTransferAtm"], water["switchWaterVapourAtm"] - 0.37, places=7)
+        self.assertEqual(water["switchHydroPercent"], 0)
+
+    def test_hot_pressure_target_accounts_for_existing_surface_stock(self):
+        body = world() | {"surfaceTemperatureC": 130, "baseTemperatureC": 105, "eccentricity": 0}
+        climate = Climate(body, snapshot(), {"installations": None, "orbitalModules": None})
+        stage = State({7: 0.6, 10: 0.2, 5: 0.2}, 20)
+        cutoff, duration = climate.hot_water_order(stage, 0.75)
+        self.assertGreater(duration, 0)
+        self.assertGreater(stage.hydro, 0)
+        self.assertLess(cutoff, climate.water_mass(stage))
+        self.assertGreater(stage.gases[5], cutoff)
+        self.assertAlmostEqual(climate.water_mass(stage), 0.75, delta=0.001)
+
+    def test_hot_at_one_orbit_point_does_not_promise_automatic_water_stop(self):
+        body = eccentric_world() | {"surfaceTemperatureC": 125, "baseTemperatureC": 100}
+        climate = Climate(body, snapshot(), {"installations": None, "orbitalModules": None})
+        stage = State({7: 0.6, 10: 0.2, 5: 0.2}, 0)
+        self.assertIsNone(climate.hot_water_order(stage, 0.75, measured_start=True))
+        self.assertEqual(climate.water_mass(stage), 0.2)
 
     def test_incompatible_water_and_gravity_targets_are_explained(self):
         water = plan(world(), snapshot(), {"targetCost": 0, "targetHydro": 10})

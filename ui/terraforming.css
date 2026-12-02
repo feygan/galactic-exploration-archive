@@ -97,6 +97,45 @@
 .terraform-step-table { min-width: 35rem; }
 .terraform-orbit-table { min-width: 38rem; }
 
+.terraform-fleet-alarms,
+.terraform-fleet-alarm {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.terraform-fleet-alarms h3,
+.terraform-fleet-alarm h4 { font-size: 14px; }
+.terraform-fleet-alarm {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-inset);
+}
+.terraform-fleet-alarm-field > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.terraform-fleet-alarm-field label {
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.terraform-fleet-alarm-field :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 9px;
+  color: var(--text);
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.terraform-fleet-alarm-field textarea { resize: vertical; }
+
 .terraform-page details {
   border: 1px solid var(--line);
   border-radius: 8px;

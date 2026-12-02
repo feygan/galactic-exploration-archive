@@ -59,6 +59,23 @@ class TerraformingStoryTests(unittest.TestCase):
         self.assertIn("expected atmospheric water vapour 0 atm", line)
         self.assertIn("estimated water added 0.504275 atm-equivalent", line)
 
+    def test_report_preserves_automatic_cutoff_and_copyable_fleet_alarm_details(self):
+        message = "Cinder water dose due. Check Hydro Extent, then add Argon."
+        plan = PLAN | {"steps": [
+            {"action": "add", "gas": "Water Vapour", "targetAtm": 0, "waterOrderMode": "fleet-message",
+             "switchHydroPercent": 28, "fleetMessage": {"delaySeconds": 185967792, "message": message}},
+            {"action": "add", "gas": "Water Vapour", "targetAtm": 0.754, "waterOrderMode": "automatic-pressure",
+             "switchHydroPercent": 0, "switchWaterVapourAtm": 0.7547},
+        ]}
+        sections = story.compose(BODY, plan, {"loreEnabled": True})["sections"]
+        by_title = {part["title"]: part["paragraphs"] for part in sections}
+        orders = by_title["Aurora terraforming orders"]
+        self.assertIn("Maximum Atm 0 atm (no automatic stop)", orders[0])
+        self.assertIn("Maximum Atm 0.754 atm", orders[1])
+        self.assertIn("Aurora stops the water order at its pressure cutoff", orders[1])
+        self.assertIn("185967792", by_title["Fleet Message alarms"][1])
+        self.assertIn(message, by_title["Fleet Message alarms"][2])
+
     def test_report_records_which_orbit_point_the_ideal_temperature_describes(self):
         plan = PLAN | {
             "status": "unreachable", "reached": False, "details": "The orbit prevents colony cost zero year-round.",

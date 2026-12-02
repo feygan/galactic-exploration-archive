@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.12.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.12.0)
+
+- Water orders work backwards from the final coverage and account for water already in the air and on the surface. A hot stage that can keep its water airborne uses a native pressure cutoff.
+- Cold and warm water stages provide a copy-ready **Order Delay** in seconds and **Message Text** for a one-off Aurora **Send Message** order. Engineering reports keep the same cutoff or alarm details.
+
+[Terraforming water orders](https://github.com/feygan/galactic-exploration-archive/blob/v2.12.0/USER-GUIDE.md#set-water-orders-and-fleet-alarms)
+
 ## [v2.11.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.11.1)
 
 - The Terraforming Assistant and engineering reports explain that **Maximum Atm 0** disables Aurora's automatic pressure stop. Water orders show their manual checkpoint, expected atmospheric vapour, and the estimated amount of water added or removed.
