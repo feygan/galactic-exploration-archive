@@ -38,6 +38,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Campaign setup and sync](#campaign-setup-and-sync)
   - [Connect your Aurora save](#connect-your-aurora-save)
   - [Sync after playing Aurora](#sync-after-playing-aurora)
+  - [Aurora autosave and sync](#aurora-autosave-and-sync)
   - [Read the sync summary](#read-the-sync-summary)
   - [Move or replace the database file](#move-or-replace-the-database-file)
 - [Dashboard and navigation](#dashboard-and-navigation)
@@ -224,6 +225,34 @@ Setup and **Sync** read your local Aurora save and work without configuring Open
 Sync imports the latest state available to your selected civilisation. It checks newly known systems and routes, geological and colony changes, imported events, milestones, and whether planetary dossiers need attention. It also refreshes naval commands, fleets, and orders. The dashboard opens from the last successful import when you start the Archive. You choose when to sync.
 
 The first import provides a baseline for detecting subsequent changes. An unsuccessful sync leaves the previous archive and summary available. The Archive refuses a source save older than its last successful sync so your history does not silently rewind.
+
+### Aurora autosave and sync
+
+> **Private build only.** Aurora autosave is currently available in the privately distributed Windows build. Public GitHub builds use [manual Save and Sync](#sync-after-playing-aurora).
+
+#### Set up autosave
+
+Use an `AuroraDB.db` containing one campaign, in the same folder as the running `Aurora.exe`. Open that campaign and the player civilisation selected in the Archive. Keep both apps running.
+
+1. In Aurora, use the calendar button to open the separate **Events** window and leave it open. Check for a **Last Time Increment** entry at the current game time. If needed, run one turn to create that entry.
+2. Click **Save Game** in Aurora and let it finish. Click **Sync** in the Archive. This lets the Archive match the running game to the latest completed save and import.
+3. In the Archive, open **Settings → Aurora autosave** and select **Start autosave**. When the button reads **Stop autosave**, the feature is active. Autosave starts off each time you open the Archive.
+
+#### What happens after a turn
+
+The Archive looks for a newer completed increment in Aurora's **Events** window. Any increment length can trigger it, including a turn that ends early or produces no event messages. After Aurora is ready, the Archive requests **Save Game**. Aurora writes the database and rotates its usual backups. Once the Archive confirms the saved game time has advanced, it runs its normal read-only sync from `AuroraDB.db`. If you already saved the completed turn yourself, the Archive can sync that save directly.
+
+**Expect a short pause between stages.** After the turn finishes there can be a brief delay before Aurora starts saving, and another before the Archive starts syncing. Longer saves and imports take more time. If several increments finish while the Archive is waiting, the next save covers the latest completed increment it can verify.
+
+The status next to **Sync** opens the autosave settings. Look for **Autosave on**, **Autosave waiting**, **Saving Aurora…** or **Syncing Archive…**. The settings card shows **Last Aurora save** and **Last Archive sync** as separate local times. Use **Latest sync summary** to see what came in.
+
+#### Stop or troubleshoot autosave
+
+- Choose **Stop autosave** to stop monitoring turns. A save Aurora has already started can finish.
+- If the Archive is **waiting**, check that **Events** is open and let Aurora finish its current work. Close any Aurora dialog that is blocking **Save Game**.
+- If the live game time and the saved time differ, the settings card displays both. Save the intended game in Aurora, wait for the save, click **Sync** in the Archive, then start autosave again.
+- Closing or replacing the **Events** window, restarting Aurora, or changing the Archive's database path stops autosave. Reopen the intended game and **Events**, then follow the setup steps again.
+- If Aurora saved and automatic sync failed, try **Sync** in the Archive. Check the latest sync summary, then start autosave again.
 
 ### Read the sync summary
 
