@@ -67,10 +67,12 @@ function bodyColonyCost(body) {
 
 function selectedBodyCost(body) {
   if (!body) return '';
-  const label = body.colonyCostStatus === 'estimated' ? 'Estimated colony cost' :
+  const label = body.colonyCostStatus === 'estimated' ? 'Estimated current colony cost' :
     body.colonyCostStatus === 'known' ? 'Colony cost in save' : 'Colony cost';
+  const saved = body.colonyCostStatus === 'estimated' && Number.isFinite(body.recordedColonyCost) ?
+    ` · Saved colony value ${escape(colonyCostFormat.format(body.recordedColonyCost))}` : '';
   return `<p class="terraform-form-note">${label} <strong>${escape(bodyColonyCost(body))}</strong>${
-    body.colonyCostReason ? ` · ${escape(body.colonyCostReason)}` : ''}</p>`;
+    body.colonyCostReason ? ` · ${escape(body.colonyCostReason)}` : ''}${saved}</p>`;
 }
 
 function precise(value, unit = '') {

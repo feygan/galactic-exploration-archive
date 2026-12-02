@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.13.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.13.1)
+
+- The Terraforming Assistant prioritises the colony cost calculated from current synced body conditions. It shows a differing saved colony value on the selected body and uses the saved value in the picker when the current cost cannot be calculated.
+
+[Terraforming Assistant guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.13.1/USER-GUIDE.md#terraforming-assistant)
+
 ## [v2.13.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.13.0)
 
 - Selecting a body shows the synced facilities, workforce, orbital modules and crews, governors, and naval command bonuses behind its terraforming rate.

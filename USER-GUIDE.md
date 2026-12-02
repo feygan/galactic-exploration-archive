@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.13.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.13.1 interface.
 
 ## Contents
 
@@ -427,7 +427,9 @@ Choose from 30 **Biosphere treatment** options separately. **Follow planetary su
 4. Choose the orbital planning basis. **Whole orbit** checks the colony cost against the extremes. **Nearest point**, **Farthest point**, and **Midpoint in orbital distance** use the selected distance as the reference. **Best orbital compromise** prioritises reducing the highest colony cost along the orbit and reports the reference point it found. A low cost at one point can still leave an infrastructure requirement during the rest of the orbit.
 5. Calculate and review the order table. Each operation gives the gas, direction, target pressure for **Maximum Atm**, or a condition for changing stages. If a target is out of reach, review the limiting factors and the closest modelled result before entering orders in Aurora. With lore enabled, **Atmosphere preference** offers **Preserve native mix** and **Distinctive mix**.
 
-Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses existing infrastructure and the colony cost for the chosen basis. The whole-orbit and best-compromise modes use the worst cost across the orbit. Bodies below the species' minimum gravity need twice as much ordinary infrastructure at the same cost. **Colony cost in save** shows Aurora's recorded figure for a matching colony. The calculation runs offline. For a project already in progress, sync the new save and recalculate using its latest conditions.
+The picker calculates current colony cost from the synced body conditions where those readings are available. If Aurora still records a different value for the colony, the selected body shows it next to the estimate. The picker can use Aurora's recorded value when the body readings are incomplete.
+
+Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses existing infrastructure and the colony cost for the chosen basis. The whole-orbit and best-compromise modes use the worst cost across the orbit. Bodies below the species' minimum gravity need twice as much ordinary infrastructure at the same cost. The calculation runs offline. For a project already in progress, sync the new save and recalculate using its latest conditions.
 
 ### Read the synced terraforming capacity
 

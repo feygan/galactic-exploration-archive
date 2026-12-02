@@ -48,16 +48,19 @@ def body_choices(rows, data):
         entry = {"bodyId": body_id, "name": row.get("name") or f"#{body_id}", "colonyCost": None}
         saved_cost = saved_costs.get(body_id)
         estimate = body_colony_cost(row, data, has_colony=body_id in colonised_bodies)
+        current_cost = estimate["colonyCost"]
         entry.update(terraformable=estimate["terraformable"], terraformingReason=estimate["terraformingReason"],
                      colonyCostSuffix=estimate["colonyCostSuffix"])
+        if saved_cost is not None and saved_cost >= 0:
+            entry["recordedColonyCost"] = saved_cost
         if estimate["colonisable"] is False or (estimate["colonisable"] is None and saved_cost is not None and saved_cost < 0):
             reason = estimate["limitingFactor"] if estimate["colonisable"] is False else None
             entry.update(colonyCostStatus="not-colonisable", colonyCostSuffix=None,
                          colonyCostReason=reason or "Aurora marks this body as uninhabitable.")
-        elif saved_cost is not None and saved_cost >= 0:
+        elif current_cost is not None:
+            entry.update(colonyCost=current_cost, colonyCostStatus="known" if saved_cost == current_cost else "estimated")
+        elif "recordedColonyCost" in entry:
             entry.update(colonyCost=saved_cost, colonyCostStatus="known")
-        elif estimate["colonyCost"] is not None:
-            entry.update(colonyCost=estimate["colonyCost"], colonyCostStatus="estimated")
         else:
             entry["colonyCostStatus"] = "unavailable"
         entries.append(entry)
