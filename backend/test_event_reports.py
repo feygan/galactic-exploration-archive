@@ -135,8 +135,9 @@ class EventReportTests(unittest.TestCase):
                     self.assertEqual(transport.payload["max_output_tokens"], 1500)
             with self.assertRaises(AIProviderError):
                 generate_event_narrative(evidence | {"source": "unapproved"}, model="gpt-4.1-mini", transport=text_transport())
-            with self.assertRaisesRegex(AIProviderError, "usable event account"):
-                generate_event_narrative(evidence, model="gpt-4.1-mini", transport=text_transport())
+            other_report_shape = generate_event_narrative(evidence, model="gpt-4.1-mini", transport=text_transport())
+            self.assertEqual(other_report_shape["account"], [])
+            self.assertIsNone(other_report_shape["vignette"])
 
     def test_offline_mining_article_links_named_operator_site_and_prior_activity(self):
         event = EVENT | {"kind": "civilian-colony", "evidence": {

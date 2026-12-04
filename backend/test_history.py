@@ -2,6 +2,7 @@
 
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from archive import Archive
 from history import unassigned_personnel
 from source import ArchiveError, EVENT_TYPES
+from test_ai_provider import FakeTransport
 from test_archive import make_game_file
 
 
@@ -26,6 +28,69 @@ class HistoryTest(unittest.TestCase):
 
     def research_events(self):
         return self.archive.events({"category": "research"})["events"]
+
+    def test_medical_retirement_saves_usable_sections_and_identifies_their_writers(self):
+        entry = "Rear Admiral Elena Vidal has developed a severe medical problem that has forced her to retire."
+        with closing(sqlite3.connect(self.source)) as game:
+            game.execute("INSERT INTO DIM_EventType VALUES (99, 'Commander Health')")
+            game.execute("INSERT INTO FCT_GameLog VALUES (8,123,0,250000,2,99,?,0,0)", (entry,))
+            game.commit()
+        self.archive.sync({})
+        event_id = self.archive.events({"category": "commander-health"})["events"][0]["id"]
+        request = {"eventId": event_id, "provider": "openai"}
+        scene = {"action": "Vidal tried once more to read the instrument panel.",
+                 "resolution": "The medical board retired her from active service."}
+        replies = [
+            (json.dumps({"incident": scene}), "openai", "local", "openai"),
+            (json.dumps({"account": ["The admiral left the service on medical grounds."]}), "openai", "openai", "local"),
+            ("A completed response without identifiable sections.", "local", "local", "local"),
+        ]
+        with patch("dossier.provider_model", return_value="fixture-model"), \
+                patch.dict(os.environ, {"OPENAI_API_KEY": "fixture"}), patch("ai_provider.build_opener") as opener:
+            for i, (text, provider, account_writer, scene_writer) in enumerate(replies):
+                with self.subTest(provider=provider, account=account_writer, scene=scene_writer):
+                    transport = FakeTransport({"status": "completed", "id": "resp_fixture", "model": "fixture-model",
+                                               "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]})
+                    opener.return_value.open = transport
+                    result = self.archive.generateEventReport(request | {"confirmRegeneration": i > 0})
+                    self.assertEqual(len(result["reports"]), i + 1)
+                    self.assertEqual(len(transport.calls), 1)
+                    latest = result["reports"][0]
+                    self.assertEqual(latest["provider"], provider)
+                    self.assertEqual(latest["model"], "fixture-model" if provider == "openai" else None)
+                    files = {asset["kind"]: self.archive.eventReportFile({"eventId": event_id, "fileId": asset["id"]})
+                             for asset in latest["files"]}
+                    self.assertTrue(Path(files["pdf"]["path"]).read_bytes().startswith(b"%PDF"))
+                    document = json.loads(Path(files["json"]["path"]).read_text(encoding="utf-8"))
+                    origin = document["provenance"]
+                    self.assertEqual(origin["account"]["method"], account_writer)
+                    self.assertEqual(origin["fiction"]["method"], scene_writer)
+                    self.assertEqual(origin["ai"]["responseId"], "resp_fixture")
+                    self.assertEqual(origin["writingNotice"], latest["writingNotice"])
+                    self.assertTrue(latest["writingNotice"])
+                    self.assertEqual(document["evidence"]["healthOutcome"], "forced-retirement")
+                    self.assertEqual(document["evidence"]["commanderName"], "Rear Admiral Elena Vidal")
+                    sections = {part["kind"]: part["paragraphs"] for part in document["sections"]}
+                    self.assertTrue(sections["account"])
+                    self.assertTrue(sections["fiction"])
+                    self.assertEqual("instrument panel" in " ".join(sections["fiction"]), scene_writer == "openai")
+
+            refusal = FakeTransport({"status": "completed", "output": [{"type": "message", "content": [
+                {"type": "refusal", "refusal": "Declined."}]}]})
+            opener.return_value.open = refusal
+            with self.assertRaises(ArchiveError) as declined:
+                self.archive.generateEventReport(request | {"confirmRegeneration": True})
+            self.assertEqual(declined.exception.code, "ai_response_declined")
+            self.assertEqual(len(refusal.calls), 1)
+            self.assertEqual(len(self.archive.eventReport(request)["reports"]), len(replies))
+
+        scope = {"reportKind": "event", "eventId": event_id}
+        draft = self.archive.reportEditor(scope | {"reportId": latest["id"]})["draft"]
+        edited = self.archive.saveManualReport(scope | {"sourceReportId": latest["id"], "title": draft["title"],
+                                                         "sections": draft["sections"]})["reports"]
+        self.assertEqual(edited[0]["provider"], "manual")
+        self.assertIsNone(edited[0]["writingNotice"])
+        self.assertEqual(edited[1]["writingNotice"], latest["writingNotice"])
 
     def test_catalogue_imports_exact_types_and_keeps_group_preferences_usable(self):
         with closing(sqlite3.connect(self.source)) as game:

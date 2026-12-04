@@ -141,7 +141,8 @@ function reportDocument(record, report, file, subject) {
   return '<section class="dossier-document" aria-label="' + title + ' viewer" data-event-report-document>' +
     '<header class="dossier-document-header"><div class="dossier-document-heading">' + icon('record') +
     '<div><h3>' + escape(report.title || styleLabel(record, report)) + '</h3>' +
-    '<p>' + escape(details.filter(Boolean).join(' · ')) + '</p></div></div>' +
+    '<p>' + escape(details.filter(Boolean).join(' · ')) + '</p>' +
+    (report.writingNotice ? '<p>' + escape(report.writingNotice) + '</p>' : '') + '</div></div>' +
     '<div class="dossier-document-actions">' +
     (formats.length > 1 ? '<label class="dossier-screen-reader" for="event-report-format">Report format</label>' +
       '<select id="event-report-format">' + formats.map(item => option(item.id, fileFormat(item), file?.id)).join('') + '</select>' : '') +

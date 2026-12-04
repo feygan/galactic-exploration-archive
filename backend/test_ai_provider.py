@@ -56,6 +56,10 @@ EVIDENCE = {
     "notes": "Synthetic archive note",
     "token": "FIXTURE EXCLUDED FIELD",
 }
+MEDICAL_RETIREMENT = {
+    "title": "Medical retirement", "kind": "commander-health", "source": "save-log", "template": "military",
+    "commanderName": "Rear Admiral Inés Ferrer", "healthOutcome": "forced-retirement",
+}
 SURVEY_SECTIONS = {
     "overview": ["A cold moon with a bright field of ice."],
     "environment": ["Thermal exposures change across the limb."],
@@ -222,6 +226,96 @@ class ProviderTests(unittest.TestCase):
                 with self.assertRaises(AIProviderError) as failure:
                     generate_narrative(EVIDENCE, model="configured-text", transport=transport)
                 self.assertEqual(failure.exception.code, "ai_response_invalid")
+
+    def test_medical_retirement_accepts_plain_paragraphs_without_losing_the_incident(self):
+        opening = "A severe medical problem forced Rear Admiral Inés Ferrer to retire."
+        detail = "Ferrer was serving as academy commandant at the time."
+        incident = {"action": "Ferrer tried to fix her gaze on the sight, but the two marks kept drifting apart.",
+                    "resolution": "She set the sight down and accepted medical retirement."}
+        for value, expected in ((opening, [opening]), (opening + "\n\n" + detail, [opening, detail]),
+                                ([opening, detail], [opening, detail])):
+            with self.subTest(value=value):
+                transport = FakeTransport({"status": "completed", "id": "resp_retirement",
+                    "output": [{"type": "message", "content": [{"type": "output_text",
+                        "text": json.dumps({"account": value, "incident": incident}, ensure_ascii=False)}]}]})
+                result = generate_event_narrative(MEDICAL_RETIREMENT, model="gpt-6.2-astra", transport=transport)
+                self.assertEqual(result["account"], expected)
+                self.assertEqual(result["vignette"], [incident["action"] + " " + incident["resolution"]])
+                self.assertEqual(result["response_id"], "resp_retirement")
+                self.assertEqual(len(transport.calls), 1)
+
+    def test_event_requests_a_strict_schema_with_separate_facts_and_nullable_incident(self):
+        transport = FakeTransport({"status": "completed", "output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps({"account": ["The admiral retired."], "incident": None})}
+        ]}]})
+        result = generate_event_narrative(MEDICAL_RETIREMENT, model="gpt-6.2-astra", transport=transport)
+        fmt = transport.payload["text"]["format"]
+        self.assertEqual(fmt["type"], "json_schema")
+        self.assertIs(fmt["strict"], True)
+        schema = fmt["schema"]
+        self.assertFalse(schema["additionalProperties"])
+        self.assertSetEqual(set(schema["required"]), {"account", "incident"})
+        account = schema["properties"]["account"]
+        self.assertEqual((account["type"], account["items"]["type"]), ("array", "string"))
+        incident = schema["properties"]["incident"]
+        branches = incident.get("anyOf", [incident])
+        types = {kind for branch in branches for kind in (
+            branch["type"] if isinstance(branch["type"], list) else [branch["type"]])}
+        self.assertEqual(types, {"object", "null"})
+        fields = next(branch for branch in branches if "properties" in branch)
+        self.assertFalse(fields["additionalProperties"])
+        self.assertSetEqual(set(fields["required"]), {"action", "resolution"})
+        self.assertIsNone(result["vignette"])
+        self.assertEqual(len(transport.calls), 1)
+
+    def test_event_reads_fragmented_final_json_after_model_commentary(self):
+        resolution = "Ferrer accepted medical retirement."
+        final = json.dumps({"account": ["Ferrer left service."], "incident": {"action": "", "resolution": resolution}})
+        split = final.index("left")
+        transport = FakeTransport({"status": "completed", "output": [
+            {"type": "message", "phase": "commentary", "content": [
+                {"type": "output_text", "text": "Preparing the event account."},
+            ]},
+            {"type": "message", "phase": "final_answer", "content": [
+                {"type": "output_text", "text": final[:split]}, {"type": "output_text", "text": final[split:]},
+            ]},
+        ]})
+        result = generate_event_narrative(MEDICAL_RETIREMENT, model="gpt-6.2-astra", transport=transport)
+        self.assertEqual(result["account"], ["Ferrer left service."])
+        self.assertEqual(result["vignette"], [resolution])
+        self.assertEqual(len(transport.calls), 1)
+
+    def test_event_recovers_only_usable_fields_of_a_completed_reply(self):
+        resolution = "Ferrer accepted medical retirement."
+        incident = {"action": "", "resolution": resolution}
+        for text, expected_scene in (
+            ("Unexpected free prose.", None),
+            ('{"account": ["Unfinished str', None),
+            (json.dumps({"account": {"unrelated": "Do not copy this"}, "incident": incident}), [resolution]),
+            (json.dumps({"incident": incident}), [resolution]),
+        ):
+            with self.subTest(text=text):
+                transport = FakeTransport({"status": "completed", "output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": text},
+                ]}]})
+                result = generate_event_narrative(MEDICAL_RETIREMENT, model="configured-text", transport=transport)
+                self.assertEqual(result["account"], [])
+                self.assertEqual(result["vignette"], expected_scene)
+                self.assertNotIn("text", transport.payload)
+                self.assertEqual(len(transport.calls), 1)
+
+    def test_event_rejects_refusal_and_incomplete_response_even_with_usable_looking_text(self):
+        valid = {"type": "output_text", "text": json.dumps({"account": ["Ferrer retired."], "incident": None})}
+        for status, content, details, code in (
+            ("incomplete", [valid], {"incomplete_details": {"reason": "max_output_tokens"}}, "ai_response_incomplete"),
+            ("completed", [valid, {"type": "refusal", "refusal": "fixture"}], {}, "ai_response_declined"),
+        ):
+            with self.subTest(status=status):
+                transport = FakeTransport({"status": status, **details, "output": [{"type": "message", "content": content}]})
+                with self.assertRaises(AIProviderError) as failure:
+                    generate_event_narrative(MEDICAL_RETIREMENT, model="gpt-6.2-astra", transport=transport)
+                self.assertEqual(failure.exception.code, code)
+                self.assertEqual(len(transport.calls), 1)
 
     def test_event_incident_ends_at_its_resolution_with_no_aftermath_field(self):
         evidence = {"title": "Medical retirement", "kind": "commander-health", "source": "save-log",

@@ -418,22 +418,32 @@ def prepare_event_report(*, event, campaign, branding=None, report_metadata=None
     source, day = evidence["source"], evidence["gameDate"]
     headline, account = offline_story(evidence)
     provider, model = "local", None
-    provenance = {"observations": source, "composition": "offline historical account"}
+    provenance = {"observations": source, "composition": "offline historical account", "account": {"method": "local"}}
     scene = offline_reconstruction(evidence)
     fiction_provider = "local"
     if narrative:
-        model = text(narrative.get("model"), 128) or None
-        provider = "openai"
-        account = ([evidence["eventLead"]] if evidence.get("eventLead") else []) + narrative["account"]
+        hosted_account = narrative.get("account")
         hosted_scene = fiction_paragraphs(narrative.get("vignette"))
-        if hosted_scene:
-            scene = hosted_scene
-            fiction_provider = provider
-        provenance["composition"] = "AI-assisted historical account"
+        requested_model = text(narrative.get("model"), 128) or None
         provenance["ai"] = {
-            "provider": provider, "model": model,
+            "provider": "openai", "model": requested_model,
             "requestId": narrative.get("request_id"), "responseId": narrative.get("response_id"),
         }
+        if hosted_account or hosted_scene:
+            provider, model = "openai", requested_model
+        if hosted_account:
+            account = ([evidence["eventLead"]] if evidence.get("eventLead") else []) + hosted_account
+            provenance["account"]["method"] = "openai"
+            provenance["composition"] = "AI-assisted historical account"
+        if hosted_scene:
+            scene = hosted_scene
+            fiction_provider = "openai"
+        if not hosted_account and not hosted_scene:
+            provenance["writingNotice"] = "OpenAI returned no usable report text. The Archive wrote this report offline from the event evidence."
+        elif not hosted_account:
+            provenance["writingNotice"] = "The Archive wrote the factual account offline. OpenAI supplied the reconstruction."
+        elif not hosted_scene and scene:
+            provenance["writingNotice"] = "OpenAI supplied the factual account. The Archive wrote the reconstruction offline."
     preset = preset if preset is not None else report_preset({})
     account_title, layout = REPORT_FORMATS.get(preset["reportStyle"], (ACCOUNT_TITLES[template], "archive"))
     supporting = record_sections(evidence, account)

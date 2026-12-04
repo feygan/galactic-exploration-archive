@@ -28,6 +28,7 @@ def manifest(conn, record, event_id):
         )
         for row in rows:
             data = json.loads(row["document"])
+            provenance = data.get("provenance")
             files = conn.execute(
                 "SELECT id, kind, name, mime_type, created_at FROM historical_report_files WHERE report_id = ? ORDER BY kind DESC",
                 (row["id"],),
@@ -40,6 +41,7 @@ def manifest(conn, record, event_id):
                 "reportThemeLabel": data.get("reportThemeLabel"), "reportStyleLabel": data.get("reportStyleLabel"),
                 "authoredFromReportId": data.get("authoredFromReportId"), "manualImportNotice": data.get("manualImportNotice"),
                 "canIllustrateRevision": event_artwork.can_illustrate_revision(data),
+                "writingNotice": provenance.get("writingNotice") if isinstance(provenance, dict) else None,
                 "provider": data["provider"], "model": data["model"], "files": [dossier.asset_manifest(asset) for asset in files],
             })
     return {

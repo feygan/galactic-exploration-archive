@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.22.2](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.22.2)
+
+- Fix a report-generation error that could discard a complete event account when the model returned a single paragraph of text.
+- Keep usable sections of a completed reply and identify sections supplied by the offline writer. The Archive makes one generation request per attempt.
+
+[Event reports guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.22.2/USER-GUIDE.md#event-reports-and-their-evidence)
+
 ## [v2.22.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.22.1)
 
 - End event reconstructions at the recorded outcome. Both offline and hosted writing can tell the incident in a single paragraph.

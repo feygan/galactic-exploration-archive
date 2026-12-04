@@ -93,14 +93,35 @@ EVENT_NARRATIVE_INSTRUCTIONS = (
     "documented later evidence in the factual account; they do not move the fictional scene forward in time."
 )
 EVENT_NARRATIVE_OUTPUT = (
-    "Return only a JSON object with 'account' (one to three factual plain-text paragraphs; one sentence can be enough) "
-    "and 'incident'. Inside 'incident' give 'action' (the lead-up, usually one to three sentences, possibly empty) "
+    'Return only a JSON object with the keys "account" and "incident". "account" is an array of one to three '
+    'plain-text strings, one factual paragraph per string. For a single sentence still use an array. '
+    'For example, the shape is {"account":["Factual paragraph."],"incident":{"action":"Lead-up.","resolution":"Outcome."}}. '
+    "Inside 'incident' give 'action' (the lead-up, usually one to three sentences, possibly empty) "
     "and 'resolution' (the single sentence in which the recorded event happens or is recognised). Write these two "
     "strings as continuous prose that reads naturally in one paragraph. Put each detail in one field only. The reader "
     "will see nothing after the resolution. An event about a person ends with their outcome, not the next person's "
     "day. A cause or second participant can be invented only inside this fiction. If the event is too vague to tell "
     "a specific scene without inventing what the event itself was, return null for 'incident'."
 )
+EVENT_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "name": "event_report",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {
+            "account": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3},
+            "incident": {"anyOf": [
+                {"type": "object", "properties": {"action": {"type": "string"}, "resolution": {"type": "string"}},
+                 "required": ["action", "resolution"], "additionalProperties": False},
+                {"type": "null"},
+            ]},
+        },
+        "required": ["account", "incident"],
+        "additionalProperties": False,
+    },
+}
+EVENT_SCHEMA_MODELS = {"gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-6-sol", "gpt-6.2-astra", "gpt-6.2-sol"}
 EVENT_EVIDENCE_SOURCES = {"save-log", "race-discovery", "sync-observation"}
 EVENT_STYLES = {"scientific", "military", "diplomatic", "colonial", "exploration"}
 EVENT_VOICES = {
@@ -450,7 +471,8 @@ def _post(endpoint, body, timeout, response_limit, transport, *, images=()):
         finish_attempt(attempt, endpoint, body["model"], result, status)
 
 
-def _text_response(facts, instructions, *, model, timeout, transport, output_tokens=768, output_characters=6000):
+def _text_response(facts, instructions, *, model, timeout, transport, output_tokens=768, output_characters=6000,
+                   response_format=None):
     body = {
         "model": model,
         "instructions": instructions,
@@ -461,23 +483,39 @@ def _text_response(facts, instructions, *, model, timeout, transport, output_tok
     if NARRATIVE_REASONING_MODELS.fullmatch(model):
         body["reasoning"] = {"effort": "low"}
         body["max_output_tokens"] = 4096
+    if response_format is not None:
+        body["text"] = {"format": response_format}
     result, request_id = _post("responses", body, timeout, TEXT_RESPONSE_LIMIT, transport)
     if result.get("error") or result.get("status", "completed") != "completed":
-        raise AIProviderError("ai_response_incomplete", "OpenAI did not finish the interpretive note.")
-    fragments = []
+        if _record(result.get("incomplete_details")).get("reason") == "max_output_tokens":
+            raise AIProviderError("ai_response_incomplete", "OpenAI reached the output-token limit before it finished writing.")
+        raise AIProviderError("ai_response_incomplete", "OpenAI did not finish the response.")
+    final_messages = []
+    unphased_messages = []
     for item in _records(result.get("output"), 64):
-        if not isinstance(item, dict) or item.get("type") != "message":
+        if not isinstance(item, dict) or item.get("type") != "message" or item.get("role", "assistant") != "assistant":
             continue
+        if item.get("phase") != "commentary" and item.get("status") in ("in_progress", "incomplete"):
+            raise AIProviderError("ai_response_incomplete", "OpenAI did not finish the final message.")
+        fragments = []
         for part in _records(item.get("content"), 64):
             part = _record(part)
             if part.get("type") == "refusal":
-                raise AIProviderError("ai_response_declined", "OpenAI declined to generate the interpretive note.")
+                raise AIProviderError("ai_response_declined", "OpenAI declined to generate the requested text.")
             value = part.get("text")
-            if part.get("type") == "output_text" and isinstance(value, str) and value.strip():
-                fragments.append(value.strip())
-    text = "\n\n".join(fragments)
-    if not text or len(text) > output_characters:
-        raise AIProviderError("ai_response_invalid", "OpenAI did not return a usable interpretive note.")
+            if part.get("type") == "output_text" and isinstance(value, str):
+                fragments.append(value)
+        # A reasoning model can issue commentary before a final JSON answer. Older
+        # models omit the phase. Preserve split content, including spaces inside JSON strings.
+        if item.get("phase") == "final_answer":
+            final_messages.append("".join(fragments))
+        elif item.get("phase") is None:
+            unphased_messages.append("".join(fragments))
+    text = "\n\n".join(final_messages or unphased_messages).strip()
+    if not text:
+        raise AIProviderError("ai_response_invalid", "OpenAI returned no final text for this request.")
+    if len(text) > output_characters:
+        raise AIProviderError("ai_response_invalid", "The text OpenAI returned exceeded the Archive's length limit.")
     return {
         "text": text,
         "model": _text(result.get("model"), 128) or model,
@@ -658,8 +696,12 @@ def generate_event_narrative(evidence, *, model, timeout=60, transport=None, pre
     instructions = " ".join(filter(None, (EVENT_NARRATIVE_INSTRUCTIONS, EVENT_VOICES[facts["template"]],
                                           EVENT_DIRECTIONS.get(facts["kind"]), preset_direction,
                                           FICTION_INSTRUCTIONS, EVENT_NARRATIVE_OUTPUT)))
+    # The model field also accepts custom IDs. They can use the JSON instructions
+    # without opting into an API parameter their model may reject.
+    base_model = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model)
     response = _text_response(facts, instructions, model=model, timeout=timeout, transport=transport,
-                              output_tokens=1500, output_characters=8500)
+                              output_tokens=1500, output_characters=8500,
+                              response_format=EVENT_RESPONSE_FORMAT if base_model in EVENT_SCHEMA_MODELS else None)
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", response["text"].strip(), flags=re.IGNORECASE)
     try:
         result = json.loads(raw)
@@ -667,14 +709,17 @@ def generate_event_narrative(evidence, *, model, timeout=60, transport=None, pre
         result = None
     record = _record(result)
     account = record.get("account")
-    vignette = _event_scene(record, facts)
-    if not isinstance(account, list) or not 1 <= len(account) <= 3:
-        raise AIProviderError("ai_response_invalid", "OpenAI did not return a usable event account. Try again or choose offline writing.")
-    paragraphs = [_text(line, 1900) for line in account]
-    if not all(paragraphs):
-        raise AIProviderError("ai_response_invalid", "OpenAI returned an incomplete event account. Try again or choose offline writing.")
+    if isinstance(account, str):
+        account = re.split(r"\n\s*\n", account.strip())
+    paragraphs = []
+    if isinstance(account, list) and 1 <= len(account) <= 3:
+        cleaned = [_text(line, 1901) for line in account]
+        if all(line and len(line) <= 1900 for line in cleaned):
+            paragraphs = cleaned
+    # Keep the factual and fictional portions independent. A completed request
+    # still has a receipt when either section needs the Archive's local wording.
     return {key: value for key, value in response.items() if key != "text"} | {
-        "account": paragraphs, "vignette": vignette,
+        "account": paragraphs, "vignette": _event_scene(record, facts),
     }
 
 
