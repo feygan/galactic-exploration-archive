@@ -78,7 +78,7 @@ NARRATIVE_INSTRUCTIONS = (
     "personal history, circumstances of death, motivations, abilities not listed, or opinions from personality traits. "
     "If a fact is unavailable, leave it unspecified. Write two or three factual paragraphs. In the separate "
     "reconstruction, dramatise a particular dilemma at an established posting, training location or career stage. "
-    "Show how a colleague responds to the subject's decision. Place retired or deceased personnel in a clearly "
+    "Stay with the subject until that dilemma is resolved. Place retired or deceased personnel in a clearly "
     "earlier memory if portraying them at work. Treat voice and emphasis choices as style for this scene."
 )
 

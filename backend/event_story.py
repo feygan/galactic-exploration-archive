@@ -220,8 +220,14 @@ def documented_lead(evidence):
     return None
 
 
-def scene_site(evidence):
-    return evidence.get("location") or evidence.get("bodyName") or evidence.get("researchSite") or evidence.get("systemName")
+def scene_location(evidence, preposition):
+    site = evidence.get("bodyName") or evidence.get("researchSite") or evidence.get("location")
+    system = evidence.get("systemName")
+    if site and (not system or site.casefold() != system.casefold()):
+        return f" {preposition} {site}"
+    if system:
+        return f" in {system}" if system.casefold().endswith(" system") else f" in the {system} system"
+    return ""
 
 
 def scene_choice(evidence, choices, topic):
@@ -249,12 +255,12 @@ def duty(evidence):
     return "posting", assignment if assignment else ""
 
 
-def duty_place(posting, post, site):
+def duty_place(posting, post, evidence):
     if posting == "academy":
         return f" at the academy on {post}" if post else " at the academy"
     if posting == "command":
         return f" aboard {post}"
-    return f" at {site}" if site else ""
+    return scene_location(evidence, "at")
 
 
 def health_scene(evidence):
@@ -262,329 +268,336 @@ def health_scene(evidence):
     observation = (evidence.get("healthObservation") or "").casefold()
     outcome = evidence.get("healthOutcome")
     posting, post = duty(evidence)
-    where = duty_place(posting, post, scene_site(evidence))
-    if outcome == "death" or observation.startswith(("died", "been killed")):
-        cause = ("had died in an accident" if "accident" in observation else
-                 "had died of natural causes" if "natural causes" in observation else "had died")
-        if posting == "academy":
-            return (
-                f"The senior instructor put down the day's lesson and told the cadets{where} that {name} {cause}.",
-                "One cadet asked to share a memory. It was of failing an oral exam and finding the commandant still there afterwards, ready to go through the question again. Two others remembered being given that same extra hour.",
-                "The instructor stayed after class that afternoon. The first cadet through the door brought the question they had meant to ask the commandant.",
-            )
-        if posting == "command":
-            return (
-                f"The crew{where} learned at breakfast that {name} {cause}. The officer announcing it had to say it twice for the far table to hear.",
-                "A watchkeeper asked to tell the family about the night the commander brought a meal down to their station. Nobody on duty that night had known who cooked it until the galley hand raised a hand across the table.",
-                "The two sat down together after the meal to write the family one letter.",
-            )
-        return (
-            f"A former colleague arranged to see the family after learning that {name} {cause}. They brought a photograph from their first week together.",
-            "They had come to share a memory of an exhausting shift. The family knew the photograph well, but none of them knew why everybody in it was laughing. The visitor turned it over and wrote the story on the back before leaving it with them.",
-        )
+    where = duty_place(posting, post, evidence)
 
-    forced = outcome == "forced-retirement" or "forced retirement" in observation
-    if forced:
-        condition, limitation = scene_choice(evidence, (
-            ("advanced glaucoma", "parts of an ordinary display vanished from view even when they looked straight at it"),
-            ("an inner-ear disorder", "turning to answer a question could bring on a spell of vertigo without warning"),
+    if outcome == "death" or observation.startswith(("died", "been killed")):
+        if "accident" in observation:
+            scene = scene_choice(evidence, (
+                f"The tread shifted under {name}'s foot on the stairs{where}. They caught the rail with one hand, "
+                "but the loose tread tipped and they fell backwards onto the landing. A witness knelt beside them "
+                f"and called for a medic. {name} died before help reached the landing.",
+                f"The lift{where} had stopped short of the floor. {name} had one foot across the gap when the car "
+                "moved again. The attendant hit the emergency stop and called down to them. By the time the rescue "
+                f"crew opened the doors, {name} had died.",
+                f"A loaded trolley broke loose on the ramp{where}. {name} turned at the sound of the wheels "
+                "and was struck before they could clear its path. The people at the foot of the ramp pulled the "
+                f"trolley back and called for help. The impact had killed {name}.",
+            ), "fatal accident")
+        elif "natural causes" in observation:
+            scene = scene_choice(evidence, (
+                f"{name} woke in the night with a weight in their chest and pressed the call button beside the bed. "
+                "The attendant heard breathing on the line, then silence. By the time the attendant reached "
+                f"the room, {name} had died of a heart attack.",
+                f"{name} was halfway through a sentence when their voice failed. Someone pulled a chair up behind "
+                "them and called for help. A blood vessel in their brain had ruptured. Even as the medical team "
+                f"gathered round the stretcher, {name} slipped out of consciousness and died.",
+            ), "natural death")
+        else:
+            # A record of death alone doesn't establish an accident or an illness.
+            return ()
+        return (scene,)
+
+    if outcome == "forced-retirement" or "forced retirement" in observation:
+        diagnosis, limitation = scene_choice(evidence, (
+            ("advanced glaucoma", "whole patches of the display disappeared when they looked straight at it"),
+            ("an inner-ear disorder", "a turn of the head could bring on a spell of vertigo without warning"),
             ("a heart rhythm disorder", "they could lose consciousness with too little warning to call for help"),
         ), "medical retirement")
-        opening = (f"On hearing the diagnosis of {condition}, {name} had one question. “Can I go back on duty?” "
-                   f"The physician explained the risk: {limitation}. The medical retirement would take effect that day.")
-        if posting == "academy":
-            return (
-                opening,
-                f"Back{where}, the commandant broke the news to the senior instructor. “I told the cadets I would see them through their final assessment. Will you come with me while I tell them?”",
-                "The commandant told the cadets about the diagnosis and said goodbye in person. Then the senior instructor took the commandant's place at the front to explain how the class would finish its training.",
-            )
-        if posting == "command":
-            return (
-                opening,
-                f"The watch had kept a place for the commander at the next briefing aboard {post}. {name} went down before it started to tell them why they would have to run it themselves.",
-                "The watch officer offered to keep the chair empty. The commander drew it out for them and stayed just long enough to hear them open the briefing.",
-            )
-        if post:
-            return (
-                opening,
-                f"The first call {name} made was to the colleague expecting them back at their post as {post}. The colleague had been covering a week's work. Now they both had to think beyond Friday.",
-                "Together they rang the people who had been waiting for a personal answer. The hardest call was the last, to someone who had kept an afternoon free to welcome them back.",
-            )
-        return (
-            opening,
-            f"A friend had driven {name} to the appointment and was still waiting outside. “I thought we'd be coming back here for another test,” the friend said.",
-            "They sat in the parked car while the retiree called home. For the first time they had to say out loud that their service was over.",
-        )
-    if not (observation or outcome):
-        return generic_scene(evidence)
+        question = {
+            "academy": "the next intake at the academy" + (f" on {post}" if post else ""),
+            "command": f"another watch aboard {post}",
+        }.get(posting, "active duty")
+        return (f"{name} asked the examining physician whether they could return for {question}. "
+                f"The examination had confirmed {diagnosis}. The physician explained why it was unsafe: {limitation}. "
+                f"{name} took a moment before asking, “Is that permanent?” The physician drew up a chair. "
+                "It was. Medical retirement took effect that day.",)
 
-    condition, origin, symptom, change = scene_choice(evidence, (
-        ("a lasting inner-ear injury", "a fall against a stair rail", "turning quickly made the floor appear to tilt", "take a seat when the room began to turn"),
-        ("nerve damage in one hand", "a fall that pinned one wrist under a heavy door", "two fingers gave way around a cup", "use the controls one-handed"),
-        ("recurrent migraines", "a fall in which they struck their head", "a bright light could blot out the centre of a page", "work in steady light"),
+    if not (observation or outcome):
+        return ()
+    origin, sign, diagnosis = scene_choice(evidence, (
+        ("a fall against a stair rail", "the floor seemed to tip each time they turned their head", "an inner-ear injury"),
+        ("a fall that trapped their wrist under a heavy door", "two fingers let go whenever they tried to make a fist", "nerve damage in the hand"),
+        ("a fall in which they struck their head", "a bright crescent crossed their vision just before the pain began", "recurrent migraines"),
     ), "health condition")
-    opening = (f"After {origin}{where}, {name} found that {symptom}. An examination pointed to {condition}.")
-    if outcome == "medical-problem" or (not outcome and "long-term" not in observation and "long term" not in observation):
-        return (opening, f"A friend waited for {name} outside the consulting room. On the way home they practised how to "
-                         f"{change}. When the friend offered to tell everyone, they asked for time to make those calls themselves.")
-    if posting == "academy":
-        return (
-            opening,
-            f"The commandant asked the senior instructor to run the practical exercises so they could {change} and still hear each cadet's assessment.",
-            "At the next exercise a cadet raised a hand and looked towards the commandant for the signal to begin. The commandant motioned towards the instructor, then settled in to hear the cadet explain the result.",
-        )
-    if posting == "command":
-        return (
-            opening,
-            f"On the next watch aboard {post}, the commander showed the watch officer how they would {change}. They agreed on a signal for the officer to take over if a spell interrupted an order.",
-            "The first time it happened the crew heard one voice finish the instruction. The commander could wait for the symptoms to pass without leaving the watch guessing.",
-        )
-    return (
-        opening,
-        f"Learning to {change} made even a visit tiring. {name} told a close friend who had been dropping in for an hour at a time.",
-        "The next visit was short enough for them to finish a conversation. Before the friend left, they made a time for another.",
-    )
+    incident = f"After {origin}{where}, {name} found that {sign}. An examination pointed to {diagnosis}."
+    if outcome == "ongoing-health-impact" or "long-term" in observation or "long term" in observation:
+        incident += " They asked how long it would be before it stopped happening. The doctor expected the symptoms to persist."
+    return (incident,)
 
 
 def retirement_scene(evidence):
     name = evidence.get("commanderName") or "The retiree"
     posting, post = duty(evidence)
-    where = duty_place(posting, post, scene_site(evidence))
+    site = duty_place(posting, post, evidence)
     if posting == "academy":
-        return (f"On the morning of {name}'s retirement, the final class{where} waited for the commandant to set one last problem. The commandant invited the cadets to set one instead.",
-                "They chose a question the class had never agreed on. The retiree listened to both answers until the bell, then left the two chalk diagrams up for the instructor taking the next class.")
-    if post:
-        role = f" as {post}" if posting == "posting" else ""
-        return (f"At the end of their last briefing{role}{where}, {name} reached for the microphone out of habit. A colleague was already there to take questions. The retiree set it down between them.",
-                "Someone asked about the first job on the next shift. It was a familiar question. This time the colleague answered it, and the retiree got to leave while the room was still at work.")
-    return (f"On the day {name} retired, a former colleague turned up with breakfast at the hour both used to report for duty.",
-            "They ate it slowly. The colleague still had a shift to get to and gathered up the cups as soon as the clock sounded. The retiree put a second pot on and watched their friend hurry away.")
+        return (f"For the final time as commandant, {name} called the cadets{site} to attention. "
+                "The commandant returned their salute and stepped down from the dais. The cadets held their places "
+                "until the commandant had passed through their ranks.",)
+    if posting == "command":
+        return (f"The watch stood to attention as {name} relinquished command of {post}. The officer of the watch "
+                "asked permission to carry on. The retiring commander returned the salute and crossed the gangway for the last time.",)
+    age = evidence.get("ageYears")
+    age_at_retirement = f" at {age}" if age is not None else ""
+    return (f"On the day {name} retired{age_at_retirement}, the officer receiving their service badge reached out "
+            "to take it. The retiree felt the worn edge of the pin with a thumb before laying it in the officer's hand.",)
 
 
 def research_scene(evidence):
     project = evidence.get("researchProject") or fact(evidence, "Research project") or "the study"
     lead = evidence.get("researchLead") or participant(evidence, "Science team lead") or "the lead researcher"
-    lead = lead[:1].upper() + lead[1:]
-    site = scene_site(evidence)
-    where = f" at {site}" if site else ""
+    where = scene_location(evidence, "at")
     field = (evidence.get("researchField") or "").casefold()
     if any(term in field for term in ("sensor", "communications", "electronic")):
-        return (f"As work on {project} drew to a close{where}, the faintest return on the team's display was still being mistaken for interference.",
-                f"{lead} covered the labels and asked a second observer to mark where the trace repeated. Their marks landed on the same intervals. At the final briefing the team showed the faint trace first, so the people who would use the result knew what to look for.")
+        return (f"At the final trial of {project}{where}, a return flickered beneath the noise. {lead} covered "
+                "the reference trace and asked the second observer to mark each repetition. When they uncovered "
+                "the trace again, every mark coincided with a peak.",)
     if any(term in field for term in ("biology", "genetic")):
-        return (f"At the final review of {project}{where}, an incoming researcher laid two sample records side by side. A result the team had called typical appeared in only one of them.",
-                f"{lead} traced the difference to how the starting samples had been labelled. The team marked which example supported its conclusion. The newcomer left with a result they could explain and a clear reason to set the other example aside.")
-    first = scene_choice(evidence, (
-        "a colleague trying to repeat the team's explanation got as far as the last step and stopped",
-        "the researcher who would inherit the project found that two earlier examples gave different answers",
-    ), "research review")
-    return (f"At the closing review of {project}{where}, {first}.",
-            f"{lead} went back to the example that had convinced the team. Together they worked through the assumption it depended on and tried the other case again.",
-            "The colleague gave the final explanation. This time they could say where the result held and point to the example that showed its limit.")
+        return (f"At the final review of {project}{where}, {lead} laid two sets of observations side by side. "
+                "Each team had worked independently. The same change appeared in both sets, right down to the "
+                "point where it stopped. The researchers put the two curves up together to show their result.",)
+    return (f"The last result for {project} came in{where} while {lead} was still standing at the display. "
+            "One value had been circled on the prediction before the test began. The researcher uncovered "
+            "it only after everyone could see the measured value. The two agreed.",)
 
 
 def terrain_scene(evidence):
-    site = scene_site(evidence)
-    where = f" on {site}" if site else ""
-    old = evidence.get("previousTerrain") or "the earlier survey"
-    new = evidence.get("newTerrain") or "the new terrain classification"
-    return (f"The survey driver{where} stopped at the last route marker. The map still showed {old}. The new survey had reclassified the terrain as {new}, and the old tyre tracks ended halfway across the slope.",
-            "The driver took the gentler crossing with the surveyor walking ahead. On the far side they marked the route they had actually travelled. The next vehicle followed their track without having to test the old crossing with a full load.")
+    where = scene_location(evidence, "on")
+    new = evidence.get("newTerrain")
+    if not new:
+        return ()
+    old = evidence.get("previousTerrain")
+    old_map = f"The earlier map still showed {old} beneath the wheels. " if old else ""
+    return (f"The survey driver{where} stopped at the last marker where the map and the ground still agreed. "
+            f"{old_map}The surveyor opened the wider view. The same change extended beyond the range of the vehicle "
+            f"in every direction. They marked the terrain {new}.",)
 
 
 def discovery_scene(evidence):
     system = evidence.get("systemName") or "the new system"
-    credited = participant(evidence, "Ship named in discovery history")
-    where = f" aboard {credited}" if credited else ""
-    return (f"The navigator{where} entered the first bearings for {system}. Before the chart went out, a colleague tried using it the other way round and found two possible return lines.",
-            "They took a second fix and worked backwards from it. One line missed the crossing altogether. The navigator struck it out and handed the corrected chart back. This time the colleague could plot a way home unaided.")
+    ship = participant(evidence, "Ship named in discovery history")
+    aboard = f" aboard {ship}" if ship else ""
+    return (f"The navigator{aboard} took a bearing on the unfamiliar stars and turned the old chart beneath the sight. "
+            f"Nothing on it matched the view. A second fix from the same crossing agreed with the first. The navigator "
+            f"marked their position on a fresh chart of {system}.",)
 
 
 def mining_scene(evidence):
-    site = scene_site(evidence)
-    where = f" on {site}" if site else ""
+    where = scene_location(evidence, "on")
     operator = evidence.get("companyName") or "the mining company"
     outcome = (evidence.get("miningOutcome") or "").casefold()
     if "expan" in outcome:
         count = evidence.get("miningComplexes")
-        expansion = f"expanded to {count:,} complexes" if type(count) is int else "expanded its workings"
-        return (f"When {operator} {expansion}{where}, the first truck from the new workings arrived at the ore bay alongside one from the old line. There was room to unload only one.",
-                "The dispatcher went down to meet the drivers and staggered the two collections. On the next run the newcomer backed straight into the empty bay. It was the first extra load they could send without holding up the old crew.")
+        expansion = f"now had {count:,} mining complexes" if type(count) is int else "had expanded its mining operation"
+        return (f"The new ore line{where} started empty. The loader tipped a bucket onto the belt, and the foreman "
+                f"walked alongside it until the first ore dropped into the receiving bay. {operator} {expansion}{where}.",)
     if any(term in outcome for term in ("closure", "disband", "closed", "removed")):
-        return (f"On the final shift for {operator}{where}, the loader brought up the last ore and left the empty bucket on the floor. There was nothing left in the workings to send another crew after.",
-                "With the complexes closing, two fitters stripped the handles off the tools they had shared for years. Each took one. At the transport they parted for the first time without making a plan to meet on the next shift.")
-    return (f"At the workings run by {operator}{where}, the foreman walked the haul route with the driver who had to explain the latest figures.",
-            "The driver stopped at the loading point and counted the space between carriers. From the cab the foreman could see how an extra run on paper could leave two vehicles waiting for the same load. They took that finding back to the crew.")
+        return (f"The loader brought up the last ore{where} and set its bucket down against the bare floor. "
+                f"The fitter at the head of the line cut the power. One by one the belts ran empty and stopped. "
+                f"That was the end of mining there for {operator}.",)
+    return ()
 
 
 def mineral_scene(evidence):
     mineral = evidence.get("mineral") or "ore"
-    site = scene_site(evidence)
-    where = f" at {site}" if site else ""
-    next_step = ("With every known deposit on the body exhausted, the dispatcher took the site off the collection route."
-                 if evidence.get("allDepositsExhausted") is True else f"The dispatcher cancelled the next {mineral} collection.")
-    return (f"The last carrier of {mineral}{where} came in underweight. The scale operator checked the zero and weighed it again. The shortfall was real. The crew had already scraped the working face clean.",
-            f"{next_step} The driver took the partial load out. The next crew would hear about the exhausted deposit before they set out with an empty carrier.")
+    where = scene_location(evidence, "at")
+    extent = ("No other known deposit on the body held anything the miners could recover."
+              if evidence.get("allDepositsExhausted") is True else f"That partial load was the last of the known {mineral} deposits.")
+    return (f"The last carrier of {mineral}{where} came in underweight. The scale operator checked the zero "
+            f"and weighed it again. The miners tipped the bucket forward to show the bare steel inside. {extent}",)
 
 
 def construction_scene(evidence):
     ship = evidence.get("shipName") or "the new ship"
-    site = scene_site(evidence)
-    where = f" at {site}" if site else ""
+    where = scene_location(evidence, "at")
     design = evidence.get("shipClass")
     hull = f"the {design}-class hull" if design else "the hull"
-    assignment = fact(evidence, "Assignment recorded at construction")
-    ending = f" The crew could now report {ship} ready for {assignment}." if assignment else " The yard team took their hands off the controls."
-    return (f"When construction of {ship} finished{where}, the yard engineer invited the incoming watch to close up {hull} for the first time. Two hatch motors answered the same call.",
-            f"The engineer showed the watchkeeper the second hatch on the plan. They tried again, calling each hatch separately and waiting for both indicators.{ending}")
+    return (f"In the yard{where}, the last shore connection came away from {ship}. For a moment the work lights "
+            f"alone picked out the shape of {hull}. Then its own running lights came up from bow to stern. "
+            "The yard engineer declared the ship complete.",)
 
 
 def production_scene(evidence):
     item = evidence.get("productionItem") or "the order"
-    site = scene_site(evidence)
-    where = f" at {site}" if site else ""
-    return (f"When production of {item} finished{where}, the shift supervisor took the person accepting the order down to see the work.",
-            "The visitor asked to see the last piece checked as well as the first. One had passed before the shift changed, the other afterwards. The two inspectors showed how each had checked the same tolerance. Only then did the waiting crew accept the completed job.")
+    where = scene_location(evidence, "at")
+    return (f"With one unit still to pass inspection, the production line{where} fell quiet. "
+            f"The inspector checked the last unit against the first and released it. The counter for {item} "
+            "rolled down to zero outstanding.",)
 
 
 def settlement_scene(evidence):
     colony = evidence.get("colonyName") or evidence.get("bodyName") or "the settlement"
     facility = next((item["name"] for item in (evidence.get("colonyProfile") or {}).get("facilities") or [] if item.get("name")), None)
-    station = f" by {facility}" if facility else " by the stores"
+    marker = f" beside {facility}" if facility else ""
     if evidence["kind"] == "colony-population":
-        return (f"At {colony}, a resident came to the stores with an empty water can before the scheduled delivery. The clerk's list covered the work crews. It had no entry for the people now living beside them.",
-                "The resident took the clerk down the row of occupied quarters. By the time the carrier arrived, it had a count of households to supply and someone at each door to take the cans in.")
-    return (f"Two workers at {colony} met a supply carrier{station}. The driver knew the colony's name from the register but had never seen the approach.",
-            "One worker rode in the cab to show the driver where there was room to turn a loaded vehicle. The other waited at the unloading point. When the next driver called for directions, the first could talk them in.")
+        return (f"The first residents of {colony} carried their luggage through the entrance together. "
+                "The quarters smelled of fresh sealant. Someone found the light switch by touch, and for the first "
+                "time the windows of the settlement shone with people moving behind them.",)
+    if evidence["kind"] == "colony-change":
+        return ()
+    return (f"A worker{marker} at {colony} raised the aerial while a second held the base steady. "
+            "The first time they called, their own voices came back through the speaker. On the second call "
+            "another station answered and asked for the settlement's name. This time they could give it.",)
 
 
 def terraforming_scene(evidence):
-    site = scene_site(evidence)
-    where = f" on {site}" if site else ""
+    where = scene_location(evidence, "on")
     outcome = (evidence.get("terraformingOutcome") or "").casefold()
-    gas = evidence.get("terraformingGas") or "the gas"
+    gas = evidence.get("terraformingGas")
     if outcome == "breathable-atmosphere":
-        return (f"When the atmosphere became breathable{where}, a technician carried the portable monitor outside and took a fresh reading at the crew entrance.",
-                "Only when the instrument agreed did the technician open their visor. Their colleague heard an unamplified voice from the other end of the ramp for the first time, then opened their own.")
-    if outcome in {"ice-frozen", "ice-melted"}:
-        frozen = outcome == "ice-frozen"
-        change = "froze" if frozen else "melted"
-        consequence = ("at the edge of the new ice. A surveyor sounded it before anyone tried to cross"
-                       if frozen else "where meltwater had covered the marked crossing. A surveyor moved the marker uphill")
-        return (f"After the ice sheet {change}{where}, the field crew stopped their carrier {consequence}.",
-                "The driver waited for the surveyor's signal and marked the point where the old route ended. The crew following with heavier equipment now had a reason to stop there.")
-    if gas != "the gas":
-        direction = "removal of" if "remov" in outcome else "addition of"
-        return (f"The technician following the {direction} {gas}{where} called a colleague over to read the local atmosphere gauge. A small last movement of the needle was easy to miss.",
-                "The colleague checked the reading against a second instrument before passing it to the crew. They could now compare the change reported for the world with the conditions at their own station.")
-    return (f"When the atmospheric update came in{where}, the field engineer took a second instrument to the worksite. The crew needed to know whether conditions there had changed enough to alter their routine.",
-            "They compared readings at the entrance before deciding how to equip the next shift. The engineer left the tested instrument there so the people going outside could see for themselves.")
+        return (f"When the atmosphere became breathable{where}, a technician carried the portable monitor "
+                "outside and took a fresh reading at the crew entrance. Only when the instrument agreed did "
+                "the technician open their visor. Their colleague heard an unamplified voice across the ramp.",)
+    if outcome == "ice-frozen":
+        return (f"The two marker poles{where} had swung with the swell the previous night. By morning they stood "
+                "motionless. A surveyor sounded the surface between them and heard the same hard note all the way across. "
+                "The sheet had frozen over.",)
+    if outcome == "ice-melted":
+        return (f"At the edge of the ice sheet{where}, a surveyor watched the last narrow strip part under its own weight. "
+                "The two pieces slipped below the surface. A wave ran the length of the channel where the ice had been.",)
+    if gas:
+        if outcome == "gas-removed":
+            return (f"At the atmosphere station{where}, the trace for {gas} had drawn closer to the baseline "
+                    "with every reading. The two lines finally met. A fresh sample left them indistinguishable.",)
+        direction = "removal" if "remov" in outcome else "addition"
+        if outcome.endswith("-target"):
+            return (f"The operator at the atmosphere station{where} watched the trace for {gas} approach the "
+                    f"marked {direction} target. When the second instrument confirmed the reading, the operator "
+                    f"called a halt to the {direction} of {gas}.",)
+        return (f"At the atmosphere station{where}, a technician set the new {gas} reading beside the one taken "
+                f"before the {direction} run. The readings had begun to separate. A second instrument showed the same change.",)
+    return ()
 
 
 def archaeology_scene(evidence):
-    site = scene_site(evidence)
-    where = f" at {site}" if site else ""
+    where = scene_location(evidence, "at")
     focus = (evidence.get("title") or "").casefold()
     if "recover" in focus or "exploit" in focus:
-        return (f"During the recovery{where}, a surveyor stopped the lift just as a fragment cleared the ground. A smaller piece underneath carried the other half of a mark on its edge.",
-                "They photographed the two together before separating them for transport. The researcher unpacking them later could put the mark back together without guessing which edges had touched.")
-    return (f"Examining the site{where}, a surveyor lowered a lamp until a straight line showed across three apparently separate fragments. A colleague on the far side could follow the same line.",
-            "They left the fragments in place and took one picture across the whole group. It gave the next researcher a view of the find as it lay before anybody tried to explain what it had been.")
+        return (f"During the recovery{where}, a surveyor stopped the lift as a fragment cleared the ground. "
+                "A smaller piece underneath carried the other half of a mark on its edge. The surveyor lowered "
+                "the fragment, and the two pieces came up together in the sling.",)
+    if "research" in focus:
+        return (f"Under a low lamp{where}, a researcher turned a cast of the worn inscription. "
+                "What had looked like a break in the surface cast the same shadow on each surviving example. "
+                "The researcher could finally distinguish the repeated mark from the damage around it.",)
+    return (f"A surveyor{where} lowered a lamp until a straight line showed across three apparently separate "
+            "fragments. A colleague followed it from the far side and touched the groove where it emerged "
+            "beyond the last break. They were standing over pieces of the same structure.",)
 
 
 def contact_scene(evidence):
-    site = scene_site(evidence)
-    where = f" near {site}" if site else ""
-    return (f"At first contact{where}, the watch operator replayed the unfamiliar signal for the colleague taking the other receiver. They disagreed about where the pattern began.",
-            "Each marked a copy without seeing the other's. Both had heard the same repetition a few seconds apart. They passed those two readings on together so the next listener could hear exactly what the watch had detected.")
+    where = scene_location(evidence, "near")
+    return (f"At first contact{where}, the watch operator heard a pattern repeat beneath the noise. "
+            "They lifted the headphones and the sound vanished. On the independent receiver across the room "
+            "a second operator was already tapping out the same rhythm.",)
 
 
 def combat_scene(evidence):
-    site = scene_site(evidence)
-    where = f" near {site}" if site else ""
+    where = scene_location(evidence, "near")
     if evidence["kind"] in {"ship-destruction", "ship-loss"}:
         ship = evidence.get("shipName") or "the ship"
-        return (f"After the loss of {ship}{where}, a watchkeeper held the last position on the display while the other tracks moved on. The next watch needed to know where the ship had last been seen.",
-                "The watchkeeper marked the time beside the position and left the ship's circuit open on a spare receiver. The relief operator took that seat with a place to listen and a bearing to give anyone who asked.")
+        return (f"On the plot{where}, the single trace for {ship} broke into several. The watchkeeper called "
+                "its identification twice. Only its fragments kept moving across the display.",)
     action = (evidence.get("title") or "combat").partition(" · ")[0].removesuffix(" reported").casefold()
-    return (f"During the {action}{where}, two calls reached the watch at once. One gave a position. The other drowned out its last figure, and the operator stopped the plotter before they entered a guess.",
-            "The operator asked for the missing figure alone. When the reply came, the plotter moved the mark. The other watch could now see where the call had come from while its sender still had the channel.")
+    if "ground" in action:
+        return (f"During the fighting{where}, a burst of impacts sent dust over the position. "
+                "The signaller could see the figures alongside them only when another flash lit the dust. "
+                "Through the noise came an answer to the call they had been repeating.",)
+    if "boarding" in action:
+        return (f"As the boarding party crossed the threshold{where}, the lights in the passage failed. "
+                "In the swing of a hand lamp two groups caught sight of one another across the narrow space. "
+                "The first impact rang through the deck.",)
+    return (f"The first flare of the engagement{where} was bright enough to show on both the display and the "
+            "dark glass beside it. Before the observer could point it out, another flare answered across the gap.",)
 
 
-def service_scene(evidence, title, where, actor):
-    record = evidence.get("logEntry") or evidence.get("summary") or ""
+def service_scene(record, title, where, actor):
     if "command assignment" in title:
         match = re.fullmatch(r"(.{1,180}?) (?:was |has been )?assigned as (.{1,200}?)\.?", record, re.I)
-        name, post = match.groups() if match else (actor or "The incoming officer", "the new post")
-        return (f"Taking up duty as {post}{where}, {name} asked the outgoing watch to show them the first decision that would come to their desk.",
-                "A watchkeeper brought over a request they had been waiting to clear. The new officer heard the grounds for it, gave an answer, and stayed to see that it reached the person who had asked. The watch knew whose call it was now.")
+        if match:
+            name, post = match.groups()
+            if post.casefold().startswith("commanding officer of "):
+                ship = post[len("commanding officer of "):]
+                return (f"The watch stood as {name} took command of {ship}{where}. The outgoing officer gave the state of "
+                        "the ship aloud and waited. “I relieve you,” the new commander said. Only then did the watch change hands.",)
+            return (f"At the handover{where}, {name} listened as the appointment to {post} was read aloud. "
+                    "The outgoing officer took off the badge of office and passed it across. The appointment took effect there and then.",)
     if "experience" in title:
         match = re.match(r"The (.{1,100}?) bonus of (.{1,180}?) (?:has )?increased to ([\d.]+%)", record, re.I)
-        capability, name = match.group(1, 2) if match else ("the skill", actor or "the officer")
-        return (f"Asked what had improved their {capability}{where}, {name} opened an old exercise at the step they once needed help with.",
-                "They ran the difficult part again for a colleague, then handed it over. When the colleague hesitated at the same step, the officer could say exactly what had once tripped them up.")
+        if match:
+            skill, name, rating = match.groups()
+            action = {
+                "crew training": "A crew member hesitated halfway through the drill. The officer asked them to start "
+                                "at that point. On the second run the whole section finished together.",
+                "ground combat training": "One section still needed a prompt to finish the exercise. The officer "
+                                          "took them back to the missed signal. This time every member responded.",
+                "logistics": "Two loads had been given the same transfer slot. The officer spotted the overlap while "
+                             "there was still a berth free and sent the second load straight there.",
+                "mining": "The second carrier weighed less than the first although both had left full. "
+                          "The officer walked the conveyor and found the ore spilling between two belts.",
+                "reaction": "The signal light came on before the examiner finished the countdown. "
+                            "The officer had already answered it when the examiner looked up.",
+                "political reliability": "Asked to give the orders in their own words, the officer repeated the "
+                                         "unpopular clause as clearly as the one the room had cheered.",
+            }.get(skill.casefold())
+            if action:
+                return (f"In the assessment that raised {name}’s {skill} rating to {rating}{where}, "
+                        f"the decisive moment came on the last test. {action}",)
     if "senior officer required" in title:
         match = re.match(r"(.{1,180}?) is too junior to effectively command (.{1,180}?)\.", record, re.I)
         if match:
             name, unit = match.groups()
-            return (f"At {unit}{where}, {name} spread the duty rosters across a desk. Two sections had each planned on using the same people. It was just the sort of clash a more experienced commander might have caught in the briefing.",
-                    "The commander called both section heads back and asked them to settle the clash together. It took a second meeting to do what the staff had expected to finish in one.")
+            rank = re.search(r"(?:rank of |rank is |rank: )(.{1,70}?) (?:is required|required)", record, re.I)
+            limit = f"The command required an officer of the rank of {rank[1]}." if rank else "The post called for a more senior officer."
+            return (f"During the command review of {unit}{where}, {name} gave their rank. The reviewing officer "
+                    f"kept a finger against the higher grade beside the command. {limit}",)
     if "ship scrapped" in title:
         match = re.match(r"(.{1,180}?) has scrapped (?:the )?(.{1,180}?)(?: due to|\.|$)", record, re.I)
         if match:
             operator, ship = match.groups()
-            return (f"On the last morning aboard {ship}{where}, the yard crew gave a representative from {operator} time to make one final round before scrapping began.",
-                    "They took down the nameplate and carried it to the dock. The workers who had kept the vessel running gathered there for a photograph with the one piece they could still recognise from shore.")
+            return (f"The yard crew{where} disconnected shore power from {ship} and waited for the last light "
+                    f"in the hull to go out. On the signal from {operator}, the crane lifted the first hull section clear.",)
     if title.startswith("new ") and any(label in title for label in ("officer", "administrator", "scientist")):
-        new_role = title.removeprefix("new ")
+        role = title.removeprefix("new ")
         recruit = re.match(
             r"(.{1,150}?) (?:Ground Combat (?:Training|Offence|Defence|Logistics|Occupancy)|"
             r"Crew Training|Fleet Initiative|Reaction|Political Reliability|Light Tactical|Carrier Operations) [\d.]+%",
             record, re.I,
         )
-        name = recruit[1] if recruit else actor or f"the new {new_role}"
-        return (f"On their first morning{where}, {name} arrived early enough to help set the room up. Someone handed them a visitor's badge before realising they had come to join the service.",
-                f"The instructor exchanged it for the new {new_role}'s service badge and introduced them to the others by name. When a second newcomer hesitated at the door, the first was there to make room.")
+        name = recruit[1] if recruit else actor
+        if name:
+            return (f"When {name}’s name was called{where}, the new {role} stepped forward. The official "
+                    "spoke the words of appointment and held out a hand. The recruit left the line as a serving member.",)
     award = re.match(r"(.{1,180}?) (?:was |has been )?awarded (?:the )?(.{1,180}?)(?: based on the condition:|\.|$)", record, re.I)
     if award:
         name, honour = award.groups()
         reason = re.search(r"based on the condition:\s*(.+?)\.?$", record, re.I)
-        basis = f" for {reason[1]}" if reason else ""
-        return (f"As {name} stepped forward{where} to receive the {honour}{basis}, an old colleague came quietly to the front to see.",
-                "After the presentation the recipient took the medal off for a moment so their friend could hold it. The friend turned it over in their palm and asked to fasten it back onto the uniform.")
+        citation = f"The citation was read aloud: “{reason[1].rstrip('.')}.” " if reason else ""
+        return (f"{name} stepped forward{where} to receive the {honour}. {citation}"
+                "The medal swung once as the clasp was fastened, then lay flat against the recipient’s uniform.",)
     promoted = re.match(r"(.{1,180}?) (?:was |has been )?promoted to (.{1,150}?)(?:\.|$)", record, re.I)
     if promoted:
         name, rank = promoted.groups()
-        return (f"The first person to address {name} by the new rank of {rank}{where} was a colleague who had served alongside them.",
-                "The colleague had come with a question they used to take to someone else. The newly promoted officer started to point them down the corridor, thought better of it, and pulled up a chair to hear them out.")
-    return None
+        return (f"{name} stood at attention{where} while the old insignia came off. The officer presiding "
+                f"fixed the new insignia in its place and stepped back to salute. “Congratulations, {rank}.”",)
+    return ()
 
 
 def generic_scene(evidence):
-    title = (evidence.get("title") or "the event").partition(" · ")[0].rstrip(".")
-    site = scene_site(evidence)
-    where = f" at {site}" if site else ""
+    title = (evidence.get("title") or "").partition(" · ")[0].rstrip(".").casefold()
+    where = scene_location(evidence, "at")
     actor = next((person["name"] for person in evidence.get("participants", []) if person.get("name")), None)
-    if scene := service_scene(evidence, title.casefold(), where, actor):
-        return scene
     log = evidence.get("logEntry") or evidence.get("summary") or ""
-    orders = re.match(r"(.{1,180}?) has completed orders\.\s*(.+?)\.?$", log, re.I)
+    orders = re.fullmatch(r"(.{1,180}?) has completed orders\.\s*(.{1,300}?)\.?", log, re.I)
     if orders:
         unit, status = orders.groups()
-        return (f"With orders complete, the watch on {unit} checked the final position before calling in. The reply from the plotter was brief: “{status}.”",
-                "The watchkeeper repeated it back. The crew could stand down from the completed job, and whoever gave the next order knew where to find them.")
-    # Unknown catalogue types may have no parsed subject or outcome. Anchor the exchange in
-    # one intact sentence from this entry rather than guessing a different incident or result.
-    lead = next((s for s in re.split(r"(?<=[.!?])\s+", log) if s and len(s.split()) <= 45), "")
-    if lead in {"Aurora recorded this event in the player's game log.", title}:
-        lead = ""
-    name = actor or "the duty officer"
-    opening = f"The call about {title}{where} reached {name} as the shift gathered."
-    if lead:
-        message = lead if lead.endswith((".", "!", "?")) else lead + "."
-        return (f"{opening} One of the crew asked for the exact words. “{message}”",
-                "The receiver went round the table so everyone could hear the message for themselves. They let it finish before anyone tried to put a different meaning on it.")
-    return (opening, "The crew listened to the brief report together. When one of them asked for details, the caller had none to add. They left the question open for the next person with first-hand news.")
+        if status.casefold().startswith("orbiting "):
+            body = status[len("orbiting "):]
+            return (f"The plotted course of {unit} curved into a closed track around {body}. The navigator "
+                    f"waited for the last correction to settle before calling it. “Orders complete. {status}.”",)
+        return (f"On board {unit}, the watch compared the last instruction with the readout before "
+                f"calling in: “Orders complete. {status}.”",)
+    # Unrecognised catalogue entries still have their original account and source log.
+    return service_scene(log, title, where, actor)
 
 
 RECONSTRUCTIONS = {

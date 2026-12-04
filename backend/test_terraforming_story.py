@@ -41,13 +41,12 @@ class TerraformingStoryTests(unittest.TestCase):
         self.assertEqual(fictional, sections[-1:])
         self.assertEqual(fictional[0]["title"], "Dramatised reconstruction")
         scene = fictional[0]["paragraphs"]
-        self.assertEqual(len(scene), 3)
+        self.assertEqual(len(scene), 2)
         self.assertLessEqual(sum(len(line.split()) for line in scene), 130)
         self.assertIn("Cinder", scene[0])
-        self.assertIn("add water vapour", scene[1])
-        self.assertIn("condensation", scene[1])
-        self.assertIn("add aestusium", scene[2])
-        self.assertIn("incoming officer", scene[2])
+        self.assertIn("add water vapour", scene[0])
+        self.assertIn("condensation", scene[0])
+        self.assertIn("add aestusium", scene[-1])
         orders = next(part["paragraphs"] for part in sections if part["title"] == "Aurora terraforming orders")
         for value in ("Add Water vapour", "Maximum Atm 0.01234567 atm", "switch manually at 28%", "15.5 game years"):
             self.assertIn(value, orders[0])
@@ -116,18 +115,13 @@ class TerraformingStoryTests(unittest.TestCase):
         call.assert_not_called()
 
     def test_hosted_voice_projects_only_the_brief_and_requires_a_complete_story(self):
-        paragraph = ("I would ask the observation watches to trace this change in a series of carefully dated passes. "
-                     "The project has a clear place for comparison and a sound reason to preserve the work of previous "
-                     "departure crews. Our field copy will carry the record into the next season.")
-        response = {"text": json.dumps({"reconstruction": [
-            paragraph, paragraph.replace("observation watches", "relay crew"), paragraph.replace("field copy", "handover record"),
-        ]})}
+        paragraph = "I checked the two shoreline images together. Condensation hid the waterline on the first, so I held the changeover."
+        response = {"text": json.dumps({"reconstruction": [paragraph]})}
         with patch("terraforming_story._text_response", return_value=response) as call:
             fields = story.compose(BODY, PLAN, {"loreEnabled": True, "provider": "openai"}, model="gpt-4.1-mini")
             fiction = [part for part in fields["sections"] if part["kind"] == "fiction"]
             self.assertEqual(len(fiction), 1)
-            self.assertEqual(len(fiction[0]["paragraphs"]), 3)
-            self.assertEqual(fiction[0]["paragraphs"][0], paragraph)
+            self.assertEqual(fiction[0]["paragraphs"], [paragraph])
             self.assertNotIn(BODY["databasePath"], str(call.call_args))
             self.assertIn("Maximum Atm 0.01234567 atm", str(call.call_args.args[0]["agreedOrder"]))
             call.return_value = {"text": "{}"}

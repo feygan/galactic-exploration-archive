@@ -134,7 +134,7 @@ class TerraformingIntegrationTests(unittest.TestCase):
         scene = [part for part in document["sections"] if part["kind"] == "fiction"]
         self.assertEqual(scene, document["sections"][-1:])
         self.assertEqual(scene[0]["title"], "Dramatised reconstruction")
-        self.assertEqual(len(scene[0]["paragraphs"]), 3)
+        self.assertIn("water", " ".join(scene[0]["paragraphs"]).lower())
         draft = self.archive.reportEditor(scope | {"reportKind": "survey", "reportId": report_id})["draft"]
         revised = self.archive.saveManualReport(scope | draft | {
             "reportKind": "survey", "sourceReportId": report_id, "title": "Edited engineering plan",

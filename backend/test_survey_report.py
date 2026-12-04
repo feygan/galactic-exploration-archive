@@ -49,7 +49,7 @@ class SurveyReportTest(unittest.TestCase):
         initial_scene, repeat_scene = [report["sections"][-1] for report in (first, second)]
         self.assertEqual(initial_scene["kind"], "fiction")
         self.assertIn("67% hydrosphere coverage", initial_scene["paragraphs"][0])
-        self.assertEqual(len(repeat_scene["paragraphs"]), 3)
+        self.assertEqual(len(repeat_scene["paragraphs"]), 2)
         self.assertIn("Temperate Forest to Jungle", repeat_scene["paragraphs"][0])
         self.assertIn("old track beside the new", repeat_scene["paragraphs"][-1])
         self.assertNotIn("missed their first slot", " ".join(comparison["paragraphs"]))
@@ -119,7 +119,7 @@ class SurveyReportTest(unittest.TestCase):
         scene = report["sections"][-1]
         self.assertEqual(scene["kind"], "fiction")
         self.assertIn("above the limb of Survey World", scene["paragraphs"][0])
-        self.assertIn("relief crew", scene["paragraphs"][-1])
+        self.assertIn("took the feature off the proposed probe track", scene["paragraphs"][-1])
 
     def test_survey_register_retains_only_companions_in_the_surveyed_system(self):
         self.body.update(orbitalDistance=0.3, orbitalDistanceUnit="AU", eccentricity=0.1,

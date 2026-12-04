@@ -67,7 +67,7 @@ COLONY_PROBLEMS = {
          "The line crew reset the jig and used the good assembly to check the next set before packing it."),
         ("the first part out of a new jig fitted perfectly. The second wouldn't sit flat. A thin shaving had lodged under the locating pin.",
          "asked the operator to lift the pin and try the second part again before anyone cut a replacement.",
-         "It settled squarely into the jig. The operator placed the shaving beside the gauge for the incoming shift to see."),
+         "With the shaving out, the pin dropped the rest of the way. The second part sat as flat as the first."),
     ),
     "terraforming": (
         ("two instruments gave different readings just as the plant crew were preparing to start a run.",
@@ -88,7 +88,7 @@ COLONY_PROBLEMS = {
     "shipbuilding": (
         ("a hull fitting arrived with its holes drilled to an earlier drawing. A waiting service crew could see daylight through the edge where it should have sat flush.",
          "gave the service crew the revised template while a yard fitter prepared the replacement. They checked the template against the hull before the new fitting was drilled.",
-         "The replacement sat flush on its first trial. The old fitting went back to stores with its drawing revision marked."),
+         "The replacement sat flush on its first trial. With a lamp inside the hull, the fitter could see no light around the joint."),
         ("a fitter could reach a joint while the hull panel lay on the bench. With the panel upright in its frame, the neighbouring bracket blocked the tool.",
          "called the installation crew to try the sequence on the frame. They fitted the joint first and brought the bracket into place afterwards.",
          "The crew tightened both from the bench side. Their foreman marked the assembly order on the panel before it went to the hull."),
@@ -168,7 +168,7 @@ COMMANDER_WORK = {
          "The worker received one timetable. Both queues had someone behind the desk when their appointments began."),
         ("a care worker arrived with two clients due at separate desks at the same time. Both needed her help through the interview.",
          "asked the second desk to hold its slot while the worker accompanied the first client. A clerk brought the second client's papers over.",
-         "The worker took both clients home after their interviews. Neither had to make the journey again to finish the paperwork."),
+         "The first interview finished just as the second desk called them over. The care worker could sit beside each client when they needed her."),
     ),
     "academy": (
         ("a cadet appeared on the pass list for a practical examination they had never taken. Two classes shared the same slot on the copied roster.",
@@ -202,15 +202,13 @@ def commander_scene(evidence, preset):
                 f"In the other, {name} leaned over a desk to lend a junior colleague a hand.",
                 f"The junior colleague recognised the {object_name} in the picture. She told the gathering about the first time "
                 f"{name} had lent it to her and stayed to help her learn the job.",
-                f"She put the second photograph beside the portrait. The people who had never met {name} could now pick out "
-                "the younger face, and knew why its owner had come.",
+                "She set the photograph beside the portrait with the desk and both faces in view.",
             ]
         return [
             f"When {name} retired, a former colleague brought the {object_name} they had used on their first shift together. "
             "He meant it as a farewell gift. He was still using it himself.",
             f"{name} turned it over. The colleague's initials, scratched there when he was new, were still legible. "
             "‘You've got another shift tomorrow. Take it with you.’",
-            "He took it back. At work the next morning he set it in the usual spot, this time on his side of the desk.",
         ]
     if not posting or theme == "education-and-origins":
         school = evidence.get("education")

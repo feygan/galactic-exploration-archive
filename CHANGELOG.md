@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.22.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.22.1)
+
+- End event reconstructions at the recorded outcome. Both offline and hosted writing can tell the incident in a single paragraph.
+- Base historical event illustrations on the action involving the subject. A saved report can supply the incident for a new image even when its old text goes on to describe other activities.
+
+[Event reports](https://github.com/feygan/galactic-exploration-archive/blob/v2.22.1/USER-GUIDE.md#event-reports-and-their-evidence) · [Event artwork](https://github.com/feygan/galactic-exploration-archive/blob/v2.22.1/USER-GUIDE.md#illustrate-a-specific-event-report)
+
 ## [v2.22.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.22.0)
 
 - File selected events and report revisions in **Government Records**, the new register below **Commanders**. Reopen preserved documents and artwork after an officer leaves service or a source revision is removed.

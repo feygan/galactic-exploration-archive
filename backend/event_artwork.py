@@ -2,10 +2,11 @@
 
 from collections.abc import Mapping
 import json
+import re
 
 import event_reports
 import report_titles
-from report_art_scene import scene_direction
+from report_art_scene import scene_paragraphs, shortened
 from creative_choices import selected
 from history import table_exists
 from source import ArchiveError
@@ -105,7 +106,56 @@ def can_illustrate_revision(document):
     )
 
 
-def _scene_direction(evidence):
+def _records_death(evidence):
+    observation = str(evidence.get("healthObservation") or "").casefold()
+    outcome = str(evidence.get("healthOutcome") or "").casefold()
+    return evidence.get("kind") == "commander-health" and (
+        "died" in observation or "killed" in observation or outcome in {"death", "died", "dead", "deceased", "fatal", "fatality"}
+    )
+
+
+# Historical documents have no designated incident. Use direct action as positive evidence
+# for a death scene: a character hearing that someone died establishes only that they heard the news.
+_DEATH_ACTION = re.compile(
+    r"\b(?:fell (?:from|down|off|backwards?|forwards?|through|against|over|onto|when)|"
+    r"slipped (?:on|off|from)|collided|crashed|was struck|struck (?:the|their|her|his)|gave way|"
+    r"collapsed|buckled|broke loose|was trapped|"
+    r"lost consciousness|stopped breathing|could(?:n['’]t| not) breathe|never breathed again|"
+    r"called (?:out )?for (?:a medic|help)|began resuscitation|died (?:before|as|in .{1,25} arms))\b", re.I
+)
+_RETROSPECTIVE = re.compile(
+    r"\b(?:(?:morning|evening|afternoon|week|day) after|later that (?:day|evening|morning|afternoon)|"
+    r"(?:hours|days|weeks|months|years) later|next (?:morning|shift|evening|week|day)|"
+    r"memorial|funeral|obituary|condolences|remembered|recalled|share(?:d)? a memory|"
+    r"news of|heard the news|after learning that)\b", re.I
+)
+
+
+def _incident_excerpt(document, evidence):
+    paragraphs = scene_paragraphs(document)
+    if not paragraphs:
+        return ""
+    provenance = document.get("provenance")
+    fiction = provenance.get("fiction") if isinstance(provenance, Mapping) else None
+    if isinstance(fiction, Mapping) and fiction.get("scope") == "incident" and len(paragraphs) == 1:
+        return shortened(paragraphs[0], 900)
+    candidates = [p for p in paragraphs if not _RETROSPECTIVE.search(p)]
+    if _records_death(evidence):
+        candidates = [p for p in candidates if _DEATH_ACTION.search(p)]
+    elif len(paragraphs) > 1:
+        # Prefer a passage about the recorded undertaking to an opening about a meal or journey.
+        anchors = [value.casefold() for k in ("researchProject", "mineral", "newTerrain", "productionItem", "shipName",
+                                               "colonyName", "terraformingGas", "statedCause")
+                   if isinstance(value := evidence.get(k), str) and len(value.strip()) > 2]
+        if evidence.get("kind") == "commander-health":
+            anchors.extend(("diagnos", "symptom", "examination", "medical retirement"))
+        elif evidence.get("kind") == "retirement":
+            anchors.extend(("retirement", "retired", "last day of service"))
+        candidates = [p for p in candidates if any(anchor in p.casefold() for anchor in anchors)]
+    return shortened(candidates[0], 900) if candidates else ""
+
+
+def _scene_direction(evidence, incident, aftermath):
     category = evidence["kind"]
     if category == "research":
         subject = " ".join(evidence.get(key, "") for key in ("researchField", "researchProject")).casefold()
@@ -118,16 +168,29 @@ def _scene_direction(evidence):
             "Use the system name as location context. Shift the view to space or a star only when the research itself concerns it."
         )
     if category in {"retirement", "commander-health"}:
-        observation = evidence.get("healthObservation", "").casefold()
-        outcome = evidence.get("healthOutcome", "").casefold()
-        if "died" in observation or "killed" in observation or outcome in {"death", "died", "dead", "deceased", "fatal", "fatality"}:
+        if _records_death(evidence):
+            person = evidence.get("commanderName") or "The person in the health record"
+            if aftermath:
+                return (f"{person} is the person who died. Show the immediate physical aftermath in a restrained, "
+                        "non-graphic frame using the supported surroundings. Distinguish any responders from the casualty. "
+                        "If the location and circumstances are unknown, leave them unspecified.")
+            if incident:
+                return (
+                    f"{person} is the person who died. Show one instant of the incident in the selected scene, "
+                    "with the affected person recognisable by their position and action. Keep any witness in a supporting "
+                    "role. A restrained, non-graphic view can show an immediate attempt to help. "
+                    "Use a posting or project as the setting only if the incident places them there."
+                )
             return (
-                "This event records a death. Frame a restrained, non-graphic aftermath or remembrance. "
-                "Exclude invented symptoms, bedside readings and depictions of the person alive. With no recorded posting "
-                "or location, use a quiet neutral interior and omit ship uniforms, insignia and medical hardware."
+                f"This event records a death. Keep {person} as the subject. Use any documented circumstances "
+                "for a restrained, non-graphic frame. When the record gives only the outcome, use a simple "
+                "portrait study. Exclude invented symptoms, causes and locations."
             )
         if category == "retirement":
             return "Show the end of this person's service through the recorded posting or a quiet personal departure when the setting is unknown."
+        if incident:
+            return ("Show the affected person at the moment when the selected scene makes the recorded health "
+                    "outcome visible. Use the scene for the person's action and physical surroundings.")
         return "Show the exact recorded health outcome with restrained human detail. Leave treatment, diagnoses and vital signs out of the image."
     if category == "mineral-exhaustion" or evidence.get("miningOutcome") == "closure":
         if (evidence.get("allDepositsExhausted") or evidence.get("miningOutcome") == "closure" or
@@ -202,21 +265,27 @@ def prepared_prompt(event, style, report=None, *, theme=None, visual_direction=N
     if details := evidence.get("recordDetails"):
         facts["recorded details"] = [event_reports.text(row["label"] + " " + row["value"], 140) for row in details[:4]]
 
+    document = report["document"] if report else {}
+    incident = _incident_excerpt(document, evidence) if style not in {"documentary-study", "editorial-illustration"} else ""
     frame = [visual_direction] if visual_direction else []
-    frame.append(f"Produce one edge-to-edge image as {ARTWORK_TYPES[style][1]}. {_scene_direction(evidence)}")
+    framing = _scene_direction(evidence, incident, style == "aftermath-study" or theme == "quiet-aftermath")
+    frame.append(f"Produce one edge-to-edge image as {ARTWORK_TYPES[style][1]}. {framing}")
     if direction := THEMES[theme_value(theme)][1]:
         frame.append("Apply this visual theme only where it fits the documented event and illustration style. " + direction)
     if report and style != "documentary-study":
-        document = report["document"]
-        fiction = scene_direction(document, limit=820)
-        if fiction:
-            frame.append(fiction)
-        elif account := _report_excerpt(document, "account", 700):
+        if incident:
+            frame.append("Stage one visible instant from this fictional reconstruction of the recorded event. "
+                         "Keep the named subject, action and location together in one frame. "
+                         "Fictional scene: " + incident)
+        elif style == "editorial-illustration" and (account := _report_excerpt(document, "account", 700)):
             frame.append("Use the account below for editorial emphasis. Treat it as context for the verified facts and "
                          "leave speculation outside the image. Report account: " + account)
-    staging = "Keep people and locations within what the event record documents." if style == "documentary-study" else (
-        "Use fictional people and props for staging. Keep faces anonymous when appearances are unknown."
-    )
+    if incident:
+        staging = "Include the people and objects taking part in that instant. Keep undocumented appearances non-specific."
+    elif style == "documentary-study":
+        staging = "Keep people and locations within what the event record documents."
+    else:
+        staging = "Use plausible staging for the recorded event. Keep undocumented appearances non-specific."
     facts_intro = ("Use the verified facts below as reference data only. Read the locations and outcomes as scene direction "
                    "and keep the real event and its consequence visually clear. ")
     footer = ("Return the scene as a single image without archive UI, page layout, panels, infographics, title, caption, "

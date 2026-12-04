@@ -228,6 +228,71 @@ class RecordArtworkTest(unittest.TestCase):
                 self.assertIn("without archive UI, page layout, panels", prompt)
                 self.assertLessEqual(len(prompt), 4000)
 
+    def test_selected_accident_report_illustrates_the_incident_and_keeps_the_legacy_epilogue_out(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.execute("INSERT INTO DIM_EventType VALUES (99, 'Commander Health')")
+            game.execute("INSERT INTO FCT_GameLog VALUES (8,123,0,250000,2,99,?,0,0)", (
+                "Scientist Iona Vale has been killed in an accident. Assignment prior to death: Research Project: Survey Optics",
+            ))
+            game.commit()
+        self.archive.sync({})
+        event_id = self.archive.events({"category": "commander-health"})["events"][0]["id"]
+        incident = "The stair tread broke under Iona Vale. Her companion called for help from the landing."
+        epilogue = "That evening the companion opened the accounts ledger at a desk."
+        account = "The research team lost its optics specialist."
+        report = self.archive.saveManualReport({
+            "eventId": event_id, "reportKind": "event", "title": "The stairway accident",
+            "sections": [{"title": "Dispatch", "kind": "account", "paragraphs": [account]},
+                         {"title": "Dramatised reconstruction", "kind": "fiction", "paragraphs": [incident, epilogue]}],
+        })["reports"][0]
+        request = {"targetKind": "event", "targetId": event_id, "sourceReportId": report["id"],
+                   "style": "historical-reconstruction", "visualStyle": "the-expanse"}
+        prompt = self.archive.recordArtworkPrompt(request)["prompt"]
+        self.assertIn(incident, prompt)
+        self.assertIn("Scientist Iona Vale is the person who died", prompt)
+        self.assertNotIn("aftermath or remembrance", prompt)
+        self.assertNotIn(epilogue, prompt)
+        self.assertNotIn(account, prompt)
+        provider_response = {"image_bytes": self.art.read_bytes(), "provider": "openai", "model": "test-image"}
+        with patch("dossier.provider_model", return_value="test-image"), \
+                patch("ai_provider.generate_artwork", return_value=provider_response) as provider:
+            self.archive.generateRecordArtwork(request | {"prompt": prompt})
+            self.assertEqual(provider.call_args.args[0], prompt)
+        editorial = self.archive.recordArtworkPrompt(request | {"style": "editorial-illustration"})["prompt"]
+        documentary = self.archive.recordArtworkPrompt(request | {"style": "documentary-study"})["prompt"]
+        self.assertIn(account, editorial)
+        for other in (editorial, documentary):
+            self.assertNotIn(incident, other)
+            self.assertNotIn(epilogue, other)
+
+    def test_legacy_death_scene_can_follow_setup_or_be_entirely_absent(self):
+        event = {"id": "health-fixture", "kind": "commander-health", "title": "Commander health event",
+                 "provenance": "save-log", "gameDate": "2254-04-25", "evidence": {
+                     "source": "save-log", "commanderName": "Rae",
+                     "healthObservation": "been killed in an accident", "healthOutcome": "death"}}
+        lead = "The research team finished breakfast early and set off for the lab."
+        incident = "A catwalk buckled under Rae and sent her into the pit. A colleague called for a medic."
+        aftermath = "At the memorial the team fell silent as the supervisor read out a letter."
+        def revision(*scenes):
+            return {"document": {"sections": [
+                {"kind": "account", "paragraphs": ["Colleagues will need to review the outstanding work."]},
+                {"kind": "fiction", "paragraphs": list(scenes)},
+            ]}}
+
+        prompt = prepared_prompt(event, "historical-reconstruction", revision(lead, incident, aftermath))
+        self.assertIn(incident, prompt)
+        self.assertNotIn(lead, prompt)
+        self.assertNotIn(aftermath, prompt)
+        for scenes in ((aftermath,), (lead, aftermath)):
+            report = revision(*scenes)
+            prompt = prepared_prompt(event, "historical-reconstruction", report)
+            self.assertNotIn("Fictional scene:", prompt)
+            self.assertNotIn("outstanding work", prompt)
+            self.assertIn("Keep Rae as the subject", prompt)
+            alternate = prepared_prompt(event, "aftermath-study", report)
+            self.assertIn("immediate physical aftermath", alternate)
+            self.assertNotIn("portrait study", alternate)
+
     def test_generation_requires_approval_and_keeps_original_image(self):
         original = self.archive.importRecordArtwork(self.system | {"filePath": str(self.art)})["artwork"][0]
         options = self.system | {

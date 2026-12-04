@@ -77,8 +77,7 @@ def offline_reconstruction(evidence, choices):
             f"workshop copy{asset}. A crease ran straight through an access panel.",
             f"{crew} tried to find the panel on the training mock-up. On the creased drawing its "
             "edge looked like a sealed joint. The watchkeeper took her to the mock-up and showed her the latch.",
-            "They made a fresh print from the original and marked the latch. The librarian kept that "
-            "copy with the old design for the next crew that needed it.",
+            "They unfolded a fresh print from the original. The latch stood clear of the joint.",
         ]
     if fitting and choices["reportTheme"] not in ("logistics-capacity", "people-at-sea"):
         return [
@@ -86,8 +85,6 @@ def offline_reconstruction(evidence, choices):
             f"{fitting['name']} mock-up. The tool fitted. With a glove on, the mechanic couldn't turn it.",
             f"{crew} knelt beside the enclosure and held the tool from below. The mechanic could now "
             "keep both hands on the handle. Together they freed the fastener.",
-            "The class engineer drew both working positions on the service sketch. The next pair "
-            "saw at a glance why the fitting took two people.",
         ]
     if design.get("cargoCapacityTons", 0) > 0 and choices["reportTheme"] != "people-at-sea":
         cargo = ship_story.quantity(design["cargoCapacityTons"], "tonnes")
@@ -96,8 +93,7 @@ def offline_reconstruction(evidence, choices):
             "called for the first case off. It was buried behind every other case in the mock-up.",
             f"{crew} asked the team to start at the hatch and lay out the unloading order on the floor. "
             "They reversed the loading sequence and tried again.",
-            "The loader could reach the first case without moving another. Its place beside the hatch "
-            "went onto the training diagram.",
+            "The loader opened the hatch and lifted out the first case without moving another.",
         ]
     complement = design.get("designCrew")
     crew_plan = (f" The class design provided for {ship_story.quantity(complement)} crew."
@@ -107,8 +103,7 @@ def offline_reconstruction(evidence, choices):
         f"drawn on the floor.{crew_plan} The incoming supervisor blocked the only way out for the operator being relieved.",
         f"{crew} moved the briefing a pace away from the console and took the supervisor's place. "
         "The outgoing operator finished the briefing there and left the aisle clear.",
-        "They ran the change again without anyone squeezing past an occupied console. The planner "
-        "marked the new briefing spot beside the station on the training layout.",
+        "On the second change, both operators could reach the door without squeezing past the console.",
     ]
 
 

@@ -6,19 +6,23 @@ import re
 from report_fiction import RECONSTRUCTION_TITLE
 
 
-def scene_direction(document, *, limit=760, staging=""):
-    if not isinstance(document, Mapping) or not isinstance(document.get("sections"), list) or limit <= 0:
-        return ""
+def scene_paragraphs(document):
+    if not isinstance(document, Mapping) or not isinstance(document.get("sections"), list):
+        return []
     candidates = [item for item in document["sections"]
                   if isinstance(item, Mapping) and item.get("kind") == "fiction"]
     part = next((item for item in candidates if item.get("title") == RECONSTRUCTION_TITLE),
                 candidates[0] if candidates else {})
     lines = part.get("paragraphs")
     if not isinstance(lines, list):
-        return ""
+        return []
     paragraphs = [re.sub(r"\s+", " ", line.replace("\0", "")).strip() for line in lines if isinstance(line, str)]
-    paragraphs = [line for line in paragraphs if line]
-    if not paragraphs:
+    return [line for line in paragraphs if line]
+
+
+def scene_direction(document, *, limit=760, staging=""):
+    paragraphs = scene_paragraphs(document)
+    if not paragraphs or limit <= 0:
         return ""
     if sum(map(len, paragraphs)) + len(paragraphs) - 1 <= limit:
         excerpt = " ".join(paragraphs)

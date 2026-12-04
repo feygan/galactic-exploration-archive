@@ -85,13 +85,21 @@ EVENT_NARRATIVE_INSTRUCTIONS = (
     "nearby fleets or later activity do not establish participation or causation. An observation date is not necessarily the "
     "date of arrival, foundation or first discovery. Keep unknown causes, people, settings or measurements out of the account. "
     "Avoid repeated facts, rote comments about what is missing, generic importance and imagined outcomes in the account. "
-    "In the separate reconstruction, put the recorded event and the affected person or place in the opening. Give one "
-    "concrete cause and one immediate consequence that makes this particular event matter. A named posting can show "
-    "what duty changes. It does not call for a separate adventure about everyday life in that posting. "
+    "For the fictional incident choose a viewpoint close enough to witness the event. Trace only the few actions "
+    "that explain how it happened. Finish at the moment the outcome becomes apparent. If a witness calls for help "
+    "during an accident, that belongs to the incident. Where the witness goes afterward does not. A person's "
+    "posting is evidence of their job, not proof of the accident site, a cause, or a reason for a subplot. "
+    "Apply the selected voice, style and theme within this boundary. Retrospective and recovery styles may use "
+    "documented later evidence in the factual account; they do not move the fictional scene forward in time."
 )
 EVENT_NARRATIVE_OUTPUT = (
-    "Return only a JSON object with 'account' as an array of one to three plain-text paragraphs (30–130 words total) "
-    "and 'reconstruction' as two or three short plain-text paragraphs. Use no headings or Markdown."
+    "Return only a JSON object with 'account' (one to three factual plain-text paragraphs; one sentence can be enough) "
+    "and 'incident'. Inside 'incident' give 'action' (the lead-up, usually one to three sentences, possibly empty) "
+    "and 'resolution' (the single sentence in which the recorded event happens or is recognised). Write these two "
+    "strings as continuous prose that reads naturally in one paragraph. Put each detail in one field only. The reader "
+    "will see nothing after the resolution. An event about a person ends with their outcome, not the next person's "
+    "day. A cause or second participant can be invented only inside this fiction. If the event is too vague to tell "
+    "a specific scene without inventing what the event itself was, return null for 'incident'."
 )
 EVENT_EVIDENCE_SOURCES = {"save-log", "race-discovery", "sync-observation"}
 EVENT_STYLES = {"scientific", "military", "diplomatic", "colonial", "exploration"}
@@ -111,20 +119,16 @@ EVENT_DIRECTIONS = {
         "name in the background when a world or facility is known."
     ),
     "commander-health": (
-        "Match the health entry's actual outcome and assignment. When a health problem leaves the person alive, invent "
-        "one believable specific illness or injury and show how it developed, one immediate practical limitation, the "
-        "choice the person makes about that limitation, and how it changes the work or life of somebody close to them. "
-        "Make it clear in the account that the diagnosis and cause are unknown if Aurora did not record them. Long-term "
-        "effects can change day-to-day duties without removing the person from the post. If the log records forced "
-        "retirement, open with the illness forcing the person to leave service. Show why they can no longer do one real "
-        "part of their recorded duty, then show one personal effect of leaving. A class exercise, appeal, administrative "
-        "investigation or colleague’s career would displace that story. For death, respect the stated classification and show what the "
-        "death changes for the living. A natural-cause death must stay natural and need not have an invented diagnosis. "
-        "An unassigned person has no active posting to hand over. Build a fictional medical or domestic setting only "
-        "where it fits the person and known assignment."
+        "Distinguish an accident, natural death, ongoing illness and medical retirement from the dated entry. "
+        "For an accidental death reconstruct the accident, including a plausible immediate cause, and end at death. "
+        "For natural death portray the person's own last moments and preserve the natural cause. A witness or medic "
+        "belongs only in those moments. For ongoing illness, one invented diagnosis and a symptom or limitation "
+        "can explain what changed; keep the officer in service. For forced medical retirement, show the condition "
+        "that rules out continued duty and end with the person leaving service. Place invented medical details "
+        "only inside the fiction. An unassigned person has no posting to hand over."
     ),
     "retirement": (
-        "Distinguish retirement from an active posting and retirement while unassigned. Choose a fictional handover only when an "
+        "Distinguish retirement from an active posting and retirement while unassigned. End at the departure itself. Mention the role being relinquished only when an "
         "event-time assignment is recorded. The personnel record does not identify a successor unless it names one."
     ),
     "mineral-exhaustion": (
@@ -134,8 +138,8 @@ EVENT_DIRECTIONS = {
     ),
     "discovery": (
         "Credit a discoverer only when the record explicitly identifies one. A simultaneous transit is a separate recorded "
-        "activity, and later survey or current ships are dated context. Give the observing team a choice whose outcome "
-        "matters to people who later use the chart."
+        "activity, and later survey or current ships are dated context. Show what the observing team sees that "
+        "establishes the discovery."
     ),
 }
 
@@ -581,6 +585,72 @@ def _event_facts(evidence):
     return facts
 
 
+def _sentence_ends(line):
+    """Offsets after a complete sentence, leaving initials and common titles with their names."""
+    for match in re.finditer(r"(\w*)([.!?]+)(?:[”’\"']+)?(?=\s|$)", line):
+        word, mark = match.group(1, 2)
+        if match.end() < len(line) and mark == "." and (len(word) == 1 and word.isalpha() or
+                word.casefold() in {"dr", "lt", "cmdr", "capt", "adm", "mr", "mrs", "ms", "st"}):
+            continue
+        yield match.end()
+
+
+def _fatal_endpoint(scene, name):
+    """Locate an explicit, unquoted outcome naming the deceased. Pronouns can name another participant."""
+    if not name:
+        return None
+    names = sorted({name, name.split()[-1]}, key=len, reverse=True)
+    subject = "|".join(re.escape(n) for n in names)
+    pattern = (rf"(?:{subject})\s+(?:died\b|did not survive\b|was killed\b|"
+               rf"was pronounced dead\b|were pronounced dead\b)")
+    start = 0
+    for end in _sentence_ends(scene):
+        if re.match(pattern, scene[start:end].lstrip(), re.IGNORECASE):
+            before = scene[:start]
+            if before.count("“") == before.count("”") and before.count('"') % 2 == 0:
+                # Skip a potential single-quoted speech. Apostrophes inside a word are not delimiters.
+                opened = len(re.findall(r"(?<!\w)[‘'](?=\S)", before))
+                closed = len(re.findall(r"(?<=\S)[’'](?!\w)", before))
+                if opened == closed:
+                    return end
+        start = end
+    return None
+
+
+def _event_scene(reply, facts):
+    """Render one incident through its recorded outcome, ignoring any extra response fields."""
+    structured = "incident" in reply
+    if structured:
+        incident = reply["incident"]
+        if not isinstance(incident, dict):
+            return None
+        action, resolution = incident.get("action"), incident.get("resolution")
+        if not isinstance(action, str) or not isinstance(resolution, str) or not resolution.strip():
+            return None
+        if any(re.search(r"\n\s*\n", part) for part in (action, resolution)) or any(end < len(resolution.strip()) for end in _sentence_ends(resolution.strip())):
+            return None
+        paragraphs = hosted_scene([" ".join(filter(None, (action.strip(), resolution.strip())))])
+    else:
+        # Some configured models still reply using the earlier paragraph array.
+        paragraphs = hosted_scene(reply.get("reconstruction", reply.get("vignette")))
+    if not paragraphs:
+        return None
+    scene = " ".join(paragraphs)
+    fatal = facts.get("kind") == "commander-health" and facts.get("healthOutcome") == "death"
+    if fatal:
+        endpoint = _fatal_endpoint(scene, facts.get("commanderName"))
+        if endpoint:
+            return [scene[:endpoint]]
+    if not structured and (fatal or len(paragraphs) > 1):
+        # A legacy multi-paragraph answer has no marked ending. It might have moved on
+        # to another person's day. Use the intact authored incident when we cannot tell.
+        return None
+    if re.search(r"[.!?][”’\"']*\s+(?:later that (?:day|morning|afternoon|evening|night)|"
+                 r"the (?:next|following) (?:morning|evening|week)|(?:days|weeks|months) later)\b", scene, re.I):
+        return None
+    return [scene]
+
+
 def generate_event_narrative(evidence, *, model, timeout=60, transport=None, preset_direction=""):
     """Transmit approved event details for a separate account and reconstruction."""
     model = _model_id(model)
@@ -597,7 +667,7 @@ def generate_event_narrative(evidence, *, model, timeout=60, transport=None, pre
         result = None
     record = _record(result)
     account = record.get("account")
-    vignette = hosted_scene(record.get("reconstruction", record.get("vignette")))
+    vignette = _event_scene(record, facts)
     if not isinstance(account, list) or not 1 <= len(account) <= 3:
         raise AIProviderError("ai_response_invalid", "OpenAI did not return a usable event account. Try again or choose offline writing.")
     paragraphs = [_text(line, 1900) for line in account]
@@ -623,7 +693,7 @@ STELLAR_INSTRUCTIONS = (
     "or outgoing links, or the selected star's properties. Use only plausible working incidents. No invented worlds, routes, "
     "colony demographics, first-discovery credits or new measurements in the record. "
     "Return only a JSON object with a headline, a factual account array of 2 to 3 plain-text paragraphs and a reconstruction array "
-    "of two or three short plain-text paragraphs. Use JSON double quotes without Markdown. "
+    "of one to three short plain-text paragraphs. Use JSON double quotes without Markdown. "
     + FICTION_INSTRUCTIONS
 )
 
@@ -671,6 +741,8 @@ def generate_stellar_narrative(evidence, *, model, timeout=60, transport=None):
     account = _records(result.get("account"), 4)
     paragraphs = [_text(line, 1800) for line in account]
     vignette = hosted_scene(result.get("reconstruction", result.get("vignette")))
+    if "reconstruction" not in result and isinstance(result.get("vignette"), str) and len(vignette or ()) < 2:
+        vignette = None
     if not (headline and 1 <= len(paragraphs) <= 3 and all(paragraphs)):
         raise AIProviderError("ai_response_invalid", "OpenAI did not return a usable stellar account. Try again or choose offline writing.")
     return {key: value for key, value in response.items() if key != "text"} | {

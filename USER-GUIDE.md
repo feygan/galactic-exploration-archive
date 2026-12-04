@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.22.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.22.1 interface.
 
 ## Contents
 
@@ -695,9 +695,9 @@ For a planetary survey whose data needs to be checked against the body and used 
 
 Choose **Offline template** in planetary dossiers and event reports, or **Offline writing** for other report types. The Archive combines the selected subject’s synced evidence with its built-in writing templates to create the report locally. If the configured OpenAI text model is available, **Writing method** also offers that model. Choosing it sends the evidence prepared for that report to OpenAI for the narrative. The Archive builds and saves the PDF and JSON for either writing method.
 
-The factual account and source log tell you what Aurora recorded. **Dramatised reconstruction** tells a short fictional story about that same subject. For a medical retirement it can invent a diagnosis, show why it prevents the officer from carrying out their duties, and follow the handover. For an officer who continues serving, the scene can instead show the adjustment they make to their work. Invented details belong to the labelled scene.
+The factual account and source log tell you what Aurora recorded. **Dramatised reconstruction** tells a short fictional story about that same subject. An event scene can be a single paragraph. For a medical retirement it can invent a diagnosis and show why the officer has to step down. For a fatal accident it can show what happened, who was there and how the accident ended. A posting or colleague belongs in the scene when it helps explain the incident. Invented details belong to the labelled scene.
 
-Regenerate an existing report to write a new reconstruction. Your earlier report and its artwork remain available through their revision history.
+On an event with a saved report, choose **Generate another report** to write a new reconstruction. The earlier edition and its artwork stay in the Archive.
 
 If the **Generate** action is disabled or the viewer asks for a sync, save your progress in Aurora and choose **Sync** in the Archive. A planetary survey also needs a confirmed host star. Existing files can still be opened if the viewer is waiting for updated survey evidence.
 
@@ -761,7 +761,7 @@ The class role and fitted equipment guide the layout. A fuel harvester emphasise
 
 **Evidence for reports** in an event's details shows the context available for that event. The Archive can work from a retained Aurora log entry, a civilisation's recorded discovery, or an observation made when comparing syncs. A sync observation uses the day it was observed. Supporting records carry their own dates, so a current observation can appear alongside an earlier event.
 
-An event report presents a briefing with the date, location, source, and available participants. Research accounts can use the project's recorded purpose and the site and people in the log. A personnel account can use the posting recorded at the time and distinguish death, retirement and long-term illness. A mining account distinguishes the exhaustion of one named mineral from the exhaustion of every deposit on that body. Terrain reports can use the recorded change and cause. For discoveries, the Archive credits a ship or commander when it finds an unambiguous historical match. Supporting records and later observations carry their own dates. Some reports include a separately labelled **Dramatised reconstruction**. Treat that scene as campaign fiction.
+An event report presents a briefing with the date, location, source, and available participants. Research accounts can use the project's recorded purpose and the site and people in the log. A personnel account can use the posting recorded at the time and distinguish death, retirement and long-term illness. A mining account distinguishes the exhaustion of one named mineral from the exhaustion of every deposit on that body. Terrain reports can use the recorded change and cause. For discoveries, the Archive credits a ship or commander when it finds an unambiguous historical match. Supporting records and later observations carry their own dates. When an event has a **Dramatised reconstruction**, read it as campaign fiction. The scene follows the person, place or object involved up to the point the event is resolved. A short game entry can have a short reconstruction. If an unfamiliar event gives the offline writer too little to stage a scene, the report keeps the factual account and the original log entry.
 
 Choose **Offline template** to write the event report from the available evidence without an API key. **Report type** sets the purpose of the event report. **Report theme** and **Report style** set its emphasis and presentation. To illustrate the event, select a visual theme and style in **Event artwork** or import an image there.
 
@@ -865,7 +865,7 @@ When you generate, the Archive sends the selected images along with the prompt. 
 ### Illustrate a specific event report
 
 1. Open the event report revision you want to illustrate and choose **Event artwork**. **Illustration source** shows which revision the gallery is using.
-2. Choose **Historical reconstruction** to build its prompt around the report's fictional scene when one exists. Choose **Editorial illustration** to use the subject of the report's account. **Documentary study** starts from the recorded evidence. You can select **Event record** as the source to work straight from the event.
+2. Choose **Historical reconstruction** to illustrate the central action in the selected revision. For an older report that also follows a witness later in the day, select **Load prepared prompt**. If the Archive can identify the incident, it uses that scene. Otherwise it draws on the recorded facts. Choose **Aftermath study** if you want to illustrate the immediate consequences. The editorial option uses the subject of the report’s account. **Documentary study** starts from the recorded evidence. You can select **Event record** as the source to work straight from the event.
 3. Review the prepared prompt and generate or import a picture. Choose **Use in event report** on the gallery image. When a source revision is available, **Create illustrated revision** keeps that report's wording and adds the picture to a new PDF. From an event with no report, the action opens the report form with the picture selected.
 
 ### Generate an image with OpenAI

@@ -24,9 +24,8 @@ CAMPAIGN = {"gameId": 400, "raceId": 91, "identity": {"raceTitle": "United Earth
 
 def account_transport():
     payload = json.dumps({"account": ["The science team logged a completion on Earth."],
-                          "reconstruction": ["The incoming scientist mistook the substitute sample for the original.",
-                                             "The team lead stopped the run and chose to use the last available sample.",
-                                             "By relief, the new researcher could explain which reading changed their plans."]})
+                          "incident": {"action": "The receiver took the reference signal on the second sweep.",
+                                       "resolution": "The two traces agreed and the scientists called the trial complete."}})
     return FakeTransport({"id": "resp_fixture", "status": "completed", "output": [
         {"type": "message", "content": [{"type": "output_text", "text": payload}]},
     ]})
@@ -76,7 +75,7 @@ class EventReportTests(unittest.TestCase):
     def test_hosted_account_and_fiction_keep_verified_facts_separate(self):
         note = {
             "account": ["The team tracked the milestone.", "A second paragraph."],
-            "vignette": "An unnamed clerk made room for the new line in the building's register.",
+            "vignette": "The scientist ran the reference cell alongside the sample and both readouts agreed.",
             "provider": "openai", "model": "test-model", "request_id": "req_test", "response_id": "resp_test",
         }
         untouched = deepcopy(EVENT)
@@ -100,7 +99,7 @@ class EventReportTests(unittest.TestCase):
         self.assertEqual(document["sections"][-1]["kind"], "fiction")
         self.assertIn("second paragraph", str(document["sections"][0]))
         self.assertNotIn("A second paragraph", str(document["briefing"]))
-        self.assertNotIn("unnamed clerk", str(document["evidence"]))
+        self.assertNotIn("reference cell", str(document["evidence"]))
         self.assertEqual(document["provenance"]["ai"]["responseId"], "resp_test")
 
     def test_event_provider_projection_and_model_reasoning(self):
@@ -119,7 +118,7 @@ class EventReportTests(unittest.TestCase):
                 transport = account_transport()
                 note = generate_event_narrative(evidence, model=model, transport=transport)
                 self.assertEqual(note["provider"], "openai")
-                self.assertEqual(len(note["vignette"]), 3)
+                self.assertEqual(len(note["vignette"]), 1)
                 facts = json.loads(transport.payload["input"])
                 self.assertEqual(set(facts), {"source", "systemName", "template", "gameDate", "kind", "title", "summary",
                                              "logEntry", "bodyName", "participants", "currentContext", "relatedRecords"})
@@ -179,7 +178,7 @@ class EventReportTests(unittest.TestCase):
             ]},
         }}
         narrative = {"account": ["The catalogue places the completed work within the broader genetics programme."],
-                     "vignette": "The technician left the bench lamp on for the next shift.", "model": "gpt-6.2-sol"}
+                     "vignette": "The team followed the last disputed section with a finger until the two readings agreed.", "model": "gpt-6.2-sol"}
         with patch("event_reports.generate_event_narrative", return_value=narrative) as provider, \
              patch("event_reports.render_event_pdf", return_value=b"pdf"):
             report = compose_event_report(event=event, campaign=CAMPAIGN, provider="openai", model=narrative["model"])["document"]
@@ -200,7 +199,8 @@ class EventReportTests(unittest.TestCase):
         self.assertEqual(report["headline"], "Scientist Ellis Vale dies of natural causes")
         self.assertEqual(report["evidence"]["personnelAssignmentStatus"], "unassigned")
         self.assertIn("no active assignment", str(report["sections"][0]))
-        self.assertIn("share a memory", str(report["sections"][-1]))
+        self.assertEqual(len(report["sections"][-1]["paragraphs"]), 1)
+        self.assertIn("Scientist Ellis Vale", report["sections"][-1]["paragraphs"][0])
         self.assertNotIn("relief officer", str(report["sections"]))
 
         event = EVENT | {"kind": "mineral-exhaustion", "systemName": "Lalande 21185", "evidence": {
@@ -213,7 +213,7 @@ class EventReportTests(unittest.TestCase):
         limited = prepare_event_report(event=event | {"evidence": event["evidence"] | {"eventTypeId": 66}}, campaign=CAMPAIGN)
         self.assertNotIn("all mineral deposits", str(limited["sections"][0]))
 
-    def test_long_term_health_story_gives_the_commandant_a_cause_choice_and_consequence(self):
+    def test_long_term_health_story_closes_on_the_commandants_prognosis(self):
         name = "Rear Admiral Ellis Vale"
         log = f"{name} has developed a significant medical problem that will affect their long-term health."
         assignment = "Academy Commandant- Luna"
@@ -234,13 +234,12 @@ class EventReportTests(unittest.TestCase):
         self.assertEqual(next(part["paragraphs"] for part in report["sections"] if part["kind"] == "source"), [log])
         scene = report["sections"][-1]
         self.assertEqual(scene["kind"], "fiction")
-        opening, choice, after = scene["paragraphs"]
+        opening, = scene["paragraphs"]
         self.assertIn(name, opening)
         self.assertIn("academy on Luna", opening)
         self.assertIn("fall", opening)
         self.assertIn("An examination pointed to", opening)
-        self.assertIn("senior instructor", choice)
-        self.assertIn("a cadet raised a hand", after)
+        self.assertTrue(opening.endswith("The doctor expected the symptoms to persist."))
         self.assertNotIn("Mars", " ".join(scene["paragraphs"]))
         self.assertNotIn("fall", str(report["sections"][:-1]))
         aboard = health | {"evidence": health["evidence"] | {
@@ -250,9 +249,9 @@ class EventReportTests(unittest.TestCase):
         self.assertIn("Tidewatch", " ".join(new_scene))
         self.assertNotEqual(new_scene, scene["paragraphs"])
 
-    def test_short_hosted_scene_uses_local_reconstruction_without_changing_the_account(self):
+    def test_malformed_hosted_incident_uses_local_reconstruction_without_changing_the_account(self):
         transport = FakeTransport({"id": "resp_fixture", "output": [{"type": "message", "content": [
-            {"type": "output_text", "text": json.dumps({"account": ["The factual account."], "vignette": "A short scene."})},
+            {"type": "output_text", "text": json.dumps({"account": ["The factual account."], "incident": {"action": "An unrelated introduction."}})},
         ]}]})
         with patch.dict(os.environ, {"OPENAI_API_KEY": "fake-event-report-test-key"}):
             narrative = generate_event_narrative(EVENT | {"source": "save-log", "template": "scientific"},
@@ -260,7 +259,7 @@ class EventReportTests(unittest.TestCase):
         self.assertIsNone(narrative["vignette"])
         report = prepare_event_report(event=EVENT, campaign=CAMPAIGN, narrative=narrative)
         self.assertEqual(report["sections"][0]["paragraphs"], ["The factual account."])
-        self.assertEqual(len(report["sections"][-1]["paragraphs"]), 3)
+        self.assertTrue(report["sections"][-1]["paragraphs"])
         self.assertEqual(report["provenance"]["fiction"]["method"], "local")
 
     def test_mineral_exhaustion_direction_and_boolean_are_sent_to_provider(self):

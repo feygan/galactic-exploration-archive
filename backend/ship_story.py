@@ -230,7 +230,7 @@ def offline_reconstruction(evidence, choices):
             f"{commander} gave her the reference trace to compare. The same gap appeared in both, "
             "at precisely the moment the instrument changed range.",
             "She laid one trace over the other for the watch to see. They struck the apparent discovery "
-            "from their working plot and marked the range change for the next observer.",
+            "from their working plot.",
         ]
     fuel, capacity = hull.get("fuelLitres"), design.get("fuelCapacityLitres")
     if fuel is not None and capacity and 0 <= fuel < capacity and theme in (
@@ -250,8 +250,6 @@ def offline_reconstruction(evidence, choices):
         "She could see the indicator or reach the control, but the enclosure blocked her view when she did both.",
         f"{commander} asked the departing technician to work the control while she watched the indicator. "
         "She called the change the instant she saw it.",
-        "The two technicians marked their positions beside the drawing of the control. "
-        "The relief pair could see where to stand before starting the check.",
     ]
 
 

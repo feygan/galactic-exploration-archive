@@ -223,23 +223,60 @@ class ProviderTests(unittest.TestCase):
                     generate_narrative(EVIDENCE, model="configured-text", transport=transport)
                 self.assertEqual(failure.exception.code, "ai_response_invalid")
 
-    def test_medical_retirement_accepts_a_direct_two_paragraph_scene_and_rejects_an_overrun_whole(self):
+    def test_event_incident_ends_at_its_resolution_with_no_aftermath_field(self):
         evidence = {"title": "Medical retirement", "kind": "commander-health", "source": "save-log",
                     "template": "military", "commanderName": "Ellis Vale", "healthOutcome": "forced-retirement"}
         account = ["Ellis Vale retired on medical grounds."]
-        direct = ["Vale laid a shaking hand on the desk as the surgeon explained why returning to duty was impossible.",
-                  "Vale asked to tell the staff in person and handed the lecture notes to the waiting instructor."]
-        for submitted, expected in [(direct, direct), ([direct[0] * 20, direct[1]], None),
-                                    ([*direct, "An aside.", "A second aside."], None)]:
-            with self.subTest(expected=expected):
+        action = "Ellis Vale braced a hand on the desk as the tremor returned."
+        resolution = "The surgeon ruled out further duty, and Vale accepted medical retirement."
+        incident = {"action": action, "resolution": resolution}
+        for fields, expected in [
+            ({"incident": incident | {"aftermath": "The next shift unpacked its stationery."}}, [action + " " + resolution]),
+            ({"incident": {"action": "", "resolution": resolution}}, [resolution]),
+            ({"reconstruction": [action, resolution]}, None),
+            ({"reconstruction": [resolution]}, [resolution]),
+            ({"incident": {"action": action, "resolution": resolution + " Her staff cleared out the office."}}, None),
+            ({"incident": {"action": action}}, None),
+            ({"incident": {"action": action * 20, "resolution": resolution}}, None),
+            ({"incident": None}, None),
+            ({"reconstruction": [action, "Later that afternoon, a colleague caught the ferry."]}, None),
+        ]:
+            with self.subTest(fields=fields):
                 transport = FakeTransport({"output": [{"type": "message", "content": [
-                    {"type": "output_text", "text": json.dumps({"account": account, "reconstruction": submitted})},
+                    {"type": "output_text", "text": json.dumps({"account": account, **fields})},
                 ]}]})
                 reply = generate_event_narrative(evidence, model="configured-text", transport=transport)
                 self.assertEqual(reply["account"], account)
                 self.assertEqual(reply["vignette"], expected)
-                self.assertIn("open with the illness forcing the person to leave service", transport.payload["instructions"])
-                self.assertIn("70 to 130 words", transport.payload["instructions"])
+                self.assertEqual(len(transport.calls), 1)
+                self.assertIn("end with the person leaving service", transport.payload["instructions"])
+                self.assertNotIn("for the living", transport.payload["instructions"])
+
+    def test_fatal_event_stops_at_death_even_when_old_model_appends_text_in_same_paragraph(self):
+        evidence = {"title": "Fatal accident", "kind": "commander-health", "source": "save-log",
+                    "template": "military", "commanderName": "Scientist Ellis Vale", "healthOutcome": "death"}
+        incident = "A shower of loose glass struck Vale on the landing. Vale died before the medic reached the stair."
+        tail = "A colleague spent the afternoon checking the absent scientist’s figures."
+        for field in ({"incident": {"action": incident, "resolution": tail}},
+                      {"reconstruction": [incident + " " + tail]}, {"reconstruction": [incident, tail]}):
+            with self.subTest(field=field):
+                transport = FakeTransport({"output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": json.dumps({"account": ["Vale died in an accident."], **field})},
+                ]}]})
+                reply = generate_event_narrative(evidence, model="configured-text", transport=transport)
+                self.assertEqual(reply["vignette"], [incident])
+                self.assertEqual(len(transport.calls), 1)
+        for ambiguous in (["Vale collapsed beside the stair. The medics could not revive the scientist.", tail],
+                          ["The door on the capsule marked as dead refused to budge.", tail],
+                          ["The witness remembered the rumour: “I heard something. Vale died this morning. Is that true?”", tail],
+                          ["The observer knelt beside their colleague. She died there.", tail]):
+            transport = FakeTransport({"output": [{"type": "message", "content": [
+                {"type": "output_text", "text": json.dumps({"account": ["Vale died in an accident."],
+                                                           "reconstruction": ambiguous})},
+            ]}]})
+            reply = generate_event_narrative(evidence, model="configured-text", transport=transport)
+            self.assertIsNone(reply["vignette"])
+            self.assertTrue(reply["account"])
 
     def test_survey_accepts_a_separate_multi_paragraph_reconstruction(self):
         scene = ["Mara stopped the orbital scan after an incomplete reference frame.",

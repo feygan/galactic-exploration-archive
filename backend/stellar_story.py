@@ -439,7 +439,8 @@ def compose_report(*, target, campaign, report_metadata=None, template=None,
                          "requestId": story.get("request_id"), "responseId": story.get("response_id")}
     else:
         story, model = offline_story(evidence), None
-    scene = hosted_scene(story.get("vignette"))
+    vignette = story.get("vignette")
+    scene = hosted_scene(vignette) if isinstance(vignette, list) else None
     if not scene:
         scene = offline_reconstruction(evidence)
         if provider == "openai":

@@ -450,7 +450,7 @@ def prepare_event_report(*, event, campaign, branding=None, report_metadata=None
     if scene:
         fiction = reconstruction(*scene)
         sections.append(fiction)
-        provenance["fiction"] = {"label": fiction["title"], "method": fiction_provider}
+        provenance["fiction"] = {"label": fiction["title"], "method": fiction_provider, "scope": "incident"}
     label = TEMPLATES[template]
     presentation = {"presentationLayout": layout} if layout != "archive" or preset["reportThemeDirection"] else {}
     return {

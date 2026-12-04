@@ -33,8 +33,8 @@ NARRATIVE_INSTRUCTIONS = (
     "Keep alternate biospheres and settlement aesthetics "
     "out of the factual assessment. Treat any saved biosphere assessment according to its stated provenance. "
     "Write two or three paragraphs in the factual account. For the separate reconstruction, take a recorded "
-    "facility or settlement role and show one plausible interruption to how it serves the colony, who is waiting "
-    "on it and what changes for them. Respect any explicit zero population and keep invented activity local in scope."
+    "facility or settlement role and show one plausible interruption to how it serves the colony. Stay with "
+    "that interruption through the outcome. Respect any explicit zero population and keep invented activity local in scope."
 )
 
 

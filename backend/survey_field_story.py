@@ -351,15 +351,13 @@ def orbital_reconstruction(body, observations, lead, partner):
             f"Watching the scan above the limb of {body}, {lead} held back the new frame. {symptom}",
             f"{partner} pointed the instrument back along the same latitude and paired the two exposures. "
             "They could trace where the readings disagreed. Neither observer could reproduce the feature on both channels.",
-            f"{lead} took the feature off the proposed probe track. The relief crew received both frames "
-            "and the coordinates for an independent pass.",
+            f"{lead} took the feature off the proposed probe track.",
         ]
     return [
         f"The clock stopped during an exposure of {body}’s nucleus. {lead} found a thin fan on the frame. "
         "If it was material coming off the nucleus, the planned close view would need another look.",
         f"{partner} took a shorter, timed exposure and turned the camera. The fan followed the edge of the detector.",
-        f"{lead} cancelled the plume entry. The next observer had a clean view and a marked detector edge to "
-        "check before bringing the instrument closer.",
+        f"{lead} set the frames side by side. The nucleus held still while the fan turned. The bright edge belonged to the camera.",
     ]
 
 
@@ -369,15 +367,15 @@ def repeat_reconstruction(body, current, previous, lead, partner):
     if not current.get("gaseousBody") and old_terrain and new_terrain and old_terrain != new_terrain:
         subject = f"the change from {old_terrain} to {new_terrain} in the catalogue"
         task = "one transect over the old boundary, with the current map kept on a separate layer"
-        effect = "send a narrower search area to the next mapping shift"
+        effect = "trace the new edge over the old map"
     else:
         for key, label, unit, threshold, check, outcome in (
             ("atmospherePressureAtm", "pressure", " atm", 0.05, "a comparison at the original reference elevation",
-             "mark the difference for the crew preparing the pressure profile"),
+             "compare the pressures at the same elevation"),
             ("hydrospherePercent", "hydrosphere coverage", "%", 2, "a second view of the same coverage boundary at a matched local time",
-             "flag the boundary for the crew booking the next observation"),
+             "see where the two shoreline traces diverged"),
             ("surfaceTemperatureC", "mean temperature", " °C", 0.05, "a comparison from the earlier viewing geometry",
-             "set a follow-up track for the relief crew"),
+             "compare temperatures along the shared track"),
         ):
             if current.get("gaseousBody") and key != "surfaceTemperatureC":
                 continue
@@ -391,17 +389,13 @@ def repeat_reconstruction(body, current, previous, lead, partner):
     return [
         f"Comparing the two surveys of {body}, {partner} asked {lead} about {subject}. "
         "Their instruments had looked from different positions. How much of the difference could that explain?",
-        f"{lead} requested {task}. The two observers put the matched readings side by side and marked the part "
-        "of the earlier survey that still needed a repeat pass.",
-        f"They could now {effect}. {partner} left the old track beside the new one so the next crew could "
-        "return to the same spot.",
+        f"{lead} requested {task}. With the old track beside the new one, {partner} could {effect}.",
     ]
 
 
 def ground_reconstruction(body, observations, lead, partner):
     pressure = number(observations, "atmospherePressureAtm")
     temperature = number(observations, "surfaceTemperatureC")
-    sites = [item["name"] for item in observations.get("colonies", []) if item.get("name") and (item.get("population") or 0) > 0]
     if observations.get("ruins") or observations.get("constructs"):
         site = "a recorded ruin site" if observations.get("ruins") else "a recorded construct"
         return [
@@ -416,35 +410,34 @@ def ground_reconstruction(body, observations, lead, partner):
         problem = (f"The {amount(pressure)} atm pressure in the record had sent the crew looking for a clean return above the ground. "
                    "The longer limb sweep swallowed a feature the short overhead view had shown.")
         choice = "trade the final image slot for a second sounding at a known elevation"
-        result = "The closer approach moved back a watch. The new profile gave the next flight team a defensible corridor to check"
+        result = "The narrow feature disappeared at the reference elevation. They held off on moving the probe closer"
     elif pressure == 0 or temperature is not None and temperature < -75:
         environment = ("the zero pressure recorded for the body" if pressure == 0
                        else f"the recorded mean of {amount(temperature)} °C")
         problem = (f"Working against {environment}, the team expected a sharp thermal contrast. "
                    "An equipment fault had left the shaded control warmer on the display than its exposed neighbour.")
         choice = "leave the suspected patch off the priority map until a second pass could follow its shadow line"
-        result = "One proposed descent target dropped off the list. The next team had time to add a second control along the same track"
+        result = "The suspect patch moved with the shadow. They withdrew it as a descent target"
     elif temperature is not None and temperature > 85:
         problem = (f"The mean of {amount(temperature)} °C had left the crew with a narrow window for its measurements. "
                    "One temperature channel stopped changing halfway through the sunlit track.")
         choice = "shorten the run and take a side-by-side reading across the shelter boundary with a fresh channel"
-        result = "The map identified which part of the track could be used for a later pass. The next crew asked for two shorter runs"
+        result = "The fresh channel tracked the cooling as it entered shadow. They set aside the flat reading"
     elif (water := number(observations, "hydrospherePercent")) is not None and water > 0:
         problem = (f"The catalogue gives {body} {amount(water)}% hydrosphere coverage. "
                    "At one boundary the wide-angle view and the higher-resolution map disagreed about which side of the relief a candidate feature lay on.")
         choice = "give up a wider strip of coverage to compare the same edge at a second viewing angle"
-        result = "The next watch received a narrower boundary map and a section it could check for movement at the same local time"
+        result = "Seen from the second angle, the feature lay on the landward side. They drew the boundary there"
     else:
         terrain = observations.get("dominantTerrain")
         place = f"the region listed under {terrain}" if terrain else "the first observation track"
         problem = f"On the approach to {place}, one frame put a clear boundary across a patch the comparison image showed as uniform."
         choice = "use the last scheduled pass to check the boundary against a neighbouring control"
-        result = "The open question went to the next crew with a return track it could repeat before making commitments"
-    audience = f" the crew at {sites[0]}" if sites else " the relief crew"
+        result = "The same edge appeared over the control. They took it off the terrain map"
     return [
         f"{lead} stopped the survey playback of {body} at the disputed frame. {problem}",
         f"{lead} decided to {choice}. {partner} aligned the new frame with the original to check the result.",
-        f"{result}. {partner} sent both frames to{audience} with the return track marked.",
+        f"{result}.",
     ]
 
 

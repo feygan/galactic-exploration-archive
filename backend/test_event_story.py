@@ -1,13 +1,13 @@
-"""Offline reconstructions foreground the recorded event and keep its outcome intact."""
+"""Offline reconstructions stop at the incident and stay separate from source facts."""
 
 import unittest
 
 from event_reports import prepare_event_report
-from event_story import RECONSTRUCTIONS, offline_reconstruction
+from event_story import offline_reconstruction
 
 
 class EventStoryTests(unittest.TestCase):
-    def test_medical_retirement_leads_with_specific_cause_and_explicit_personal_outcome(self):
+    def test_medical_retirement_stays_in_the_consultation_and_only_invents_in_fiction(self):
         name = "Rear Admiral Rowan Ellis"
         raw = f"{name} has developed a severe medical problem that has forced them to retire. Assignment prior to retirement: Academy Commandant: Selene"
         event = {
@@ -19,51 +19,87 @@ class EventStoryTests(unittest.TestCase):
             },
         }
         report = prepare_event_report(event=event, campaign={})
-        source = next(s for s in report["sections"] if s["kind"] == "source")
-        self.assertEqual(source["paragraphs"], [raw])
-        fiction = report["sections"][-1]["paragraphs"]
-        self.assertIn(name, fiction[0])
-        self.assertIn("retirement", fiction[0])
-        diagnoses = {"glaucoma", "inner-ear disorder", "heart rhythm disorder"}
-        diagnosis, = (d for d in diagnoses if d in fiction[0])
+        self.assertEqual(next(s for s in report["sections"] if s["kind"] == "source")["paragraphs"], [raw])
+        scene, = report["sections"][-1]["paragraphs"]
+        self.assertIn(name, scene)
+        self.assertIn("academy on Selene", scene)
+        self.assertTrue(scene.endswith("Medical retirement took effect that day."))
+        diagnosis, = (d for d in ("glaucoma", "inner-ear disorder", "heart rhythm disorder") if d in scene)
         self.assertNotIn(diagnosis, str(report["sections"][:-1]))
-        self.assertIn("academy on Selene", fiction[1])
-        self.assertIn("goodbye", fiction[-1])
-        self.assertLessEqual(len(" ".join(fiction).split()), 120)
         self.assertEqual(report["sections"][-1], prepare_event_report(event=event, campaign={})["sections"][-1])
 
-    def test_outcomes_and_postings_change_the_scene(self):
+    def test_accidental_death_ends_at_the_death_and_keeps_unrelated_posting_in_the_record(self):
+        name = "Scientist Lina Voss"
+        assignment = "Research Project: Stellar Survey"
+        raw = f"{name} has been killed in an accident. Assignment prior to death: {assignment}"
+        event = {"kind": "commander-health", "id": "fixture-accident", "title": "Commander health event",
+                 "gameDate": "2260-08-06", "evidence": {"source": "save-log", "commanderName": name, "logText": raw,
+                    "healthObservation": "been killed in an accident", "healthOutcome": "death", "assignmentAtEvent": assignment}}
+        seen = set()
+        for i in range(25):
+            report = prepare_event_report(event=event | {"id": f"fixture-{i}"}, campaign={})
+            scene, = report["sections"][-1]["paragraphs"]
+            self.assertIn(assignment, str(report["sections"][0]))
+            self.assertIn(name, scene)
+            self.assertNotIn("Stellar Survey", scene)
+            self.assertRegex(scene.rsplit(". ", 1)[-1], r"died|killed")
+            seen.add(scene)
+        self.assertGreater(len(seen), 1)
+
+    def test_other_medical_outcomes_do_not_imply_an_accident_or_retirement(self):
         event = {"kind": "commander-health", "commanderName": "Dr Ellis", "eventId": "fixture",
                  "personnelAssignmentStatus": "unassigned", "assignmentAtEvent": "Unassigned"}
-        medical = offline_reconstruction(event | {"healthOutcome": "forced-retirement"})
-        self.assertIn("service was over", medical[-1])
-        self.assertNotIn("command", " ".join(medical))
-        for observation, phrase in (("been killed in an accident", "had died in an accident"),
-                                    ("died of natural causes", "had died of natural causes")):
-            death = offline_reconstruction(event | {"healthOutcome": "death", "healthObservation": observation})
-            self.assertIn(phrase, death[0])
-            self.assertNotIn("retirement", " ".join(death))
-        ongoing = offline_reconstruction(event | {"healthOutcome": "ongoing-health-impact"})
-        self.assertNotIn("retirement", " ".join(ongoing))
+        natural, = offline_reconstruction(event | {"healthOutcome": "death", "healthObservation": "died of natural causes"})
+        self.assertRegex(natural, r"blood vessel|heart attack")
+        self.assertNotRegex(natural, r"accident|retirement")
+        ongoing, = offline_reconstruction(event | {"healthOutcome": "ongoing-health-impact"})
+        self.assertIn("symptoms to persist", ongoing)
+        self.assertNotRegex(ongoing, r"retirement|command")
+        acute, = offline_reconstruction(event | {"healthOutcome": "medical-problem"})
+        self.assertNotIn("persist", acute)
+        self.assertEqual(offline_reconstruction(event | {"healthOutcome": "death"}), ())
 
-    def test_each_event_family_has_a_short_finished_scene(self):
-        for kind in {*RECONSTRUCTIONS, "aurora-event"}:
-            with self.subTest(kind=kind):
-                scene = offline_reconstruction({"kind": kind, "title": "Historical event", "summary": "The scout returned."})
-                self.assertLessEqual(len(" ".join(scene).split()), 125)
-                self.assertGreaterEqual(len(scene), 2)
-                self.assertTrue(all(p.endswith((".", ".”", "?”")) for p in scene))
-                self.assertNotIn("None", " ".join(scene))
+    def test_system_alone_is_not_a_local_building_or_body(self):
+        event = {"kind": "commander-health", "commanderName": "Rowan Ellis", "systemName": "Selene", "location": "Selene",
+                 "healthOutcome": "death", "healthObservation": "been killed in an accident"}
+        scene, = offline_reconstruction(event)
+        self.assertIn("in the Selene system", scene)
+        self.assertNotIn("at Selene", scene)
+        scene, = offline_reconstruction(event | {"bodyName": "East Landing"})
+        self.assertIn("at East Landing", scene)
 
-    def test_native_catalogue_events_keep_the_payload_subject_or_exact_message(self):
+    def test_native_events_centre_the_recorded_person_or_unit(self):
         cases = (
             ("Orders Completed", "Leda has completed orders. Orbiting Test IV", ("Leda", "Orbiting Test IV")),
             ("Command Assignment", "Ellis Vale assigned as Commanding Officer of Tempest", ("Ellis Vale", "Tempest")),
             ("New Ground Force Officer", "Alex West Ground Combat Training 15%", ("Alex West",)),
-            ("Original custom event", "The relay at North Point has fallen silent.", ("The relay at North Point has fallen silent.",)),
         )
         for title, message, expected in cases:
             with self.subTest(title=title):
-                story = " ".join(offline_reconstruction({"kind": "aurora-event", "title": title, "logEntry": message}))
+                scene, = offline_reconstruction({"kind": "aurora-event", "title": title, "logEntry": message})
                 for value in expected:
-                    self.assertIn(value, story)
+                    self.assertIn(value, scene)
+
+    def test_sparse_unrecognised_event_keeps_original_entry_without_standin_scene(self):
+        log = "The relay at North Point has fallen silent."
+        event = {"kind": "aurora-event", "id": "fixture-relay", "title": "Custom event",
+                 "gameDate": "2260-08-06", "evidence": {"source": "save-log", "logText": log}}
+        report = prepare_event_report(event=event, campaign={})
+        self.assertIn(log, str(report["sections"]))
+        self.assertNotIn("fiction", [s["kind"] for s in report["sections"]])
+
+    def test_fieldwork_and_mining_end_with_the_observed_result(self):
+        for evidence, ending in (
+            ({"kind": "archaeology", "title": "Ruin recovery", "bodyName": "Outer Moon"}, "in the sling."),
+            ({"kind": "mineral-exhaustion", "mineral": "Duranium", "allDepositsExhausted": False}, "known Duranium deposits."),
+            ({"kind": "minerals", "title": "Unknown"}, None),
+            ({"kind": "terrain", "newTerrain": "Cold Desert", "previousTerrain": "Regolith"}, "terrain Cold Desert."),
+            ({"kind": "civilian-colony", "miningOutcome": "closure", "companyName": "West Mining"}, "for West Mining."),
+        ):
+            with self.subTest(evidence=evidence):
+                scenes = offline_reconstruction(evidence)
+                if ending:
+                    scene, = scenes
+                    self.assertTrue(scene.endswith(ending))
+                else:
+                    self.assertFalse(scenes)

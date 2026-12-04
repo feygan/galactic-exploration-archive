@@ -114,7 +114,7 @@ def hosted_profile(evidence, preset, model):
         "Keep the actual territory, facilities, appointments, population and ranks within the record in both parts.",
         "Keep the account grounded in the supplied record and independent of simulated appointments.",
         "For the reconstruction, stage a believable decision which links the headquarters or governor with a",
-        "confirmed member colony or system where available. Follow a person affected by the decision. Invent",
+        "confirmed member colony or system where available. End with the decision or its direct result. Invent",
         "only modest problems and actions compatible with the sector's recorded economic and administrative role.",
         preset["reportThemeDirection"], preset["reportStyleDirection"],
         FICTION_INSTRUCTIONS, HOSTED_FICTION_OUTPUT,
