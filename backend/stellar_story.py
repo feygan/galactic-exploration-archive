@@ -5,7 +5,7 @@ from math import isfinite
 
 from ai_provider import AIProviderError, generate_stellar_narrative
 from event_reports import render_event_pdf, text
-from report_fiction import fiction_paragraphs, reconstruction, variant
+from report_fiction import hosted_scene, reconstruction, variant
 from source import ArchiveError
 from survey_report import calendar, display_date, section
 
@@ -333,50 +333,31 @@ def star_reconstruction(facts, observer, partner):
         far = f"{outer['name']} at {measurement(outer['orbitalDistance'], 'AU')}"
         if facts["template"] == "gazetteer":
             return [
-                f"The guide left out the second viewing stop. {observer} could still see {near} on the folded chart "
-                f"for {name}, while {far} lay outside the printed margin. {partner} had brought two pupils on the "
-                "observation deck to sketch the different worlds. Both had copied the guide's cramped gap between "
-                "them so precisely that their sketches made the second stop look like a brief turn of the lens.",
-                f"The deck was due to close for calibration. {observer} could send the pupils back with a neat "
-                f"diagram or trade the last close-up of the {inner['bodyType'].lower()} for a wide look towards "
-                f"the {outer['bodyType'].lower()}. {partner} put the second diagram on the rail with the blank "
-                "side up. “Let them decide how much room they need.”",
-                f"They drew the same inner world again at a smaller scale. One pupil measured out the new gap with "
-                f"her thumb before she made the second mark. {observer} asked to borrow the drawings for the next "
-                f"edition of the {system} guide. {partner} kept the discarded close-up in their folder so the class "
-                "could hold both scales in view when they went back inside.",
+                f"The map of {name} that {observer} had brought to the observation deck showed {near}. "
+                f"{far} lay beyond the fold. Two pupils copying the chart squeezed both worlds into the same inch.",
+                f"{partner} laid a fresh sheet on the rail. ‘Put the star here. Where does the second world go?’ "
+                "One pupil measured the distances again and unfolded the rest of the sheet.",
+                f"{observer} took her drawing back for the {system} guide. A reader could now find both worlds "
+                "on one scale by opening the page flat.",
             ]
         return [
-            f"{observer} stopped the telescope's tracking motor halfway through the last watch around {name}. "
-            f"The programme gave {near} and {far} one exposure each. The first frame showed the faint "
-            f"{inner['bodyType'].lower()} against a trail of stray light. The outer "
-            f"{outer['bodyType'].lower()} had come back clean enough for the printer. {partner} had already put "
-            "that print in the envelope for the relief crew.",
-            f"One more turn at the controls would cost the team its scheduled wide-field image. {observer} had argued "
-            f"for that image at the start of the run. They took the envelope back and laid the two proofs side by side. "
-            f"“Give me your spare calibration frame,” {observer} told {partner}. “If the streak turns with the camera, "
-            f"we still have a view of {inner['name']}. Make the relief crew watch the raw view with us.”",
-            f"The streak turned. {partner} crossed out the joint framing on the handover and drew two exposure boxes "
-            f"for the next watch. That meant one less picture for the {system} atlas and a later breakfast for both of "
-            f"them. When a trainee came to collect the envelope, {observer} handed over the failed frame as well as the "
-            "clean one. The trainee asked to try the calibration on the next pass.",
+            f"A streak crossed the exposure of {near} while {far} came through clean. "
+            f"{observer} stopped the tracking motor on the telescope aimed at {name}.",
+            f"{partner} turned the camera and took a second exposure. The streak turned with it. "
+            f"Beside the rotated streak, {inner['name']} held its place against the stars.",
+            f"They withdrew the spoiled exposure from the {system} atlas. The new pair of prints showed "
+            f"the {inner['bodyType'].lower()} and the {outer['bodyType'].lower()} without a false feature between them.",
         ]
     band = f"the {star['spectralType']} spectrum of {name}" if star["spectralType"] else f"the light from {name}"
     companion = star.get("parentStarName")
-    source = f"light leaking in from {companion}" if companion else "light leaking in around the baffle"
+    source = f"stray light from {companion}" if companion else "light getting past the baffle"
     return [
-        f"The comparison screen showed a bright shoulder in {band}. {observer}, responsible for that night's scan "
-        f"in {system}, had just watched a reference lamp flicker out. {partner} was ready to send the result ashore. "
-        "By morning the team was supposed to give up this instrument to another watch. The question was whether "
-        f"the bright shoulder belonged to the star, or to {source}.",
-        f"{observer} remembered that the previous crew had kept one spare dark frame in its cache. It was old enough to "
-        f"draw an objection from {partner}, who would have to sign the calibration sheet. They agreed to rotate the "
-        "instrument once and take the new frame for comparison. Reporting a delay together would be easier than asking "
-        "the next watch to defend a result they had never seen.",
-        f"The feature shifted with the instrument. {partner} took back the dispatch and booked ten minutes with the "
-        f"next crew. {observer} kept both frames under the same observation number and left the provisional reading "
-        "out of the catalogue. At handover they sat on either side of the trainee who had found the first trace and "
-        "let the trainee show them exactly where it had started.",
+        f"{observer} spotted an extra bright band while measuring {band} in {system}. "
+        f"On that exposure, {source} could look like a feature of the star itself.",
+        f"{partner} rotated the instrument and repeated the exposure. The bright band moved across the detector "
+        "while the star held its position.",
+        f"{observer} laid both frames side by side at the console. Anyone reading the scan could see why "
+        "the extra band had been left off the star's spectrum.",
     ]
 
 
@@ -387,69 +368,43 @@ def system_reconstruction(facts, observer, partner):
     if len(places) > 1:
         first, second = places[:2]
         return [
-            f"Two calls arrived during {observer}’s watch in {system}, {first} on one channel and {second} on the other. "
-            f"A temperature recorder on a box of clinic samples had stopped moving. {partner} had until the end of the "
-            f"watch to tell both laboratories whether to begin processing. The samples had come from patients who "
-            f"would have to lose another day of work if they were called back.",
-            f"{partner} proposed asking for fresh samples while there was still time to book the appointments. "
-            f"{observer} asked {first} for the loading log and {second} for the time stamped by its receiving bench. "
-            "The recorder had stopped before the clinic handed over the box. No one had asked the person who signed "
-            "for it whether the little display was already blank. They called her on the channel and waited while "
-            "she went back to find the paper copy.",
-            f"She had written down the temperature by hand. That was enough for a laboratory on {second} to "
-            f"accept the duplicate set, and the receiving clerk booked a fresh logger for {first}. {observer} "
-            "sent the appointment team the list of people it could stand down. When the station relief came in, "
-            f"{partner} pulled out a chair and asked for five minutes to put the two loading clocks on the same reference.",
+            f"Two calls came into traffic control in {system}, {first} on one channel and {second} on the other. "
+            "Each dispatcher had been promised the same freight crew for a departure that shift.",
+            f"{observer} asked both to read the destination on their copy. {partner} traced the error to a booking "
+            "for the return leg entered alongside the outward departure.",
+            f"At {first} the loaders could close the hold. At {second} the waiting dispatcher had a return time "
+            "and a free berth until the crew came back.",
         ]
     links = facts["connections"]
     outgoing = next((item["name"] for item in links if item["direction"] in ("outbound", "both")), None)
     incoming = next((item["name"] for item in links if item["direction"] in ("inbound", "both")), None)
     if outgoing or incoming:
-        leg = f"the departing watch for {outgoing}" if outgoing else f"an arrival from {incoming}"
-        consequence = f"the outbound crew bound for {outgoing}" if outgoing else f"the local reception watch taking the arrival from {incoming}"
+        leg = f"the departure for {outgoing}" if outgoing else f"the arrival from {incoming}"
         return [
-            f"{observer} was preparing {leg} in {system} when the reference beacon dropped out. The second receiver "
-            f"still showed a trace. It was early enough that {partner} could have waved the bearing through "
-            "and made the watch look punctual. The trace kept falling half a tick behind every time someone "
-            "restarted the first set.",
-            f"{observer} asked for one independent fix. {partner} made the delay call, then pulled the old lead "
-            "out of the cabinet by hand. Someone had marked a crack in its insulation with a strip of tape "
-            "and filed the fault against the spare set. The strip had slid around to the underside. They "
-            "checked the timing against a portable receiver while the line stayed open.",
-            f"The fresh fix went to {consequence}. It had cost a watch slot, and {partner} stayed late to sign out "
-            f"a replacement lead for the next crew. {observer} offered to take the first hour of the relief shift. "
-            "They were still there when the trainee on the next watch pulled the new lead out far enough to check both ends.",
+            f"While plotting {leg} in {system}, {observer} lost the reference beacon. "
+            "The standby receiver still showed a bearing, but its clock lagged behind the main display.",
+            f"{partner} asked the crew to hold while they took an independent fix. A loose receiver lead "
+            "had left the last good bearing frozen on the screen.",
+            f"{observer} read back the fresh bearing for {leg}. The crew could use the route again.",
         ]
     if places:
         place = places[0]
         return [
-            f"{observer} brought the telescope round to {place} just before its scheduled pass over the station at "
-            f"{system}. A member of the evening maintenance crew had asked for a wide view to take home after "
-            f"the shift. {partner} was covering that section of the watch and needed the narrow camera for "
-            "an instrument check. The schedule had left them one pointing.",
-            f"{observer} heard the maintenance crew testing the shutters while {partner} adjusted the focus. "
-            "The watch had used an old strip of sky clear of their window as a reference. They tried tightening "
-            "the check to the reference stars on one side of the field, leaving the other side open. If it held, "
-            "the camera would have enough room for the wide frame while the check ran.",
-            f"The reference held long enough. {partner} kept the check as a separate file and released the wide "
-            f"view to {place} with the watch's timestamp. On the next shift {observer} had to explain why an ordinary "
-            "request from the maintenance team was on the pointing plan. Two of its members came up to show the "
-            "relief crew where on the print they had marked their own station.",
+            f"The approach chart for {place} filled the screen in {system}. {partner} tried to follow the local "
+            "reference marks and found the colony's own label printed across two of them.",
+            f"{observer} moved the label to the margin and asked for the bearing again. "
+            "This time the navigator could point out both marks without enlarging the chart.",
+            f"The copy sent back to {place} kept the approach and its reference stars in the same view.",
         ]
     world = facts["bodies"][0]["name"] if facts["bodies"] else system
     assignment = (f"checking an unconnected jump-point mark in {system}" if facts["chartedOnlyJumpPointCount"]
-                  else f"running an observation of {world}")
+                  else f"taking a position fix for {world}")
     return [
-        f"{observer} was {assignment} when a repair on the ranging set ate the last half of the duty window. "
-        f"{partner} called from the next console. The first run had already gone into the outgoing packet with the "
-        "wrong clock reference, and the copy on the set was the only one carrying both time stamps.",
-        f"Sending it as it stood would give the next watch a neat-looking file with a fix they could not repeat. "
-        f"{observer} stopped the transfer and asked {partner} to call the receiving team. They worked from separate "
-        "clocks, one reading the stamps aloud and one marking a fresh sheet, until they could agree on which "
-        "part of the run deserved to survive.",
-        f"The team in {system} used the corrected segment for a repeat pass and held the rest back. The new run "
-        f"would begin after {observer}’s relief arrived. They stayed long enough to show the relief operator how to "
-        "spot the two clocks drifting apart. The first packet remained in the folder with its cancelled transfer receipt.",
+        f"{observer} was {assignment} when two successive ranges put the target on opposite sides of its marker.",
+        f"{partner} laid the time stamps alongside the raw trace. One receiver had started its clock a beat late. "
+        "They struck out that range and repeated it with the two clocks showing the same time.",
+        f"The chart team in {system} received a position it could check on its next pass and both times needed "
+        "to reproduce the reading.",
     ]
 
 
@@ -484,8 +439,8 @@ def compose_report(*, target, campaign, report_metadata=None, template=None,
                          "requestId": story.get("request_id"), "responseId": story.get("response_id")}
     else:
         story, model = offline_story(evidence), None
-    scene = fiction_paragraphs(story.get("vignette"))
-    if len(scene or ()) < 3:
+    scene = hosted_scene(story.get("vignette"))
+    if not scene:
         scene = offline_reconstruction(evidence)
         if provider == "openai":
             details["fiction"] = "Offline dramatisation from the archived evidence"

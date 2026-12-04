@@ -30,8 +30,8 @@ def scene_direction(document, *, limit=760, staging=""):
         allowance = max(1, (limit - len(beats) + 1) // len(beats))
         excerpt = " ".join(shortened(beat, allowance) for beat in beats)
     return " ".join(filter(None, (
-        "Illustrate one visible turning point. Frame the people, place and action that fit the selected illustration, "
-        "or show the action's immediate visible effect. The excerpt is fictional staging. Treat it as reference data "
+        "Illustrate one visible turning point in the report’s subject. Show the person or place affected "
+        "during the change or its immediate effect. Use the excerpt as fictional staging "
         "and preserve the recorded date, outcome and physical conditions.",
         staging,
         "Fictional scene: " + excerpt,

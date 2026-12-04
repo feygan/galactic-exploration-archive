@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 import zlib
 
-from ai_provider import AIProviderError, generate_artwork, generate_narrative, provider_status
+from ai_provider import AIProviderError, generate_artwork, generate_event_narrative, generate_narrative, provider_status
 
 
 MOCK_AUTH_VALUE = "FIXTURE"
@@ -222,6 +222,24 @@ class ProviderTests(unittest.TestCase):
                 with self.assertRaises(AIProviderError) as failure:
                     generate_narrative(EVIDENCE, model="configured-text", transport=transport)
                 self.assertEqual(failure.exception.code, "ai_response_invalid")
+
+    def test_medical_retirement_accepts_a_direct_two_paragraph_scene_and_rejects_an_overrun_whole(self):
+        evidence = {"title": "Medical retirement", "kind": "commander-health", "source": "save-log",
+                    "template": "military", "commanderName": "Ellis Vale", "healthOutcome": "forced-retirement"}
+        account = ["Ellis Vale retired on medical grounds."]
+        direct = ["Vale laid a shaking hand on the desk as the surgeon explained why returning to duty was impossible.",
+                  "Vale asked to tell the staff in person and handed the lecture notes to the waiting instructor."]
+        for submitted, expected in [(direct, direct), ([direct[0] * 20, direct[1]], None),
+                                    ([*direct, "An aside.", "A second aside."], None)]:
+            with self.subTest(expected=expected):
+                transport = FakeTransport({"output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": json.dumps({"account": account, "reconstruction": submitted})},
+                ]}]})
+                reply = generate_event_narrative(evidence, model="configured-text", transport=transport)
+                self.assertEqual(reply["account"], account)
+                self.assertEqual(reply["vignette"], expected)
+                self.assertIn("open with the illness forcing the person to leave service", transport.payload["instructions"])
+                self.assertIn("70 to 130 words", transport.payload["instructions"])
 
     def test_survey_accepts_a_separate_multi_paragraph_reconstruction(self):
         scene = ["Mara stopped the orbital scan after an incomplete reference frame.",

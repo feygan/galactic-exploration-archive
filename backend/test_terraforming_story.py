@@ -41,13 +41,13 @@ class TerraformingStoryTests(unittest.TestCase):
         self.assertEqual(fictional, sections[-1:])
         self.assertEqual(fictional[0]["title"], "Dramatised reconstruction")
         scene = fictional[0]["paragraphs"]
-        self.assertEqual(len(scene), 4)
-        self.assertGreater(sum(len(line.split()) for line in scene), 170)
+        self.assertEqual(len(scene), 3)
+        self.assertLessEqual(sum(len(line.split()) for line in scene), 130)
         self.assertIn("Cinder", scene[0])
-        self.assertIn("Aether-fed radar buoys", scene[1])
+        self.assertIn("add water vapour", scene[1])
         self.assertIn("condensation", scene[1])
         self.assertIn("add aestusium", scene[2])
-        self.assertIn("incoming officer", scene[3])
+        self.assertIn("incoming officer", scene[2])
         orders = next(part["paragraphs"] for part in sections if part["title"] == "Aurora terraforming orders")
         for value in ("Add Water vapour", "Maximum Atm 0.01234567 atm", "switch manually at 28%", "15.5 game years"):
             self.assertIn(value, orders[0])

@@ -9,33 +9,33 @@ def choice_key(evidence, direction):
 
 ACADEMY_EXERCISES = {
     "military": (
-        ("A cadet sent a relief crew to a berth indicated on the previous shift's chart. The training console showed their empty shuttle at the wrong door while the pilot's spare air ticked away.",
-         "asked the cadet to keep the last instruction on the screen, seek a distinct berth confirmation and relay the correction to every watch. The investigating team had to explain why three people had trusted the same old chart.",
-         "The corrected berth call reached the next watch a full minute sooner. The cadet who had sent the original shuttle now wrote the exercise for the next class."),
-        ("In a fleet exercise, a junior watchkeeper read a training order aloud just as a second order arrived with an identical call sign. Half the class moved markers and half waited, leaving their simulated convoy without a clear escort.",
-         "held the clock while the watchkeeper checked who had actually received each order. They made the class rebuild the next call together, using every station that had missed the correction.",
-         "On the replay, the quiet cadet on the far console caught the discrepancy first. The exercise record ended with their name against the instruction that brought the convoy back together."),
+        ("a cadet sent the practice shuttle to an empty berth. The pilot was reading today's chart. The cadet still had yesterday's on the console.",
+         "froze the exercise before the shuttle docked. The cadet called the pilot and asked for the berth marking visible through the window.",
+         "They found each other on the new chart. The cadet gave the corrected approach and landed the shuttle on the second attempt."),
+        ("two cadets answered the same call sign during a convoy exercise. Both moved their escorts to the lead ship, leaving the rear of the convoy bare.",
+         "stopped the clock and asked each cadet to point out the ship they believed they were escorting. The two fingers landed on the same marker.",
+         "The cadets agreed distinct calls and put one escort back at the rear. This time each could hear which of them the convoy needed."),
     ),
     "science": (
-        ("Two cadets arguing over the same rock sample got different results because one had warmed it under the bench lamp. Their tutor reached to erase the run before the visitors came in.",
-         "asked the students to save both readings and demonstrate why the results differed. One cadet had to describe the heating mistake in front of the class while the other checked the new control.",
-         "When the visiting class arrived, the failed reading was still on the board. Both cadets could explain the discrepancy, and the next group received a cold reference sample with clear handling notes."),
-        ("The students had promised an afternoon demonstration with a remote survey instrument. Ten minutes before the audience arrived, a trainee realised that the demonstration image came from an older calibration run.",
-         "put the decision back to the trainee who had found the error. They brought the audience to the bench, showed the faulty calibration and asked a visitor to witness the next reading.",
-         "The live image took longer to arrive than the polished version. The visitors stayed to watch it sharpen, and the trainee saved the timestamp beside the first frame."),
+        ("two cadets tested halves of the same sample and got different readings. One half had spent the morning beneath the bench lamp.",
+         "asked them to measure the temperatures before touching the instrument. One cadet moved the lamp and waited for the warmer half to cool.",
+         "The readings agreed on the second run. The cadets kept the first results beside them, with the sample temperatures written underneath."),
+        ("a trainee recognised the image at a survey demonstration. It was yesterday's calibration frame. The live instrument had yet to send a picture.",
+         "handed the controls to the trainee, who turned the instrument towards a visitor raising one hand.",
+         "For a moment the old landscape stayed on the screen. Then the hand appeared. The audience had seen exactly how long a live observation took to arrive."),
     ),
     "civic": (
-        ("Two cadets were given the same exercise in assigning temporary accommodation. One could house everyone on paper because the schedule booked two groups into the same wheelchair-accessible lift during the first arrival window.",
-         "asked the class to rerun the allocation with a resident present at the desk. When the resident explained the cost of a second journey, the cadets moved a whole group together and freed staff time to meet them.",
-         "Their final schedule housed fewer people on the first shift. By evening it had housed every person who could actually make the journey, and the resident agreed to review the next intake too."),
-        ("At a training hearing, cadets were ready to approve a service timetable based on the average number of passengers. A volunteer night worker asked them to read the last departure aloud.",
-         "gave the panel five minutes to find a workable connection for that passenger. They brought the driver into the discussion and settled on a trial stop that one shift could cover.",
-         "When the exercise ended, the cadet who had written the first timetable asked the night worker to come back for the review. The revised departure time had already drawn two other names onto the passenger list."),
+        ("the housing exercise placed two arriving families in their rooms by noon. The timetable sent both through the same accessible lift on its last trip.",
+         "asked the cadets to walk the journey with the resident advising the class. At the lift door she showed them how much room her chair took.",
+         "They booked a second trip and moved one family's arrival time. Both families now had appointments they could actually keep."),
+        ("cadets had almost approved a trial bus timetable when a night worker pointed out the last departure. It left five minutes before her shift ended.",
+         "gave the cadets the driver's roster. They found five minutes of waiting time at an empty terminal and moved that wait to the factory stop.",
+         "The night worker traced her trip home across the board. The connection held and the driver's shift still ended on time."),
     ),
     None: (
-        ("An instructor put a broken training relay on the bench and asked two students to explain the failure. One blamed the relay until a quieter student noticed it had failed only when a second station was brought online.",
-         "asked the students to swap roles and repeat the test in front of the waiting class. The first student had to chart when each connection was made while the second operated the console.",
-         "Their joint diagram gave the next class a test it could repeat. The first student stayed afterward to add the point at which they had stopped listening to their partner."),
+        ("a training relay cut out only when a second station joined the exercise. The first student at the bench was ready to discard it.",
+         "asked the second student to bring the station online while the first watched the connections. Its lead pulled a loose plug sideways.",
+         "They reseated the plug and switched both stations on. The relay held, and both students could reproduce the fault for the class."),
     ),
 }
 
@@ -47,154 +47,141 @@ def academy_scene(evidence, preset):
     preposition = "on" if body else "in"
     opening = f"At {academy}" + (f" {preposition} {location}" if location and location.casefold() not in academy.casefold() else "")
     cast = (evidence.get("auroraCommandant") or {}).get("name") or "The training supervisor"
-    exercise = variant(choice_key(evidence, preset["reportTheme"]), ACADEMY_EXERCISES.get(
-        evidence.get("academyType"), ACADEMY_EXERCISES[None]), salt="academy-exercise")
-    problem, decision, result = exercise
-    return [f"{opening}, the afternoon exercise went off schedule. {problem}", f"{cast} {decision}", result]
+    exercises = ACADEMY_EXERCISES.get(evidence.get("academyType"), ACADEMY_EXERCISES[None])
+    problem, decision, result = variant(choice_key(evidence, preset["reportTheme"]), exercises, salt="academy-exercise")
+    return [f"{opening}, {problem}", f"{cast} {decision}", result]
 
 
 COLONY_PROBLEMS = {
     "extraction": (
-        "A loader operator stopped a production run when a maintenance inspection found the feed gate closing against a bent guide. The next ore load was already queued outside.",
-        "sent the waiting load to be held separately and gave the fitter the next access slot. A haulage dispatcher had to tell a waiting crew why their shift would now finish with one fewer trip.",
-        "The first load through the adjusted gate fed steadily enough for the operator to stay on the controls instead of watching the alarm. The dispatcher promised the waiting crew the first slot on the next shift.",
+        ("the operator stopped the ore feed when a bent guide caught the gate halfway shut. A second load was already tipping towards it.",
+         "gave the fitter time to straighten the guide and told the loader to hold the second load in its bucket.",
+         "The empty gate swung cleanly on the test. The operator waved the loader forward and fed the waiting ore through without spilling it."),
+        ("the ore scales read a full bucket while the bucket still hung empty. Packed grit had jammed the scale arm against its stop.",
+         "held the next dispatch while the crew cleared the arm and weighed a known test load.",
+         "The pointer stopped on the right mark. The dispatcher accepted the next load and set aside the suspect weight for a second check."),
     ),
     "manufacturing": (
-        "A downstream fitter returned a pallet of finished parts. They passed the factory gauge one by one, but the batch seized as soon as it was fitted as a set.",
-        "gave the fitter and the outgoing line crew the last test slot together. They found that wear in a fixture left every new piece just close enough to the same limit to fail in combination.",
-        "The plant stopped the next dispatch long enough to keep two batches separate. The fitter left a working assembly on the bench, and the incoming crew used it as their first check.",
+        ("a fitter returned a batch of parts that passed the factory gauge separately but jammed when assembled together.",
+         "kept the dispatch at the bench while the fitter built a set from an earlier batch. Side by side, the assemblies showed where the worn jig had shifted each hole.",
+         "The line crew reset the jig and used the good assembly to check the next set before packing it."),
+        ("the first part out of a new jig fitted perfectly. The second wouldn't sit flat. A thin shaving had lodged under the locating pin.",
+         "asked the operator to lift the pin and try the second part again before anyone cut a replacement.",
+         "It settled squarely into the jig. The operator placed the shaving beside the gauge for the incoming shift to see."),
     ),
     "terraforming": (
-        "An operator noticed that two instruments covering the same shift disagreed just when a long scheduled run was due to start. A recent instrument service had changed which readings the station used as its comparison.",
-        "released the operators from the planned start and asked them to repeat the reading with a second instrument. The delay cost the next crew its booked window, so the crews arranged the check together.",
-        "The independent reading came through before the shift ended. The waiting crew kept its place in the queue, and the supervisor added a comparison to the next handover.",
+        ("two instruments gave different readings just as the plant crew were preparing to start a run.",
+         "held the start while an operator compared each instrument with the same reference. One was still displaying the offset from its last service.",
+         "Once the operator cleared the offset, both readings agreed. The plant crew could set the controls from a measurement they had checked."),
+        ("a plant operator saw a reading hold steady even as the test signal changed. The display was showing the last saved value.",
+         "held the next run while the operator switched to a live feed and asked a colleague to change the test signal again.",
+         "The display moved with it. The crew restored the normal feed and wrote down the first fresh reading before starting work."),
     ),
     "fuel": (
-        "The bay crew caught a mismatched cargo seal just before a fuel shipment was due to go out. The delivery manifest had been copied from the previous shift and pointed to the wrong load.",
-        "called the receiving crew before the vehicle moved and arranged a joint seal check. An operator took personal responsibility for the delayed handover so the next shift would have somebody to contact.",
-        "The right vehicle left late with a manifest both crews had checked. The dispatcher removed the old template and left a link to the signed load, so the error could not repeat on the following trip.",
+        ("a fuel tanker was ready to leave when the loader noticed its seal number belonged to yesterday's manifest.",
+         "asked the receiving crew to read back their booking while the driver read the number stamped on the seal.",
+         "The loader found the correct entry one line lower. The driver took the corrected manifest, and the receiving crew knew which tanker to admit."),
+        ("a tank gauge still showed a delivery in progress after the driver had disconnected. Nobody could sign for the quantity on that display.",
+         "called the driver back to witness a local reading. Together they found the remote gauge had stopped updating.",
+         "The clerk signed for the measured delivery. The receiving crew marked the faulty gauge and read the next load at the tank."),
     ),
     "shipbuilding": (
-        "A yard supervisor lost an afternoon repair slot when a replacement fitting arrived drilled to the drawing before the last revision. A service crew was already standing by to take the repaired hull back.",
-        "called the service crew to the bench. They agreed to use their standby time to check access for the revised fitting while a yard fitter prepared a fresh replacement.",
-        "The hull missed its original release. The service crew gained enough time to practice reaching the joint without stripping the neighbouring compartment, a change they carried into their next inspection.",
+        ("a hull fitting arrived with its holes drilled to an earlier drawing. A waiting service crew could see daylight through the edge where it should have sat flush.",
+         "gave the service crew the revised template while a yard fitter prepared the replacement. They checked the template against the hull before the new fitting was drilled.",
+         "The replacement sat flush on its first trial. The old fitting went back to stores with its drawing revision marked."),
+        ("a fitter could reach a joint while the hull panel lay on the bench. With the panel upright in its frame, the neighbouring bracket blocked the tool.",
+         "called the installation crew to try the sequence on the frame. They fitted the joint first and brought the bracket into place afterwards.",
+         "The crew tightened both from the bench side. Their foreman marked the assembly order on the panel before it went to the hull."),
     ),
     "logistics": (
-        "The shift dispatcher discovered that a late freight booking had taken the handling slot reserved for a returning service crew. The same trolley had been promised to both.",
-        "asked the dispatcher to split the handover by changing where each load was collected. The returning crew offered two people for the move, so the freight could be checked before its next departure.",
-        "By the end of the shift the service crew had its space back. The freight clerk kept the revised loading sketch for the next dispatcher when a similar conflict appeared.",
+        ("a returning service crew found their trolley booked to a freight consignment. Their own equipment was too heavy to carry off by hand.",
+         "asked the dispatcher to bring the freight to the service bay. The crew could unload its kit and take the waiting consignment on the same trolley.",
+         "The freight left on its booked trip. The service crew got its equipment ashore without waiting another shift."),
+        ("two crates with identical routing labels reached the same bay. Only one was due on the departing carrier.",
+         "held the loading trolley while the receiving clerk called out the serial number on the booking. The driver rolled both crates far enough to read the plates.",
+         "The clerk sent the matching crate up the ramp and put the other back in the bay for relabelling."),
     ),
 }
 
 
 def colony_scene(evidence, creative, style):
     name = evidence["name"]
-    facilities = [row for row in (evidence.get("facilities") or ()) if (row.get("amount") or 0) > 0]
+    facilities = [row for row in evidence.get("facilities") or () if (row.get("amount") or 0) > 0]
     focused = [(row, role) for row in facilities for role in row.get("roles") or () if role in COLONY_PROBLEMS]
     seed = choice_key(evidence, (creative.get("theme"), style))
     governor = evidence.get("governor") or "The shift lead"
     if focused:
         facility, role = variant(seed, focused, salt="colony-installation")
-        problem, decision, result = COLONY_PROBLEMS[role]
-        crew = "a visiting crew" if evidence.get("populationMillions") == 0 else "the incoming shift"
-        if not variant(seed, (True, False), salt="colony-work"):
-            return [
-                f"At {name}, {crew} reached {facility['name']} carrying a replacement case. "
-                "The old part had been disconnected before anyone tried the new one. The new case had travelled from stores with its packing diagram, but one of the brackets drawn on the page had never been put in the case.",
-                f"{governor} asked the person who had collected the kit to call the stores clerk directly. The outgoing worker could still refit the old part if the next operation needed the installation. The clerk offered to carry the correct bracket out in person so both workers could check it together.",
-                "The old part went back in long enough for the waiting crew to finish its work. Before either worker left, they fitted the actual bracket against the drawing and signed the kit back with the missing piece marked in red.",
-            ]
-        return [f"At {name}, {crew} got an unexpected call from {facility['name']}. {problem}", f"{governor} {decision}", result]
+        problem, decision, result = variant(seed, COLONY_PROBLEMS[role], salt="colony-work")
+        if evidence.get("populationMillions") == 0:
+            opening = f"During a service visit to {name}'s {facility['name']}"
+        else:
+            opening = f"At {name}'s {facility['name']}"
+        return [f"{opening}, {problem}", f"{governor} {decision}", result]
 
     site = evidence.get("bodyName") or evidence.get("systemName")
     where = f"{name} ({site})" if site and site not in name else name
     if evidence.get("populationMillions") == 0:
         return [
-            f"The visiting service crew brought one work kit to {where}. A booking error had paired a full maintenance visit "
-            "with a short inspection window, and their only prepared spare would have stayed behind after the crew left.",
-            f"{governor} asked the visiting crew to finish the inspection first. They could bring the kit back if the measurements "
-            "called for it. One crew member stayed at the hatch to call the readings back to the ship as they were taken.",
-            "The spare travelled home with them. The next crew received a list of measurements for this site rather than a generic "
-            "work order, so they could spend their visit on the one place the readings had pointed to.",
+            f"The visiting crew at {where} had one spare and time for a single inspection. The work order gave two different sizes for the joint.",
+            f"{governor} asked the fitter to measure it before opening the sealed spare. Its label gave the larger size. The joint took the smaller.",
+            "The fitter took the sealed spare back aboard. The next visit could bring the right part without wasting a second journey.",
         ]
     return variant(seed, (
-        [
-            f"At {where}, two arrivals turned up with the same booking slip. One had waited through an entire connecting shift "
-            "with a case of equipment that needed a particular lifting point.",
-            f"{governor} checked which arrival could unload by hand and cleared the equipment case through first. The other crew "
-            "volunteered to move its hand cargo so both parties could make the last departure.",
-            "The second crew elected to keep the shared transfer time for the next visit. They already knew who would be "
-            "waiting on the other end, and they asked the dispatcher to give the new booking both names.",
-        ],
-        [
-            f"A visiting technician checked in at {where} for a short inspection. The part they had brought with them was the "
-            "right one to replace, but their notes listed the previous crew's measurement as a reading from the new part.",
-            f"{governor} asked the technician and the outgoing watch to compare the two labels before the spare went into service. "
-            "They repeated the reading with both people watching and confirmed that the spare could go back into stores.",
-            "The next technician arrived to find two dated entries and an exact repeat test. The outgoing watch had agreed to "
-            "answer questions directly, so nobody had to decide again which measurement the old note meant.",
-        ],
+        [f"At {where}, two crews arrived with the same booking for the loading bay. One had a case that only the bay hoist could lift.",
+         f"{governor} asked the other crew to unload by hand through the side door while the hoist lifted the case.",
+         "Both crews cleared the bay before the next arrival. The driver carrying the heavy case had no need to take it back for another trip."],
+        [f"A visiting technician at {where} was about to fit a spare on the strength of a reading copied from the last visit. The date beside it was wrong.",
+         f"{governor} called the outgoing technician to repeat the measurement with the visitor watching.",
+         "The reading fell inside the working range. They dated the new result together and sent the unused spare back to stores."],
     ), salt="colony-daily-work")
 
 
 COMMANDER_WORK = {
     "naval": (
-        "During a relief watch a junior officer noticed that a contact had drifted from the track on the handover sheet. The old watch had copied its last accepted position after a delayed update.",
-        "ordered the incoming watch to request a second observation and asked the outgoing operator to stay at the console through the check. That meant explaining to the rest of the station why the relief was running late.",
-        "The revised position reached the next watch as a report with a time and a witness. The officer who had first raised the discrepancy asked to carry that practice over to the rest of the handover.",
+        ("a junior officer pointed out a contact where the handover plot showed empty space. An old position had been carried forward.",
+         "kept both watches at the console and asked for a fresh observation. The new fix appeared under the junior officer's finger.",
+         "The officer who had passed on the old position called the correction to the relief crew himself."),
+        ("a rating stopped a berth drill when a stiff coupling refused to release. The tool in the relief kit was for a smaller fitting.",
+         "held the exercise there and sent the rating with the coupling number to collect the matching tool.",
+         "It released on the first turn. The rating checked the size stamped on the spare before putting it back in the relief kit."),
     ),
     "ground": (
-        "A junior officer returned from a relief exercise with a crew listed as present that had never reached the rendezvous. The briefing sheet had given both crews the same arrival slot.",
-        "called the missing crew before restarting the exercise and asked its leader to give the group a route and an independently checked arrival point. The crew that had already arrived volunteered the spare time to practice a clean handover.",
-        "When the exercise resumed, the relief crews found each other without waiting for their instructor. The officer who had made the first count used the new handover method the next day.",
+        ("two relief teams reported ready for an exercise, but only one reached the rendezvous. Both meeting points were marked with the same number.",
+         "called the missing team's leader and asked what they could see. A loading ramp put them at the other end of the yard.",
+         "The two leaders met at the ramp and walked back together. Each could point out the correct meeting place before the relief began."),
+        ("a practice stretcher jammed at the last turn of an evacuation drill. A cart took up just enough space to stop the bearers getting round.",
+         "halted the following team while the bearers tried the side passage with the stretcher still loaded.",
+         "They cleared the turn together. The next team followed them through without lifting the stretcher on edge."),
     ),
     "scientist": (
-        "A colleague had pencilled a neat conclusion onto a run sheet only to find that the reference reading had come from an earlier test. It was already near the deadline for the next team to set up its work.",
-        "put both readings on the same bench and invited the next team to witness a replacement test. The result was late, and the colleague who had spotted the bad reference helped draft the revised instructions.",
-        "The incoming team caught the same error in a second work order the following morning. They called the colleague directly and waited for the fresh reference before committing another afternoon to the trial.",
+        ("a colleague had nearly signed off a measurement against yesterday's reference. The apparatus had been reset since then.",
+         "put the original result aside and ran a fresh reference with the colleague at the bench.",
+         "The apparent difference disappeared. The colleague withdrew the claim and kept both readings to show why."),
+        ("a probe showed power throughout a trial, but the recording stopped halfway through. A colleague wanted to interpret the silent stretch as a finding.",
+         "repeated the last setting while the colleague watched the recorder itself. Its counter stalled again although the probe stayed powered.",
+         "They kept the first half of the trace and marked the gap as missing data. Nobody had to guess what happened inside it."),
     ),
     "administrator": (
-        "Two staffing requests claimed the same qualified relief team because a previous departure and an amended start had been filed separately. One service could stay open an hour longer if someone answered for the delay.",
-        "asked the requests' authors to speak to each other and gave them time to arrange a staggered start. The only permitted change was the one both services could guarantee to the people waiting for help.",
-        "The relief team got a single handover, signed by both offices. The two coordinators used each other's names the next time they negotiated the same scarce cover.",
+        ("two service desks had been promised the same relief worker. A queue was already forming at one of them.",
+         "brought both supervisors to the desks. One could cover the first hour in person if the relief worker took over before the next appointments.",
+         "The worker received one timetable. Both queues had someone behind the desk when their appointments began."),
+        ("a care worker arrived with two clients due at separate desks at the same time. Both needed her help through the interview.",
+         "asked the second desk to hold its slot while the worker accompanied the first client. A clerk brought the second client's papers over.",
+         "The worker took both clients home after their interviews. Neither had to make the journey again to finish the paperwork."),
     ),
     "academy": (
-        "A trainee reported that an assessment had been completed on equipment they had never actually used. A copied class roster gave every group the same training slot.",
-        "split the students into two real sessions and asked the trainee to show exactly where the false result had entered the assessment. The other students spent longer waiting and saw their colleague explain why.",
-        "The trainee was first to demonstrate the setup at the second session. The instructor saved their corrected roster as the basis for the next intake.",
+        ("a cadet appeared on the pass list for a practical examination they had never taken. Two classes shared the same slot on the copied roster.",
+         "called the cadet to the bench and watched them set up the equipment. The first attempt stalled at a step they had only seen from the gallery.",
+         "The instructor took them through it. On the second attempt the cadet could perform the check that had already been credited to them."),
+        ("a cadet found that the demonstration instrument was broken. A second class was waiting outside to use the same bench.",
+         "asked the cadet to reproduce the fault while an instructor brought the spare to the bench.",
+         "The cadet showed the next class exactly where the reading stuck. The students tried the same step on the spare and saw the difference."),
     ),
     "other": (
-        "A colleague brought in two versions of a work order with the same initials and different destinations. The outgoing team was about to send the second version onward as a correction.",
-        "asked the colleague to keep both copies and ring the receiving team while they could still wait. Together they identified the version the receiving team was prepared to take and cancelled the other one.",
-        "The next transmission named the person at each end. The colleague had started the shift afraid of stopping a handover, and ended it teaching the next team when to make that call.",
-    ),
-}
-
-COMMANDER_SECOND_SHIFT = {
-    "naval": (
-        "A junior rating reached a training berth with a stiff coupling that should have been changed before the drill. Their relief arrived carrying a kit prepared for a different fitting.",
-        "took their own station out of the drill and put the two ratings together on the coupling. They had to explain the delay on the same channel as the other crews, who were already waiting outside.",
-        "The two ratings changed the exercise briefing before the next deck took over. The younger one, who had planned to let the relief discover the bad kit alone, stayed to demonstrate its replacement.",
-    ),
-    "ground": (
-        "A relief crew wheeled its practice stretcher through the planned lane and discovered that a cart left by the previous exercise filled the last turn. The team behind them was already following the same route.",
-        "took that crew off the lane before the second team reached it. The two crew leaders walked the detour together and put the waiting team in charge of testing the cleared direction.",
-        "After the drill the first crew stayed to guide the next arrival through the turn. They could show the problem from the stretcher handles instead of describing it from a map.",
-    ),
-    "scientist": (
-        "A visiting researcher left a probe running through a handover. The power indicator and the machine's progress reading disagreed, and the next user had an appointment they could no longer both keep.",
-        "offered to give up the next reserved block and asked the two users to compare the live readout while the instrument was still running. The visitor could watch the failure reproduce before the equipment went off-line.",
-        "The next user left with enough time for a shorter run. They also had a witnessed fault to share with the following team, which mattered more than the clean timetable everyone had planned.",
-    ),
-    "administrator": (
-        "A service clerk was about to break up a short-term care intake across two locations when one carer arrived at the door. Their own cover had ended early, and the first group still had nobody to meet it.",
-        "asked the receiving team which people it could see together. They borrowed one block of staff time from the second desk and went down with the carer to explain which appointments could still go ahead.",
-        "By the end of the block, the two desks had agreed to share one reception slot for the next intake. The carer who had come to object offered to help test the arrangement.",
-    ),
-    "academy": (
-        "A cadet found out during a teaching demonstration that the broken instrument on the bench was the spare intended for a second class. The first class wanted to finish quickly and send it on as it was.",
-        "asked the first cadet to stop the demonstration at the point where the fault became visible. Half the class fetched the spare bench and half rehearsed how they would describe the failure to the people who would arrive next.",
-        "The next class arrived to a working bench and a real problem to investigate. The cadet chose to stay and explain the fault in person, the way the instructor had explained the interruption to them.",
+        ("two work orders bore the same initials and gave different destinations. The outgoing team had the freight ready to move.",
+         "rang the receiving team and asked one of them to read back the booking while the loader waited.",
+         "The loader turned the crate to the right bay. The wrong destination was crossed out before the next team could pick it up."),
     ),
 }
 
@@ -204,54 +191,75 @@ def commander_scene(evidence, preset):
     posting = evidence.get("assignment") if evidence.get("assigned") is not False else None
     if posting and posting.casefold().startswith("unassigned"):
         posting = None
-    previous = evidence.get("status") in ("retired", "deceased")
-    site = (evidence.get("governorPosting") or {}).get("bodyName")
-    branch = evidence.get("branch")
     theme = preset.get("reportTheme")
+    status = evidence.get("status")
+    if status in ("retired", "deceased") and theme != "education-and-origins" and (not posting or theme == "service-transition"):
+        object_name = {"naval": "plotting kit", "ground": "field notebook",
+                       "scientist": "sample lens", "administrator": "appointment book"}.get(evidence.get("branch"), "workbook")
+        if status == "deceased":
+            return [
+                f"After {name} died, a former colleague brought a pair of photographs to the memorial. One was a formal portrait. "
+                f"In the other, {name} leaned over a desk to lend a junior colleague a hand.",
+                f"The junior colleague recognised the {object_name} in the picture. She told the gathering about the first time "
+                f"{name} had lent it to her and stayed to help her learn the job.",
+                f"She put the second photograph beside the portrait. The people who had never met {name} could now pick out "
+                "the younger face, and knew why its owner had come.",
+            ]
+        return [
+            f"When {name} retired, a former colleague brought the {object_name} they had used on their first shift together. "
+            "He meant it as a farewell gift. He was still using it himself.",
+            f"{name} turned it over. The colleague's initials, scratched there when he was new, were still legible. "
+            "‘You've got another shift tomorrow. Take it with you.’",
+            "He took it back. At work the next morning he set it in the usual spot, this time on his side of the desk.",
+        ]
     if not posting or theme == "education-and-origins":
         school = evidence.get("education")
         world = evidence.get("graduationWorld")
-        key = choice_key(evidence, theme)
-        basis = (f"In a training exercise at {school}" if school else "During a training exercise")
+        where = f" at {school}" if school else ""
         if world and (not school or world not in school):
-            basis += f" on {world}"
-        first = (
-            "The class could get the right reading with the wrong setup because everyone was copying an earlier class's result.",
-            "asked their partner to leave the readout uncovered while they moved the sensor. The two of them lost their next turn because they could now see the reading did not change at all.",
-            "The tutor let them demonstrate the failure once the rest of the class had finished. The partner who had been embarrassed at the delay took the lead when it came to showing the others where to look.",
-        )
-        issue, judgement, outcome = variant(key, (first, COMMANDER_WORK["other"]), salt="commander-training")
-        return [f"{basis}, {name} shared a station with another student. {issue}", f"{name} {judgement}", outcome]
-    location = f" on {site}" if site and site.casefold() not in posting.casefold() else ""
-    key = "academy" if "academy" in posting.casefold() or "commandant" in posting.casefold() else branch
-    primary = COMMANDER_WORK.get(key, COMMANDER_WORK["other"])
-    alternate = COMMANDER_SECOND_SHIFT.get(key)
-    seed = choice_key(evidence, (posting, theme))
-    issue, judgement, outcome = variant(seed, (primary, alternate), salt="commander-shift") if alternate else primary
-    frame = f"Earlier in {name}'s service, " if previous else ""
-    field = evidence.get("specialty") if theme == "specialist-practice" or branch == "scientist" else None
-    focus = f" The work drew on {name}'s experience in {field}." if field else ""
-    lead = "a" if previous else "A"
-    return [f"{frame}{lead} handover at the posting listed as {posting}{location} was already running long.{focus} {issue}",
-            f"{name} {judgement}", outcome]
+            where += f" on {world}"
+        return variant(choice_key(evidence, theme), (
+            [f"During a training exercise{where}, {name} moved a sensor across the bench. The reading stayed exactly where the instructor said it should be, even with the sensor disconnected.",
+             f"{name} asked a partner to switch from the saved trace to the live one and moved the sensor again.",
+             "This time the line fell away when the plug came out. The pair repeated the exercise and handed in a reading they could reproduce."],
+            [f"During a training exercise{where}, {name} and a partner were given the same delivery to route. Their instructions sent it to different rooms.",
+             f"{name} held the package while the partner called the receiving desk. One of the slips still carried the previous class's destination.",
+             "They delivered it together. The tutor asked which slip had given it away, and the partner could point to the old room number."],
+        ), salt="commander-training")
+
+    site = (evidence.get("governorPosting") or {}).get("bodyName")
+    role, _, target = posting.partition(": ")
+    branch = "academy" if "academy" in posting.casefold() or "commandant" in posting.casefold() else evidence.get("branch")
+    issue, judgement, outcome = variant(choice_key(evidence, (posting, theme)),
+                                         COMMANDER_WORK.get(branch, COMMANDER_WORK["other"]), salt="commander-shift")
+    if role.casefold() == "naval command":
+        duty = "in naval command" + (f" with {target}" if target else "")
+    elif role.casefold() == "assignment recorded":
+        duty = "on duty"
+    else:
+        duty = f"serving as {role.lower()}"
+        if target:
+            link = "on" if branch == "academy" else "for"
+            duty += f" {link} {target}"
+    if site and site.casefold() not in posting.casefold():
+        duty += f" on {site}"
+    if branch == "scientist" and not target and (specialty := evidence.get("specialty")):
+        duty += f" in {specialty}"
+    period = "earlier posting" if evidence.get("status") in ("retired", "deceased") else "time"
+    return [f"During {name}'s {period} {duty}, {issue}", f"{name} {judgement}", outcome]
+
 
 
 SECTOR_PROBLEMS = (
-    (
-        "asked for a replacement service crew after a missed transport handover. The crew on the first booking had gone to the headquarters berth while its equipment waited at the receiving end.",
-        "brought the two dispatchers onto the same call and gave them one clear handover. That meant freeing the next transport slot and telling a team that had already prepared for it exactly how long it would have to wait.",
-        "The service crew left together with its equipment on the revised booking. At the next coordination call, both dispatchers read the departure instructions back to each other before either one cleared its dock.",
-    ),
-    (
-        "had a delayed replacement part and asked the district office to carry it as priority freight. Another crew had already claimed the same outgoing slot with a full manifest.",
-        "asked the receiving clerk to explain how long their site could manage and offered the rear hold on a later departure. The crew in the first slot agreed to meet the later transport, so the part would only need to change hands once.",
-        "The receiving clerk made the handover just before going off shift. They rang the district office from the box, so the person who had held the booking open heard the delivery confirmed before packing up.",
-    ),
-    (
-        "sent two incompatible shift schedules for an incoming inspection team. One assumed a single representative could meet the team through two separate handovers.",
-        "asked the representative which meeting they most needed to attend and gave the other handover to a local aide. The two crews explained their access constraints together, rather than sending another pair of calendars to headquarters.",
-        "The aide took the second call with the inspection team. That gave the local representative enough time to settle the first handover and left someone at the site who could answer the team's questions the following day.",
-    ),
+    ("asked for a second transport. The first had left the service crew at one berth and its tool cases at another.",
+     "put both dispatchers on the same call. One could send the cases across the yard while the other held the crew's departure.",
+     "The driver counted the cases aboard with the crew watching. They left on their original transport after all."),
+    ("needed a replacement part by the end of the shift. The scheduled freight carrier had already filled its hold.",
+     "called the receiving clerk. A later service could still make the deadline if someone met it at the berth instead of waiting for routine unloading.",
+     "The clerk met the carrier and took the part straight to the waiting crew. It reached their bench before they went off duty."),
+    ("had one local representative booked for two inspection visits at the same hour. Each team needed someone to open the site.",
+     "asked the representative which visit needed their technical advice. An aide collected the keys for the other.",
+     "Both teams found someone at the door. The representative stayed through the inspection that needed their knowledge."),
 )
 
 
@@ -264,9 +272,6 @@ def sector_scene(evidence, preset):
                                if colony.get("name") and colony["name"] != hq.get("name")))
     seed = choice_key(evidence, preset["reportTheme"])
     destination = variant(seed, sites, salt="sector-member") if sites else hq.get("name")
-    caller = f"A coordinator at {destination}" if destination else "The coordinator of a local service crew"
+    caller = f"the coordinator at {destination}" if destination else "the local coordinator"
     setback, action, result = variant(seed, SECTOR_PROBLEMS, salt="sector-case")
-    roles = [row["label"] for row in evidence.get("roles") or () if row.get("label")]
-    meeting = f" A regional call on {variant(seed, roles, salt='sector-role').lower()} was due to start." if roles else ""
-    return [f"At {desk}, the shift had just changed.{meeting} {caller} {setback}",
-            f"{governor} {action}", result]
+    return [f"On a call to {desk}, {caller} {setback}", f"{governor} {action}", result]

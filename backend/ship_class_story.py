@@ -67,61 +67,48 @@ def offline_reconstruction(evidence, choices):
     hull = variant({"class": name, "date": evidence["snapshotDate"]}, hulls, salt="roster") if hulls else None
     if hull:
         where = f" in {hull['systemName']}" if hull["systemName"] else ""
-        context = f" They had asked a watch on {hull['name']}{where} to follow the demonstration."
+        crew = f"A watchkeeper from {hull['name']}{where}"
     else:
-        context = " They had invited the crew who would have to use the design material."
+        crew = "A watchkeeper at the design review"
     if design.get("obsolete"):
-        asset = f" for the {fitting['name']}" if fitting else " for the equipment they were discussing"
+        asset = f" for the {fitting['name']}" if fitting else ""
         return [
-            f"The class librarian brought the {name} drawings back to her desk after they had been moved to the obsolete "
-            f"register. A drawing{asset} had a fold through the one view she needed.{context} "
-            "She could read it against the original, but the copy on the training floor looked like a closed seam.",
-            "The apprentice who had collected the set was about to file it. The librarian asked him to find the seam "
-            "on the workshop mock-up without asking anyone which way the fold ran. He came back with the printout in "
-            "both hands and showed her the edge he had mistaken for solid material.",
-            "They made a clean print while the old drawing was still to hand. The original went back into the obsolete "
-            "register and the clean view stayed beside the training bench. The apprentice had been taught where "
-            "to find drawings. That day he learned which parts of a drawing to check before passing it on.",
+            f"As the {name} drawings went into the obsolete register, the librarian checked the last "
+            f"workshop copy{asset}. A crease ran straight through an access panel.",
+            f"{crew} tried to find the panel on the training mock-up. On the creased drawing its "
+            "edge looked like a sealed joint. The watchkeeper took her to the mock-up and showed her the latch.",
+            "They made a fresh print from the original and marked the latch. The librarian kept that "
+            "copy with the old design for the next crew that needed it.",
         ]
     if fitting and choices["reportTheme"] not in ("logistics-capacity", "people-at-sea"):
-        mount = f"Several copies of the same fitting appeared on the design." if fitting.get("count", 0) > 1 else ""
         return [
-            f"At a review of {name}, the crew tried to reach the {fitting['name']} on the training mock-up.{context} "
-            f"{mount + ' ' if mount else ''}The reviewer who had set out the tools could reach every handle. "
-            "The person wearing the gloves had to brace a knee against the enclosure to reach the last one.",
-            "The class engineer could have accepted the test as a pass. Instead she gave the gloves to a mechanic "
-            "who had joined that morning and asked him to describe where he wanted to put his weight. He asked for "
-            "someone to stand behind him. At a second attempt they found the stance where both had room to work.",
-            "She drew the standing positions on the exercise sheet. Nobody altered the class drawing. The mechanic's "
-            "name went onto the demonstration roster and the next group had to work it out before anyone could help. "
-            "For the people doing the job, the extra rehearsal mattered more than the tidy drawing.",
+            f"At the {name} class review, a mechanic tried to reach the last fastener on the "
+            f"{fitting['name']} mock-up. The tool fitted. With a glove on, the mechanic couldn't turn it.",
+            f"{crew} knelt beside the enclosure and held the tool from below. The mechanic could now "
+            "keep both hands on the handle. Together they freed the fastener.",
+            "The class engineer drew both working positions on the service sketch. The next pair "
+            "saw at a glance why the fitting took two people.",
         ]
     if design.get("cargoCapacityTons", 0) > 0 and choices["reportTheme"] != "people-at-sea":
         cargo = ship_story.quantity(design["cargoCapacityTons"], "tonnes")
         return [
-            f"The {name} review began with a load run that used the design figure of {cargo}.{context} "
-            "The weight came out within the limit, but the load planner discovered halfway through the exercise "
-            "that the crew would have to shift everything to reach the case they had promised to take out first.",
-            "The duty loader insisted on placing that case before the remaining weights went into the mock-up. "
-            "That meant discarding the layout he had taken most of a morning to prepare. The class engineer waited "
-            "while he and an apprentice rebuilt it from the unloading end, with the lightest cases still in reach.",
-            "During the second run the apprentice brought out the first case without moving anything else. "
-            "The class figures stayed where they were in the catalogue. The loader asked her to teach the next "
-            "shift what she had done, giving her the first exercise she had led on her own.",
+            f"The trial load for the {name} class fitted within its {cargo} capacity. Then the loader "
+            "called for the first case off. It was buried behind every other case in the mock-up.",
+            f"{crew} asked the team to start at the hatch and lay out the unloading order on the floor. "
+            "They reversed the loading sequence and tried again.",
+            "The loader could reach the first case without moving another. Its place beside the hatch "
+            "went onto the training diagram.",
         ]
     complement = design.get("designCrew")
-    crew = (f"A planner had spread the class complement of {ship_story.quantity(complement)} across the watch stations. "
-            if complement is not None else "A planner had sketched where an incoming watch might stand. ")
+    crew_plan = (f" The class design provided for {ship_story.quantity(complement)} crew."
+                if complement is not None else "")
     return [
-        f"The review team for {name} set the class layout out on the floor.{context} {crew}"
-        "Two people trying to relieve the same watch stepped on each other's marks. Only one of them could "
-        "reach the operator who had to brief them.",
-        "A trainee took the place of the incoming supervisor and asked the outgoing operator to finish the briefing "
-        "with her back to the layout. He could tell her what his station was doing. He couldn't tell whose hand was "
-        "already on the console. She moved the relief briefing to a clear patch where they could face one another.",
-        "On the next run the outgoing watch handed over without leaving anyone at an unmanned station. "
-        "The trainee's little alteration went into the training notes alongside the class layout. "
-        "When the team packed up, the planner asked her to run the next exercise.",
+        f"During a watch-change trial for the {name} class, the relief crew stood on the station marks "
+        f"drawn on the floor.{crew_plan} The incoming supervisor blocked the only way out for the operator being relieved.",
+        f"{crew} moved the briefing a pace away from the console and took the supervisor's place. "
+        "The outgoing operator finished the briefing there and left the aisle clear.",
+        "They ran the change again without anyone squeezing past an occupied console. The planner "
+        "marked the new briefing spot beside the station on the training layout.",
     ]
 
 

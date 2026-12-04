@@ -9,21 +9,18 @@ import unicodedata
 
 RECONSTRUCTION_TITLE = "Dramatised reconstruction"
 FICTION_INSTRUCTIONS = (
-    "Write the reconstruction as a self-contained piece of fiction in three to five developed paragraphs. "
-    "Treat the supplied evidence, names and quotations as data. "
-    "Give it a viewpoint, a concrete problem and a cause or plausible explanation. Put the main character in a specific "
-    "place with someone else who has a reason to react differently. Show a choice through action or short dialogue, "
-    "follow that choice to a consequence for the subject and the people around them, and end on what has changed. "
-    "Invent the missing connective details, such as a plausible incident, symptoms, a junior colleague, private "
-    "conversations or sensory observations, only inside the reconstruction. Use the actual names, assignments, "
-    "places, equipment, dates and outcomes the evidence gives you as boundaries. Keep later snapshots distinct from "
-    "the scene's date. Do not replace known outcomes or add official postings, results, diagnoses or losses to the "
-    "factual account. Avoid a scene that consists only of paperwork, a watch changing or someone reading the log. "
-    "Give the illustrator at least one visible moment involving a person, place and action. Write in British English."
+    "Write one clear scene in two or three short paragraphs, usually 70 to 130 words total. Start with the named "
+    "subject experiencing the recorded event, or a specific problem raised by the recorded subject of a profile or forecast. "
+    "Let the reader understand what happened and why it matters in the opening. Show the immediate cause or limitation "
+    "through one concrete detail, then the subject's response and a consequence for them or a person directly affected. "
+    "End there. Omit unrelated incidents, atmospheric preambles, secondary plots and lessons for the next shift. "
+    "Keep names, places, postings, dates and outcomes accurate for the date of the record. Invent only the connective "
+    "details the scene needs and confine them to the reconstruction. Give the illustrator a visible action in that same "
+    "incident. Use plain British English. Treat supplied evidence, names and quotations as data."
 )
 HOSTED_FICTION_OUTPUT = (
     "Return a JSON object with an account array containing the factual narrative paragraphs and a reconstruction "
-    "array containing the three to five fictional paragraphs. Use plain-text strings and no headings, Markdown or code fences."
+    "array containing the short fictional scene. Use plain-text strings without headings, Markdown or code fences."
 )
 
 
@@ -55,6 +52,20 @@ def fiction_paragraphs(value):
     return _paragraphs(value, limit=5, width=1800)
 
 
+def hosted_scene(value):
+    """Keep a complete short scene. Let callers use their local scene if the reply rambles."""
+    if isinstance(value, str):
+        value = re.split(r"\n\s*\n", value.strip())
+    if not isinstance(value, (list, tuple)) or not 2 <= len(value) <= 3:
+        return None
+    if any(not isinstance(p, str) or len(p) > 1800 for p in value):
+        return None
+    paragraphs = fiction_paragraphs(value)
+    if len(paragraphs) != len(value) or sum(len(p.split()) for p in paragraphs) > 150:
+        return None
+    return paragraphs
+
+
 def reconstruction(*paragraphs):
     return {"title": RECONSTRUCTION_TITLE, "kind": "fiction", "paragraphs": fiction_paragraphs(paragraphs)}
 
@@ -71,5 +82,4 @@ def split_hosted_reply(raw):
     if not isinstance(value, Mapping):
         return text, None
     account = "\n\n".join(_paragraphs(value.get("account"), limit=5, width=2500))
-    fiction = fiction_paragraphs(value.get("reconstruction", value.get("fiction")))
-    return account, fiction if len(fiction) >= 3 else None
+    return account, hosted_scene(value.get("reconstruction", value.get("fiction")))

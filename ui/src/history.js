@@ -47,7 +47,7 @@ function renderMap(map, mini = false) {
 
 export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEventReport, onChanged }) {
   let root, revision, model, selected, activeTab = 'timeline', filter = {}, epoch = 0;
-  let busy = false, error = '', map = null, create = false, page = 0;
+  let busy = false, error = '', feedback = '', map = null, create = false, page = 0;
   const snapshotRequests = new Map();
   let snapshotQueue = Promise.resolve();
   let previews = null;
@@ -92,12 +92,13 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
       (eventRecord ? action('event', 'Event record', eventRecord.id, 'button-text') : '') +
       (eventRecord?.reportCount ? action('report', 'Open report', eventRecord.id) : '') :
       action('event', 'Event record', record.id, 'button-text') + (record.reportCount ? action('report', 'Open report', record.id) : '');
+    const file = activeTab !== 'milestones' || eventRecord ? action('file', 'File in Government Records', record.id) : '';
     return `<article class="history-entry ${selected === record.id ? 'history-selected' : ''}" ${selected === record.id ? 'tabindex="-1"' : ''}>
       <div class="history-meta">${date}${location}${category ? `<span>${e(category)}</span>` : ''}</div>
       <h3>${e(record.title)}</h3><p>${e(record.description ?? record.summary)}</p>
       <div class="history-meta">${e(provenance)}${record.journalReason === 'saved' ? '<span>Pinned to journal</span>' : ''}</div>
       ${activeTab === 'milestones' && record.snapshotId ? `<div class="history-map-preview history-map-preview-inline" data-history-preview="${e(record.snapshotId)}"><span>Saved map preview</span></div>` : ''}
-      ${system || links ? `<div class="history-actions">${system}${links}</div>` : ''}
+      ${system || links ? `<div class="history-actions">${system}${links}${file}</div>` : ''}
     </article>`;
   }
 
@@ -164,6 +165,7 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
     </div>` : '';
     root.innerHTML = `<section class="history-panel">
       <div class="history-tabs" role="group" aria-label="History views">${navigation}</div>
+      ${feedback ? `<p role="status">${e(feedback)}</p>` : ''}
       ${error ? `<p role="alert">${e(error)}</p>` : ''}
       ${activeTab === 'milestones' ? mapGallery() : ''}
       <section class="history-records">
@@ -179,7 +181,7 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
   async function perform(call, moveFocus) {
     const version = ++epoch;
     busy = true;
-    error = '';
+    error = feedback = '';
     try {
       const applyResult = await call();
       if (version === epoch) applyResult();
@@ -218,6 +220,10 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
         break;
       case 'system': onOpenSystem?.(Number(id)); break;
       case 'event': onOpenEvent?.(id); break;
+      case 'file': void perform(async () => {
+        const result = await request('keepHistoricalRecord', { eventId: id });
+        return () => { feedback = result.alreadyFiled ? 'This event is already filed in Government Records.' : 'Event filed in Government Records.'; };
+      }, '[data-history-action="file"][data-history-id="' + CSS.escape(id) + '"]'); break;
       case 'report': onOpenEventReport?.(id); break;
       case 'add': create = true; render(); root.querySelector('[name="title"]').focus(); break;
       case 'cancel': create = false; render(); break;

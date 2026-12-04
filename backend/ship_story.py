@@ -209,72 +209,49 @@ def offline_reconstruction(evidence, choices):
         elif (damage.get("armourColumns") or damage.get("armourDamage") or 0) > 0:
             work = "the damaged armour"
         else:
-            work = "the damage inspection"
-        if first_repair and first_repair != damaged:
-            competing = (f"The repair card for {first_repair} was next in the queue. Its team needed the same passage "
-                         "kept clear.")
-        else:
-            competing = "The next watch needed the passage clear to carry supplies through."
+            work = "the damaged section"
+        competing = (f"The team assigned to {first_repair} needed the same passage."
+                     if first_repair and first_repair != damaged else "The next watch needed that passage for supplies.")
         return [
-            f"{aboard}, the repair lead sent her apprentice ahead to check access to {work}. "
-            "His first measurement said the lifting frame would go through. The outline on the deck told a "
-            "different story once he accounted for the brackets that stuck out past the frame. "
-            "He was still looking for somewhere to put the tape when the rest of the team came up behind him.",
-            f"{competing} {commander} let the apprentice mark the bad turn on the deck before the two crews "
-            "took their places. He asked to run the rehearsal himself. The repair lead pulled the lifting frame "
-            "back to the junction and let him call every turn, including the one he had missed on paper.",
-            "The frame cleared the corner. It still had to be unloaded before the other team could pass, so the "
-            "crew arranged a space right there and put the smallest team member where both groups could see her "
-            "signals. When the new watch took over, the apprentice explained the route without looking at his "
-            "notes. The damage itself was still on the repair board.",
+            f"{aboard}, the apprentice measured the passage leading to {work}. The lifting frame "
+            "would fit between the bulkheads, but its brackets caught on the corner when he tried the turn.",
+            f"{competing} {commander} held the passage clear while the apprentice backed the empty frame "
+            "out and tried the turn from the far side.",
+            "This time both brackets cleared. He chalked the wheel positions on the deck so the repair "
+            "crew could bring the frame in loaded.",
         ]
     theme = choices["reportTheme"]
     survey = any(design.get(key, 0) > 0 for key in ("surveyGeological", "surveyGravitational")) or "survey" in (
         design.get("hullType") or "").casefold()
     if survey and theme in (presets.DEFAULT, "sensors-survey", "campaign-technology"):
-        fleet = evidence.get("fleetName")
-        posting = f" The plotting board had a space for the next watch from {fleet}." if fleet else ""
         return [
-            f"{aboard}, the survey lead handed a junior observer the reference trace and asked her to call the "
-            f"next reading before she saw the plot.{posting} She disagreed with a number that had been carried "
-            "through two watches. The difference was slight, but she might have had to spend years looking at "
-            "such traces before anyone took her objection seriously.",
-            f"{commander} asked the team to repeat the pass against the same reference with the previous reading "
-            "covered. One operator called the new mark while another wrote it down out of sight. "
-            "The watch lead heard the disagreement a second time and went to check the reference before restoring the old number.",
-            "The reference cut away just where the line had started to split. They saved both traces for training "
-            "and left the survey board clear of an unconfirmed result. The observer had come on shift expecting to "
-            "carry other people's numbers. On the next pass she was the one the watch lead asked to read them.",
+            f"{aboard}, a junior observer spotted a break in a survey trace. The watch had been reading "
+            "it as a change in the object under observation.",
+            f"{commander} gave her the reference trace to compare. The same gap appeared in both, "
+            "at precisely the moment the instrument changed range.",
+            "She laid one trace over the other for the watch to see. They struck the apparent discovery "
+            "from their working plot and marked the range change for the next observer.",
         ]
     fuel, capacity = hull.get("fuelLitres"), design.get("fuelCapacityLitres")
-    show_fuel = fuel is not None and capacity and 0 <= fuel < capacity
-    if show_fuel and theme in (presets.DEFAULT, "propulsion-endurance", "logistics-capacity", "maintenance-readiness"):
+    if fuel is not None and capacity and 0 <= fuel < capacity and theme in (
+            presets.DEFAULT, "propulsion-endurance", "logistics-capacity", "maintenance-readiness"):
         actual, maximum = quantity(fuel, "litres"), quantity(capacity, "litres")
         return [
-            f"{aboard}, a new stores clerk brought {commander if evidence['commanderName'] else 'the watch officer'} "
-            f"two slips to sign. One put fuel on hand at {actual}. The other gave {maximum}. "
-            "The larger figure had been copied out of the class book by the clerk's own instructor. "
-            "He had to decide whether to challenge it before the next watch opened its planning sheet.",
-            "The clerk laid the slips side by side and asked his instructor to show him where the larger figure "
-            "had been measured. They found it under the heading for tank capacity, two rows above the space "
-            "meant for the reading. The instructor gave the clerk his pen and asked him to correct both copies "
-            "before they left the berth where they'd been working.",
-            "The next watch could now plan from the stores aboard and see separately what the tanks were designed to "
-            "hold. The instructor left his own initials on the correction and took the first question about it "
-            "from the relief officer. That afternoon the new clerk brought him a third slip without waiting to be asked.",
+            f"{aboard}, the stores clerk found {maximum} entered as fuel on hand. The tank reading in "
+            f"front of him gave {actual}. He showed both figures to the bridge before signing.",
+            f"{commander} opened the class book with him. The larger number was the capacity of the tanks. "
+            "Someone had copied it into the space for fuel actually aboard.",
+            f"The clerk put {actual} on the planning sheet and initialled the change. The navigator "
+            "could now work out how far the ship could go on what it carried.",
         ]
-    descriptor = (f"the {component['name']}" if component else "the equipment")
-    posting = f" during a handover for {evidence['fleetName']}" if evidence.get("fleetName") else ""
+    descriptor = f"the {component['name']}" if component else "a piece of watch equipment"
     return [
-        f"{aboard}, an incoming technician found {descriptor} covered by a check sheet she could read only "
-        f"from the wrong side of the working space{posting}. The last watch could take the reading without the sheet. "
-        "She was close to repeating their number from memory so they could all be done.",
-        f"{commander} asked her to run the whole check aloud while the departing watch stood clear. "
-        "She reached the step that needed a second pair of hands and had to say where she wanted them. "
-        "The other technician took the position and could at once see why the written instruction had been hard to follow.",
-        "The two technicians marked the standing position where the next relief could get to it. The departing "
-        "watch lost a few minutes at the end of the shift and the new watch gained a check its least experienced "
-        "person could lead. The senior technician let her sign it first.",
+        f"{aboard}, a technician taking over {descriptor} stopped halfway through the check. "
+        "She could see the indicator or reach the control, but the enclosure blocked her view when she did both.",
+        f"{commander} asked the departing technician to work the control while she watched the indicator. "
+        "She called the change the instant she saw it.",
+        "The two technicians marked their positions beside the drawing of the control. "
+        "The relief pair could see where to stand before starting the check.",
     ]
 
 

@@ -47,7 +47,7 @@ class StellarStoryTest(unittest.TestCase):
                 self.assertIn("0.283 AU", fiction["paragraphs"][0])
                 self.assertEqual(fiction["title"], "Dramatised reconstruction")
                 self.assertEqual(len(fiction["paragraphs"]), 3)
-                self.assertGreater(len(" ".join(fiction["paragraphs"]).split()), 150)
+                self.assertLessEqual(len(" ".join(fiction["paragraphs"]).split()), 130)
                 self.assertNotIn("withheld", json.dumps(document))
             provider.assert_not_called()
         self.assertEqual(len(headlines), 3)

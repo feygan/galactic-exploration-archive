@@ -245,6 +245,7 @@ function detailPanel(model, view, callbacks) {
     ${status === 'pending' ? button('Dismiss', 'dismiss', 'close', disable) : ''}
     ${status === 'dismissed' && !category?.ignored ? button('Restore to inbox', 'restore', 'refresh', disable) : ''}
     ${status === 'pending' && category && !category.ignored && !view.confirmIgnore ? button('Ignore event type', 'confirm-ignore', 'sliders', disable, 'button-text') : ''}
+    ${button('File in Government Records', 'file-event', 'government-records', disable)}
     ${button(event.journal ? 'Remove journal pin' : 'Pin to journal', 'journal', 'history', disable, 'button-text')}
   </div>
   <section class="event-note" data-events-region="note" aria-label="Personal event note">${eventNote(event, view)}</section>`;
@@ -476,6 +477,25 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
     }
   }
 
+  async function fileEvent(eventId) {
+    const activeSequence = sequence;
+    view.busy = true;
+    showPanels();
+    try {
+      const { alreadyFiled } = await request('keepHistoricalRecord', { eventId });
+      if (sequence !== activeSequence) return;
+      view.feedback = { message: alreadyFiled ? 'This event is already filed in Government Records.' : 'Event filed in Government Records.', tone: 'success' };
+    } catch (error) {
+      if (sequence === activeSequence) view.feedback = { message: error.message || 'Unable to file this event.', tone: 'error' };
+    } finally {
+      if (sequence === activeSequence) {
+        view.busy = false;
+        render();
+        container.querySelector('[data-events-action="file-event"]')?.focus({ preventScroll: true });
+      }
+    }
+  }
+
   async function updateEvents(operation, payload, successMessage, bulk = false) {
     if (view.busy) return;
     const activeSequence = sequence;
@@ -625,6 +645,9 @@ export function createEventsView({ request, onOpenSystem, onOpenEventReport, onO
         break;
       case 'restore':
         if (selected) eventAction('restore', 'Suggestion restored to the inbox.');
+        break;
+      case 'file-event':
+        if (selected) void fileEvent(selected.id);
         break;
       case 'journal':
         if (selected) eventAction(selected.journal ? 'removeFromJournal' : 'saveToJournal', selected.journal ? 'Journal pin removed.' : 'Pinned to the journal.');

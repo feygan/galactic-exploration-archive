@@ -23,6 +23,7 @@ const groups = {
       ['sectors', 'Sectors', 'Review regions, headquarters and sector governors.'],
       ['colonies', 'Colonies', 'Review settlements, industry and planetary governors.'],
       ['commanders', 'Commanders', 'Explore personnel, postings and academies.'],
+      ['government-records', 'Government Records', 'Consult the events and reports you have filed.'],
     ],
     icons: {
       'Sector administrations': 'sectors', 'Major settlements': 'colonies',

@@ -15,7 +15,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 from api_credits import begin_attempt, finish_attempt
-from report_fiction import FICTION_INSTRUCTIONS, fiction_paragraphs
+from report_fiction import FICTION_INSTRUCTIONS, hosted_scene
 
 
 PROVIDER = "openai"
@@ -63,7 +63,7 @@ SURVEY_NARRATIVE_INSTRUCTIONS = (
     "a more ambitious step. Use only body-specific work, not generic advice. Avoid technical procedures unrelated to the "
     "observations, ungrounded dramatic scenes, inventory-style lists and repeated caveats. The factual tables are separate. "
     "Return only a JSON object with the keys overview, environment, investigation, operations, and reconstruction. "
-    "Each value is an array of one or two plain-text paragraphs. Overview establishes the subject and priority; "
+    "Each of the four factual sections is an array of one or two plain-text paragraphs. Overview establishes the subject and priority; "
     "environment interprets the connected measurements and stellar geometry; investigation proposes a discriminating survey "
     "with a concrete deliverable; operations explains access and the decision threshold for follow-up. "
     "Aim for 500 to 750 words across these four sections when evidence supports it. Use fewer words if the record is sparse. "
@@ -85,14 +85,13 @@ EVENT_NARRATIVE_INSTRUCTIONS = (
     "nearby fleets or later activity do not establish participation or causation. An observation date is not necessarily the "
     "date of arrival, foundation or first discovery. Keep unknown causes, people, settings or measurements out of the account. "
     "Avoid repeated facts, rote comments about what is missing, generic importance and imagined outcomes in the account. "
-    "In the separate reconstruction, take the event as the turning point of a story. Work out what set it in motion, "
-    "who faces an immediate decision, who else stands to lose something, and what changes after they act. Make at least "
-    "one important beat tangible enough to illustrate. Prefer the named people, setting and duties to interchangeable "
-    "side characters when the evidence supports their presence. "
+    "In the separate reconstruction, put the recorded event and the affected person or place in the opening. Give one "
+    "concrete cause and one immediate consequence that makes this particular event matter. A named posting can show "
+    "what duty changes. It does not call for a separate adventure about everyday life in that posting. "
 )
 EVENT_NARRATIVE_OUTPUT = (
     "Return only a JSON object with 'account' as an array of one to three plain-text paragraphs (30–130 words total) "
-    "and 'reconstruction' as three to five plain-text paragraphs (180–340 words total). Use no headings or Markdown."
+    "and 'reconstruction' as two or three short plain-text paragraphs. Use no headings or Markdown."
 )
 EVENT_EVIDENCE_SOURCES = {"save-log", "race-discovery", "sync-observation"}
 EVENT_STYLES = {"scientific", "military", "diplomatic", "colonial", "exploration"}
@@ -117,7 +116,9 @@ EVENT_DIRECTIONS = {
         "choice the person makes about that limitation, and how it changes the work or life of somebody close to them. "
         "Make it clear in the account that the diagnosis and cause are unknown if Aurora did not record them. Long-term "
         "effects can change day-to-day duties without removing the person from the post. If the log records forced "
-        "retirement, make it part of the consequence. For death, respect the stated classification and show what the "
+        "retirement, open with the illness forcing the person to leave service. Show why they can no longer do one real "
+        "part of their recorded duty, then show one personal effect of leaving. A class exercise, appeal, administrative "
+        "investigation or colleague’s career would displace that story. For death, respect the stated classification and show what the "
         "death changes for the living. A natural-cause death must stay natural and need not have an invented diagnosis. "
         "An unassigned person has no active posting to hand over. Build a fictional medical or domestic setting only "
         "where it fits the person and known assignment."
@@ -513,8 +514,8 @@ def generate_narrative(evidence, *, model, timeout=60, transport=None, presentat
             "OpenAI did not return a complete survey narrative. Try again or choose offline writing.",
         )
     reply = {key: value for key, value in response.items() if key != "text"} | {"sections": sections}
-    reconstruction = fiction_paragraphs(result.get("reconstruction"))
-    if len(reconstruction) >= 3:
+    reconstruction = hosted_scene(result.get("reconstruction"))
+    if reconstruction:
         reply["reconstruction"] = reconstruction
     return reply
 
@@ -596,14 +597,14 @@ def generate_event_narrative(evidence, *, model, timeout=60, transport=None, pre
         result = None
     record = _record(result)
     account = record.get("account")
-    vignette = fiction_paragraphs(record.get("reconstruction", record.get("vignette")))
+    vignette = hosted_scene(record.get("reconstruction", record.get("vignette")))
     if not isinstance(account, list) or not 1 <= len(account) <= 3:
         raise AIProviderError("ai_response_invalid", "OpenAI did not return a usable event account. Try again or choose offline writing.")
     paragraphs = [_text(line, 1900) for line in account]
     if not all(paragraphs):
         raise AIProviderError("ai_response_invalid", "OpenAI returned an incomplete event account. Try again or choose offline writing.")
     return {key: value for key, value in response.items() if key != "text"} | {
-        "account": paragraphs, "vignette": vignette if len(vignette) >= 3 else None,
+        "account": paragraphs, "vignette": vignette,
     }
 
 
@@ -622,7 +623,7 @@ STELLAR_INSTRUCTIONS = (
     "or outgoing links, or the selected star's properties. Use only plausible working incidents. No invented worlds, routes, "
     "colony demographics, first-discovery credits or new measurements in the record. "
     "Return only a JSON object with a headline, a factual account array of 2 to 3 plain-text paragraphs and a reconstruction array "
-    "of 3 to 5 plain-text paragraphs. Use JSON double quotes without Markdown. "
+    "of two or three short plain-text paragraphs. Use JSON double quotes without Markdown. "
     + FICTION_INSTRUCTIONS
 )
 
@@ -669,7 +670,7 @@ def generate_stellar_narrative(evidence, *, model, timeout=60, transport=None):
     headline = _text(result.get("headline"), 160)
     account = _records(result.get("account"), 4)
     paragraphs = [_text(line, 1800) for line in account]
-    vignette = fiction_paragraphs(result.get("reconstruction", result.get("vignette")))
+    vignette = hosted_scene(result.get("reconstruction", result.get("vignette")))
     if not (headline and 1 <= len(paragraphs) <= 3 and all(paragraphs)):
         raise AIProviderError("ai_response_invalid", "OpenAI did not return a usable stellar account. Try again or choose offline writing.")
     return {key: value for key, value in response.items() if key != "text"} | {

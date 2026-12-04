@@ -2,6 +2,7 @@ const iconPaths = {
   archive: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-44 12 12)"/>',
   dashboard: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
   cartography: '<circle cx="12" cy="12" r="8.5"/><path d="m15.8 8.2-2 5.6-5.6 2 2-5.6 5.6-2ZM12 1.5v2m0 17v2M1.5 12h2m17 0h2"/>',
+  'government-records': '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/>',
   government: '<path d="m3 8 9-5 9 5H3Zm1 12h16M5 16.5h14M7 11v5.5m5-5.5v5.5m5-5.5v5.5"/>',
   map: '<path d="m6 7 6 9m0 0 6-8M6 7l12 1"/><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><circle cx="18.5" cy="7.5" r="2.5"/>',
   system: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v2.5m0 16v2.5M1.5 12H4m16 0h2.5"/>',
@@ -128,6 +129,7 @@ const pages = {
   naval: { title: 'Naval Organisation', label: 'Naval Organisation', icon: 'naval' },
   'ship-class': { title: 'Ship Classes', label: 'Ship Classes', icon: 'fleet', subItem: true },
   commanders: { title: 'Commanders', label: 'Commanders', icon: 'commanders' },
+  'government-records': { title: 'Government Records', label: 'Government Records', icon: 'government-records' },
   events: { title: 'Events', label: 'Events', icon: 'events' },
   history: { title: 'Historical Archive', label: 'Historical Archive', icon: 'history' },
   search: { title: 'Archive Search', label: 'Search', icon: 'search' },
@@ -137,7 +139,7 @@ const pages = {
 
 const navigationGroups = {
   cartography: { name: 'Cartography', pages: ['map', 'system'] },
-  government: { name: 'Government', pages: ['sectors', 'colonies', 'commanders'] },
+  government: { name: 'Government', pages: ['sectors', 'colonies', 'commanders', 'government-records'] },
 };
 
 function navigationOrder(saved) {
@@ -186,6 +188,12 @@ export function navigationLayout(settings) {
       layout.push({ id: entry.id, name: builtIn?.name ?? customName, collapsed: entry.collapsed === true,
         pages: Array.isArray(entry.pages) ? entry.pages.filter(takePage) : [] });
     }
+  }
+  // Introduce the register beside Commanders in existing layouts once. Later moves are explicit.
+  const government = layout.find(entry => entry.id === 'government');
+  if (government && takePage('government-records')) {
+    const commander = government.pages.indexOf('commanders');
+    government.pages.splice(commander < 0 ? government.pages.length : commander + 1, 0, 'government-records');
   }
   const complete = [...layout, ...order.filter(takePage)];
   return Object.entries(navigationGroups).reduce((result, [id, spec]) => addNavigationGroup(result, id, spec), complete);
@@ -551,6 +559,7 @@ function pageContent(state, view) {
     case 'dashboard': return dashboard(state);
     case 'settings': return settingsPage(state, view);
     case 'cartography': return '<div id="cartography-view" class="exploration-mount"></div>';
+    case 'government-records': return '<div id="government-records-view" class="exploration-mount"></div>';
     case 'government': return '<div id="government-view" class="exploration-mount"></div>';
     case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';
     case 'system': return '<div id="system-view" class="exploration-mount"></div>';

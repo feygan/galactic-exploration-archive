@@ -23,6 +23,7 @@ import governor_service
 import group_overviews
 import history
 import history_assets
+import historical_registry
 import naval
 import notes
 import notifications
@@ -45,7 +46,7 @@ from source import ArchiveError, open_snapshot
 
 WIDGET_IDS = ("exploration", "survey", "discoveries", "events", "suggestions", "reports", "notifications")
 NAVIGATION_IDS = ("dashboard", "map", "system", "sectors", "colonies", "terraforming", "naval", "ship-class",
-                  "commanders", "events", "history", "search", "notifications", "settings")
+                  "commanders", "government-records", "events", "history", "search", "notifications", "settings")
 NAVIGATION_GROUPS = {"cartography": "Cartography", "government": "Government"}
 EMPTY_STATE = {
     "configured": False, "settings": None, "identity": None, "dashboard": None, "syncSummary": None,
@@ -690,6 +691,32 @@ class Archive:
             _revision, record = self.read_record(conn)
             self.require_record(record)
             return history.archive_history(conn, record, request)
+
+    def historicalArchive(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return historical_registry.read(conn, record, request)
+
+    def keepHistoricalRecord(self, request):
+        with self.connect(write=True) as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return historical_registry.file_record(conn, record, request)
+
+    def historicalArchiveFile(self, request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            return historical_registry.file(conn, record, self.file.parent, request)
+
+    def removeHistoricalRecord(self, request):
+        with self.connect(write=True) as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            removed = historical_registry.remove(conn, record, request)
+        purge_asset_previews(self.file.parent, removed)
+        return {"removed": True, "removedFileIds": [item["id"] for item in removed]}
 
     def historyMap(self, request):
         with self.connect() as conn:

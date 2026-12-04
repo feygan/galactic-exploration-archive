@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.22.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.22.0)
+
+- File selected events and report revisions in **Government Records**, the new register below **Commanders**. Reopen preserved documents and artwork after an officer leaves service or a source revision is removed.
+- Tighten offline and hosted **Dramatised reconstruction** scenes around the recorded event, its subject and the immediate consequence. Previously generated reports keep their original wording.
+
+[Government Records guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.22.0/USER-GUIDE.md#government-records)
+
 ## [v2.21.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.21.0)
 
 - Write fuller **Dramatised reconstruction** scenes for events, surveys, system and star reports, naval reports, government and personnel profiles, and terraforming plans. Each scene gives people an incident to deal with, a choice and a consequence.

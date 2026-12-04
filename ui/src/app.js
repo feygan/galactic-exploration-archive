@@ -1,6 +1,7 @@
 import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loading, navigationEntryId, navigationLayout,
   reorderNavigation, restoreDialog, setup, sidebar, syncSummary } from './views.js';
 import { createGalaxyView } from './galaxy.js';
+import { createGovernmentRecords } from './government-records.js';
 import { createGroupOverviewView } from './group-overviews.js';
 import { createSystemView } from './system.js';
 import { createNavalView } from './naval.js';
@@ -269,7 +270,9 @@ const artwork = createArtworkView({
 });
 const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem });
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
+const governmentRecords = createGovernmentRecords({ request, ...reportFiles });
 const archiveViews = {
+  'government-records-view': governmentRecords,
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
   'cartography-view': groupOverview, 'government-view': groupOverview,
   'naval-view': naval, 'fleet-report-view': fleetReport, 'ship-view': ship, 'ship-report-view': shipReport,
@@ -643,8 +646,9 @@ function renderExploration(previousMount) {
       'ship-class-report': view.shipClassReportArtworkId, 'sector-report': view.sectorReportArtworkId };
     const narrative = state.settings.dossier;
     component.mount(target, {
+      civilisation: state.settings.branding?.name || state.identity?.raceTitle || state.identity?.raceName,
       revision, group: view.page, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
-      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming', 'sectors', 'cartography', 'government'].includes(view.page)
+      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming', 'sectors', 'cartography', 'government', 'government-records'].includes(view.page)
         ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
       showCivilianShipping: state.settings.naval?.showCivilianShipping === true,
       showEmptyColonies: state.settings.colonies?.showEmptyColonies === true,

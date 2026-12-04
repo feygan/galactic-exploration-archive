@@ -20,7 +20,7 @@ const OPERATIONS = new Set([
   "academyProfiles", "updateAcademy",
   "governorSelection", "appointGovernor",
   "sectors", "sector", "sectorGovernorSelection", "appointSectorGovernor",
-  "groupOverview",
+  "groupOverview", "historicalArchive", "keepHistoricalRecord", "removeHistoricalRecord",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",
@@ -48,6 +48,7 @@ const LONG_OPERATIONS = new Set([
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
+  "removeHistoricalRecord",
   "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteFleetReport", "deleteShipReport",
   "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteAcademyReport", "deleteSectorReport", "deleteArtwork", "deleteRecordArtwork",
 ]);
@@ -266,7 +267,13 @@ async function artifact(dataDirectory, query) {
     throw new Error("Choose a file belonging to this archive record.");
   }
   let operation, scope;
-  if (Object.hasOwn(query, "targetKind")) {
+  if (Object.hasOwn(query, "entryId")) {
+    if (typeof query.entryId !== "string" || !/^[0-9a-f]{32}$/.test(query.entryId)) {
+      throw new Error("Choose a filed item from Government Records.");
+    }
+    operation = "historicalArchiveFile";
+    scope = { entryId: query.entryId };
+  } else if (Object.hasOwn(query, "targetKind")) {
     const validTarget = (["system", "star"].includes(query.targetKind) && Number.isSafeInteger(query.targetId)) ||
       (query.targetKind === "event" && id(query.targetId)) || (query.targetKind === "fleet" && fleetId(query.targetId)) ||
       (["ship", "colony", "ship-class", "commander", "terraforming", "sector"].includes(query.targetKind) && recordId(query.targetId)) ||

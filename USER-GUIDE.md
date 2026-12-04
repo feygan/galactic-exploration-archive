@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.21.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.22.0 interface.
 
 ## Contents
 
@@ -17,6 +17,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Terraforming Assistant](#terraforming-assistant)
 - [Naval Organisation](#naval-organisation)
 - [Commanders](#commanders)
+- [Government Records](#government-records)
 - [Notes and map markers](#notes-and-map-markers)
 - [Reports and dossiers](#reports-and-dossiers)
 - [Artwork](#artwork)
@@ -93,6 +94,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Read commander backgrounds](#read-commander-backgrounds)
   - [Create personnel reports and portraits](#create-personnel-reports-and-portraits)
   - [Manage academies and simulate appointments](#manage-academies-and-simulate-appointments)
+- [Government Records](#government-records)
 - [Notes and map markers](#notes-and-map-markers)
   - [Create or edit a system note](#create-or-edit-a-system-note)
   - [Keep a note on a specific world](#keep-a-note-on-a-specific-world)
@@ -166,6 +168,7 @@ You can set up and use the Archive without an OpenAI account, API key or paid AP
 
 | Feature | What works without an API key |
 | --- | --- |
+| [Government Records](#government-records) | File selected events and report revisions, then search the register or reopen a preserved document or illustration. |
 | [Campaign setup and sync](#campaign-setup-and-sync) | Import an Aurora save, refresh it after playing, review changes and customise your dashboard. |
 | [Cartography and Government](#cartography-and-government) | Read local briefings based on the latest synced save and open the systems, sectors, colonies and commanders they highlight. |
 | [Exploration](#galaxy-map) | Browse discovered systems, stars, worlds and moons. Calculate routes from saved jump-point locations, inspect surveys and minerals, and keep notes or map markers. Built-in star and body illustrations are included. |
@@ -273,13 +276,14 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 | **Cartography** | The exploration briefing and a group for **Galaxy Map** and **System Explorer**. |
 | **Galaxy Map** | The explored jump network, system summaries, map notes and markers, and the route planner. |
 | **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
-| **Government** | The administration briefing and a group for **Sectors**, **Colonies**, and **Commanders**. |
+| **Government** | The administration briefing and a group for **Sectors**, **Colonies**, **Commanders** and **Government Records**. |
 | **Sectors** | Regional headquarters, sector governors, member systems and colonies, reports and artwork. |
 | **Colonies** | Your civilisation's settlements, outposts, facilities, colony types, reports, and artwork. |
 | **Naval Organisation** | The selected civilisation's command hierarchy, fleets, and orders from the last successful sync. |
 | **Ship Classes** | Designs, reports, and artwork for the selected civilisation's ship classes. By default, this sits under **Naval Organisation**. |
 | **Commanders** | Naval and ground force officers, scientists, and administrators with their assignments, career records, reports, and portraits. |
 | **Events** | Imported event records and report suggestions. |
+| **Government Records** | The events and report revisions you chose to keep for this campaign. |
 | **Historical Archive** | The campaign timeline, dated archives, and milestones. |
 | **Search** | Search across the archived records and saved reports. |
 | **Notifications** | The Notification Centre. The number on this item is the unread count. |
@@ -336,7 +340,7 @@ Select **Cartography** or **Government** in the sidebar to open its landing page
 | Landing page | What to look for | Related views |
 | --- | --- | --- |
 | **Cartography** | Discovery and survey figures, recent discoveries and highlights from the known jump network. The briefing puts the state of exploration into words and links to relevant systems. | [Galaxy Map](#galaxy-map) and [System Explorer](#system-explorer) |
-| **Government** | The scale of settlement, regional administration and active personnel. The briefing describes the situation across the civilisation and links to the relevant records. | [Sectors](#sectors), [Colonies](#colonies) and [Commanders](#commanders) |
+| **Government** | The scale of settlement, regional administration and active personnel. The briefing describes the situation across the civilisation and links to the relevant records. | [Sectors](#sectors), [Colonies](#colonies), [Commanders](#commanders) and [Government Records](#government-records) |
 
 The briefings are written locally from the selected campaign's latest synced records. The overview flags information the save could not confirm. Save in Aurora and select **Sync** to bring the pages up to date.
 
@@ -625,6 +629,17 @@ The naming and selection tools run offline. The academy type, name and simulated
 
 Choose **Academy reports** for the dossier, with offline and hosted writing, manual editing, imports and exports. **Academy artwork** opens the gallery. You can import images and prepare prompts without an API key. Generating an image within the app uses OpenAI.
 
+## Government Records
+
+Open **Government → Government Records**, below **Commanders** in the default sidebar. This is your campaign’s personal register of events and reports worth keeping. It starts empty. Filing, searching and reading it all work offline.
+
+- **Keep an event.** Open the event and select **File in Government Records**. The register keeps a copy of the event, its saved personal note and the reports and artwork already attached to it. You can file a bare event, too.
+- **Keep one report.** Open its viewer, select the revision you want and choose **File in Government Records**. You can do this with an existing report or a later revision. The filing preserves the selected edition.
+- **Read it later.** Search the register or filter it to events or reports. Select an entry to read the recorded details and open or export its preserved files. A retired commander's record is available here even after their card leaves the active roster.
+- **Remove a filing.** Select the entry, choose **Remove from register** and confirm. This removes the register's copy. The original event, report and gallery files are kept wherever they still exist.
+
+For example, file an academy commandant's medical retirement from **Events** to keep the log entry and its existing report together. If you write a new version of the report later, file that revision from the report viewer to keep it as well.
+
 ## Notes and map markers
 
 ### Create or edit a system note
@@ -680,7 +695,7 @@ For a planetary survey whose data needs to be checked against the body and used 
 
 Choose **Offline template** in planetary dossiers and event reports, or **Offline writing** for other report types. The Archive combines the selected subject’s synced evidence with its built-in writing templates to create the report locally. If the configured OpenAI text model is available, **Writing method** also offers that model. Choosing it sends the evidence prepared for that report to OpenAI for the narrative. The Archive builds and saves the PDF and JSON for either writing method.
 
-Read the factual account and **Dramatised reconstruction** separately. The reconstruction uses the recorded setting, assignments, discoveries, equipment and outcomes as its starting points. It invents details between them and follows a character through an incident, a choice and a consequence. For a health event, the game log may record a long-term illness while the fictional scene supplies a possible diagnosis, how symptoms emerged, and what changes for the officer and their colleagues. Read the source log and dated evidence for what Aurora actually recorded.
+The factual account and source log tell you what Aurora recorded. **Dramatised reconstruction** tells a short fictional story about that same subject. For a medical retirement it can invent a diagnosis, show why it prevents the officer from carrying out their duties, and follow the handover. For an officer who continues serving, the scene can instead show the adjustment they make to their work. Invented details belong to the labelled scene.
 
 Regenerate an existing report to write a new reconstruction. Your earlier report and its artwork remain available through their revision history.
 
@@ -778,6 +793,7 @@ If the preview is unavailable, try **Open externally** or export a copy. In-game
 
 ### Find, rename and delete report revisions
 
+- To keep an independent copy, select the revision and choose **File in Government Records**. You can reopen it from [Government Records](#government-records) if its source is later removed.
 - To find an earlier revision from its subject, select it in **Report history**. The **Current** label marks the newest available revision. The headers show the report identifier, classification, or other metadata when the revision contains those fields.
 - To find a report across the Archive, open **Search** or press **Ctrl+K**, then use the **Reports** filter. Search by title, subject, report identifier, or a term from searchable report text. Open a result to go directly to that revision.
 - To change the displayed title, select the revision, choose **Rename report**, enter a title of up to 160 characters, and choose **Save name**. This updates the title in the Archive and the suggested filenames for new exports. The original generated PDF and JSON stay as saved, including their printed title.
@@ -907,6 +923,7 @@ Expand **Evidence for reports** to see details grouped with the event, related e
 
 - **Open body** or **Open system** opens the relevant location in System Explorer when the location is known.
 - **View historical record** opens **Timeline** at the selected event.
+- **File in Government Records** keeps a copy in your [Government Records](#government-records).
 - **Generate report** opens report creation. **Open reports** opens the viewer when an event already has saved reports. See [Reports and dossiers](#reports-and-dossiers).
 - **Event artwork** opens the gallery attached to that event.
 
@@ -928,7 +945,7 @@ Enter up to 4,000 characters in **Personal event note** and choose **Save note**
 
 ## Historical Archive
 
-Open **Historical Archive** from the sidebar to follow your civilisation’s history. The three views use in-game dates from your selected campaign.
+Open **Historical Archive** from the sidebar to follow your civilisation’s history. The three views use in-game dates from your selected campaign. You can keep a shortlist of events and report editions in [Government Records](#government-records).
 
 | View | What it shows |
 | --- | --- |
@@ -1118,7 +1135,7 @@ Open **Settings → Backups**.
 - **Backups to retain** limits routine saved backups to a number from 1 to 30. The default is five. Choose **Save backup preferences** to apply changes.
 - **Show saved backups** lists the backups stored by the Archive. Each row has a date, **Restore** and **Export**. Use **Export** to save a copy to another drive or folder.
 
-An Archive backup carries its own campaign data, reports, artwork, notes and settings. Keep your Aurora save separately. The API credit estimate has its own local database beside the archive. The backup file restores the campaign archive rather than resetting that ledger.
+An Archive backup carries its own campaign data, reports, artwork, notes, settings and filed Government Records. Keep your Aurora save separately. The API credit estimate has its own local database beside the archive. The backup file restores the campaign archive rather than resetting that ledger.
 
 ### Review and restore a backup
 

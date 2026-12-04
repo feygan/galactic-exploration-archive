@@ -6,14 +6,19 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.21.0**
+**Current release · v2.22.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.21.0/GalacticExplorationArchive-v2.21.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.21.0/GalacticExplorationArchive-v2.21.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.22.0/GalacticExplorationArchive-v2.22.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.22.0/GalacticExplorationArchive-v2.22.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.22.0
+
+- Keep an event or a particular report revision in **Government → Government Records**. A filed record stays available after the officer leaves the roster. [Government Records guide](USER-GUIDE.md#government-records)
+- New **Dramatised reconstruction** scenes stay close to the subject and its immediate consequence. A medical retirement, for example, can show how an illness brings the officer's service to an end. [Report writing guide](USER-GUIDE.md#generate-a-report-and-choose-a-writing-method)
 
 ## New in v2.21.0
 

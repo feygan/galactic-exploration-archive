@@ -348,28 +348,18 @@ def orbital_reconstruction(body, observations, lead, partner):
                    "A broad stripe turned up on the reflected-light frame and disappeared from the thermal frame. "
                    "The mark sat where the two observations should have shared a common latitude.")
         return [
-            f"{lead} had asked for a second pass above the limb of {body} before the survey ship handed over the dish. "
-            f"{partner} was already threading the downlink through the night's schedule when the alarm sounded. {symptom} "
-            "The first pass was the only one that still fit the public briefing prepared for the return.",
-            f"{partner} offered to save the stronger frame and free the antenna on time. {lead} asked what would happen "
-            "when the relief crew tried to point at the stripe with a different sensor. They used the remaining slot to "
-            "repeat the latitude track and kept a separate record of the geometry. The briefing took the late berth.",
-            f"By the time the paired frames reached the relief crew, the disputed feature had lost its place in the "
-            f"proposed probe track. {partner} had to explain the delay to the person who had promised a simple picture. "
-            f"{lead} gave them both frames and stayed through the first readout. The next watch opened with a question "
-            "it knew how to test.",
+            f"Watching the scan above the limb of {body}, {lead} held back the new frame. {symptom}",
+            f"{partner} pointed the instrument back along the same latitude and paired the two exposures. "
+            "They could trace where the readings disagreed. Neither observer could reproduce the feature on both channels.",
+            f"{lead} took the feature off the proposed probe track. The relief crew received both frames "
+            "and the coordinates for an independent pass.",
         ]
     return [
-        f"The camera clock failed to advance on a long exposure of {body}’s nucleus. {lead} saw a thin fan in the saved "
-        f"frame. {partner} had already moved the instrument schedule on to a closer sightline and needed the team’s "
-        "approval before the new pointing began. A real plume would leave them a different observing window.",
-        f"{lead} kept the view remote and asked {partner} to take a shorter, timed exposure on the broad field. They "
-        "checked the shape against background stars and the point at which the earlier image had stuck. The fan "
-        "followed a fixed edge of the camera, though a weaker mark still moved against the background. It was enough "
-        "to cancel the close view and keep looking.",
-        f"{partner} gave the next team the timed frame and marked the weaker trace for a follow-up later in the "
-        f"stellar pass. {lead} walked the finished timing strip to the guidance bench in person. The approaching "
-        "watch inherited more work and room to choose a different approach before anyone had committed to it.",
+        f"The clock stopped during an exposure of {body}’s nucleus. {lead} found a thin fan on the frame. "
+        "If it was material coming off the nucleus, the planned close view would need another look.",
+        f"{partner} took a shorter, timed exposure and turned the camera. The fan followed the edge of the detector.",
+        f"{lead} cancelled the plume entry. The next observer had a clean view and a marked detector edge to "
+        "check before bringing the instrument closer.",
     ]
 
 
@@ -399,16 +389,12 @@ def repeat_reconstruction(body, current, previous, lead, partner):
     if not subject:
         return None
     return [
-        f"{lead} was halfway through the handover for the repeat survey of {body} when {partner} asked for a single "
-        f"answer on {subject}. Another team wanted that answer before committing its own instrument time. "
-        "The early survey had used a different reference. The two readings looked precise enough side by side to hide "
-        "the difficulty of making them comparable.",
-        f"{lead} opened the previous survey and proposed {task}. {partner} pulled the planned new pass from the queue "
-        "to make room. At first the checks only made the disagreement look worse. They worked back through the order of "
-        "the original observations and found where to begin the comparison. By then they had missed their first slot.",
-        f"They separated the clear results from the sections that still needed work. They could {effect} without "
-        f"discarding the original survey. {partner} stayed to explain the revised handover to the other team. "
-        f"{lead} left a copy of the old track beside the new one so the next shift could decide where to take up the work.",
+        f"Comparing the two surveys of {body}, {partner} asked {lead} about {subject}. "
+        "Their instruments had looked from different positions. How much of the difference could that explain?",
+        f"{lead} requested {task}. The two observers put the matched readings side by side and marked the part "
+        "of the earlier survey that still needed a repeat pass.",
+        f"They could now {effect}. {partner} left the old track beside the new one so the next crew could "
+        "return to the same spot.",
     ]
 
 
@@ -419,16 +405,12 @@ def ground_reconstruction(body, observations, lead, partner):
     if observations.get("ruins") or observations.get("constructs"):
         site = "a recorded ruin site" if observations.get("ruins") else "a recorded construct"
         return [
-            f"At the survey console for {body}, {lead} found the telltale signal again, this time just beside {site}. "
-            f"{partner} wanted to mark it for the next recovery window. A previous exposure, taken with a smaller "
-            "field of view, had cropped out the stretch of terrain where an ordinary reflection might have started.",
-            f"{lead} asked for an undisturbed control outside the marked area. The two readings had to be taken while "
-            f"the instrument was still set up the same way, so {partner} asked the waiting team to hold its slot open. "
-            "The signal showed up over the control as well. That left them with a more delicate piece of work and "
-            "a different question about what the original instrument had registered.",
-            f"The handover for {body} retained the site in the catalogue and removed the extra recovery recommendation. "
-            f"{partner} showed the next team where to repeat the sweep. When a junior specialist asked what had gone "
-            f"wrong with the first view, {lead} brought up the control frame and let her run the comparison herself.",
+            f"A bright return beside {site} on {body} caught {lead}'s attention. {partner} had already marked "
+            "it for another sweep when the same flash appeared beyond the site.",
+            f"{lead} held the detector settings fixed while {partner} swept the neighbouring ground. "
+            "The bright return appeared there as well.",
+            "They kept the site's original boundaries on the survey map. A recovery team would have no reason "
+            "to excavate the extra patch on the strength of that flash.",
         ]
     if pressure is not None and pressure >= 8:
         problem = (f"The {amount(pressure)} atm pressure in the record had sent the crew looking for a clean return above the ground. "
@@ -458,16 +440,11 @@ def ground_reconstruction(body, observations, lead, partner):
         problem = f"On the approach to {place}, one frame put a clear boundary across a patch the comparison image showed as uniform."
         choice = "use the last scheduled pass to check the boundary against a neighbouring control"
         result = "The open question went to the next crew with a return track it could repeat before making commitments"
-    audience = (f"The scheduler for {sites[0]} kept its crew on standby until the two accounts agreed."
-                if sites else "The operations desk kept the relief crew on standby while they sorted it out.")
+    audience = f" the crew at {sites[0]}" if sites else " the relief crew"
     return [
-        f"{lead} was putting the finishing marks on the survey of {body} when {partner} brought the comparison view "
-        f"back up. {problem} They had a slot left before the instrument was due for its next job. {audience}",
-        f"{lead} decided to {choice}. {partner} had spent the previous shift laying out the programme and would have "
-        "to tell the people waiting for the replacement data. They moved the new frame beside the old one and spent "
-        "the following pass watching the reference treatment as closely as the subject of the survey.",
-        f"{result}. {partner} wrote down why the last slot had gone missing and signed it with {lead}. "
-        "When they turned the console over, both stayed within earshot until the relief operator had made the first comparison.",
+        f"{lead} stopped the survey playback of {body} at the disputed frame. {problem}",
+        f"{lead} decided to {choice}. {partner} aligned the new frame with the original to check the result.",
+        f"{result}. {partner} sent both frames to{audience} with the return track marked.",
     ]
 
 

@@ -189,97 +189,86 @@ def offline_reconstruction(evidence, choices):
     if formation and (theme == "formation" or not movement):
         target = formation["destination"] or "the fleet named in the formation order"
         return [
-            f"{opening} was preparing to follow {target} when two navigation teams asked for the same bearing "
-            "to be read back. One team was using the reference marked beside the anchor's name. The other had "
-            "copied the heading from the fleet's own plot. On the screen they looked close enough to pass.",
-            f"{actor} had the teams call their readings out loud with the reference point stated first. "
-            "That exposed which figure had been copied onto the wrong line. The clerk who made the entry had "
-            "been reading numbers back correctly all watch. The form had given both plots the same label.",
-            f"{second} redrew the form with separate boxes for the two references and practised the readback "
-            "until a newly arrived helmsman could follow it without asking which ship he was looking at. "
-            "The recorded formation order stayed on the board. The crews could now prepare for it from the same plot.",
+            f"{opening} was plotting the formation around {target}. The helmsman put his ship on the wrong "
+            "side of the sketch. He had measured the bearing from his own position.",
+            f"{actor} put a finger on the formation leader. ‘From here. Show me where that puts you.’ "
+            "The helmsman moved his marker across the plot.",
+            f"{second} read back the bearing from the leader and got the same station.",
         ]
     if movement:
         order = order_label(movement).rstrip(".")
-        if evidence["movementAndStandingInherited"]:
-            authority = f" The queue had come from {evidence['parentFleetName'] or 'the parent fleet'}."
-        else:
-            authority = ""
+        authority = (f" The queue came from {evidence['parentFleetName'] or 'the parent fleet'}."
+                     if evidence["movementAndStandingInherited"] else "")
         task = " ".join((movement["action"] or "", movement["description"] or "")).casefold()
         if "survey" in task:
             return [
-                f"{opening} laid out the equipment checks for the queued instruction ‘{order}’.{authority} "
-                "The survey team could spend its last quiet bench interval checking the calibration or packing "
-                "that equipment away for movement. Doing both would put the watches behind.",
-                f"{actor} asked the survey lead to show the reference reading to a crew member who had never "
-                "worked that instrument. The second operator found the drift the first had learned to compensate "
-                "for by feel. They stopped packing and wrote down exactly when the reference began to wander.",
-                f"{second} used the revised check before closing the cases. It cost them a rushed meal and "
-                "saved the incoming crew from mistaking a familiar instrument fault for an interesting reading. "
-                "The survey itself still waited in the queue.",
+                f"{opening} was preparing for ‘{order}’.{authority} A survey operator tested the instrument twice "
+                "against the same reference and watched the second reading drift.",
+                f"{actor} held the cases open while the operator checked the reference lead. As soon as a colleague "
+                "took the strain off the connector, the reading settled.",
+                f"{second} repeated the check before packing. The survey was still ahead, but its crew now knew "
+                "which fault could give them a false reading.",
             ]
-        if any(word in task for word in ("refuel", "resupply", "load", "unload", "transfer")):
+        if "refuel" in task:
             return [
-                f"{opening} began checking the manifest against ‘{order}’.{authority} The loading team read "
-                "a figure back twice. The booking showed how much space had been set aside. Someone working "
-                "from that sheet alone might read it as the amount actually ready.",
-                f"{actor} called the stores watch before authorising a staging plan. The clerk strung a second "
-                "card beside the booking with space for a physical count. It was a small change, but the ramp "
-                "crew had to undo the line of carts they had already arranged around the larger number.",
-                f"{second} took over with a place to record what actually arrived. The senior loader left the "
-                "largest cart unassigned, where it could reach either queue. The order had not been carried "
-                "out, but one missing load could no longer hold everybody else at the ramp.",
+                f"{opening} was preparing for ‘{order}’.{authority} The receiving engineer heard the wrong tank "
+                "number called back over the circuit and left the valve shut.",
+                f"{actor} had both stations read the markings from the fittings. The engineer moved the tag "
+                "that had been hanging against the neighbouring connection.",
+                f"{second} checked the tank number with the engineer. Both ends were ready for the transfer "
+                "when the queued order came due.",
+            ]
+        if any(word in task for word in ("resupply", "load", "unload", "transfer cargo")):
+            return [
+                f"{opening} was preparing for ‘{order}’.{authority} The loading team had set out carts for "
+                "the amount on the booking. At the ramp, several of them stood empty.",
+                f"{actor} sent the loader to count what was ready. The booking showed space reserved, "
+                "and the missing loads had yet to reach the ramp.",
+                f"{second} got a count it could use and a separate list of loads still due. "
+                "The empty carts stayed by the door.",
+            ]
+        if not movement["destination"]:
+            return [
+                f"{opening} read ‘{order}’ from the queue.{authority} The relief officer reached for the "
+                "control as soon as she heard the instruction.",
+                f"{actor} pointed to the queue on her screen. She took her hand off the control and "
+                "asked which instruction the watch was actually carrying out.",
+                f"{second} heard her brief the queued task as preparation. Nobody started it on the strength "
+                "of that first readback.",
             ]
         if (movement["remainingDelaySeconds"] or 0) > 0 and support_name:
             return [
-                f"{opening} had time on the clock before ‘{order}’.{authority} A navigator on {support_name} "
-                "spotted a break in the shared plot. The track continued on the main display, but the relief plot "
-                "lost exactly the stretch they would need to explain the pending movement. It was her first time "
-                "arguing with the navigation lead on the fleet channel.",
-                f"{actor} gave her the quiet interval to build the route from the two surviving fixes. She put her "
-                "copy on the main display and made the senior navigator call out the point where his own plot "
-                "made a different assumption. He had expected to defend the figure. Instead he gave her the last fix "
-                "from his notebook and watched her fit it into the gap.",
-                "The two plots agreed before the end of the watch. The lead navigator left his seat long enough for "
-                "her to brief the next operator on the route herself. They handed over a route the relief crew knew "
-                "how to check, with the recorded movement still ahead of them.",
+                f"{opening} was waiting for ‘{order}’.{authority} A navigator on {support_name} called in. "
+                "The last leg on her copy of the route ended one fix short of the fleet plot.",
+                f"{actor} asked the lead navigator to read out the missing fix. She marked it on her display "
+                "and read back the full leg until the two navigators agreed.",
+                "With the movement still ahead, the relief navigator took the corrected plot. "
+                "She could point to the next fix herself.",
             ]
         return [
-            f"{opening} read ‘{order}’ from the movement queue before the handover.{authority} "
-            "The chart operator was about to sign off when a second voice read back a number that belonged "
-            "to the current plot. Both figures were correct. Only one was useful for the pending instruction.",
-            f"{actor} asked the operators to reconstruct the route preparation from the marks on the screen, "
-            "without help from the watch that had entered them. The new operator stopped at the point where "
-            "the printout changed from present position to intended movement. There had been no heading there "
-            "to tell her which section she was reading.",
-            f"{second} took a new copy with that boundary drawn through the centre. When one of the operators "
-            "was relieved unexpectedly, his replacement found the pending leg on the first read. "
-            "They never entered it as a movement already made.",
+            f"{opening} was briefing the next crew on ‘{order}’.{authority} Asked to point to the fleet, "
+            "the incoming operator put her finger on the queued destination.",
+            f"{actor} asked her to trace the proposed movement from the last position fix. "
+            "She found both marks drawn with the same symbol and circled the one the fleet still occupied.",
+            f"{second} received the two positions clearly marked. The planned leg stayed in the queue.",
         ]
     if standing:
         order = order_label(standing).rstrip(".")
         return [
-            f"{opening} was rehearsing what to do when the order ‘{order}’ applied. The incoming operator "
-            "made the test call twice and heard the reply break off at the same word. Across the room, the "
-            "exercise partner held up a headset with a loose contact. The usual operator could hear enough "
-            "to guess what had been said. His relief was at the desk now, and she couldn't.",
-            f"{actor} offered the usual operator his seat back. He hesitated, then stayed beside the relief "
-            "and let her talk him through switching the call to the spare set. The partner answered again. "
-            "This time the relief got every word, including the confirmation the rest of the watch had been "
-            "assuming was there.",
-            f"{second} repeated the exercise with her in the lead. She wrote the spare set into the rehearsal "
-            "so she could teach it instead of handing the desk back. The order itself still awaited its trigger.",
+            f"{opening} rehearsed the standing order ‘{order}’. A loose headset cut off the last word "
+            "of the exercise call. The incoming operator held the response.",
+            f"{actor} handed her a spare set. She asked the caller to repeat the whole instruction and "
+            "heard the missing confirmation.",
+            f"{second} ran the drill again with her at the console. This time she could give the "
+            "response on the first call.",
         ]
     return [
-        f"{opening} was handing over when a routine check came back with two different times against the "
-        "same reading. The outgoing operator remembered which clock he had used. His relief had no way "
-        "to tell from the screen in front of her.",
-        f"{actor} asked the relief to repeat the check without help. They traced the disagreement to the "
-        "terminal that had carried its clock over from the last shift. Instead of clearing the first reading, "
-        "they kept both long enough to teach the relief how to spot the difference.",
-        f"{second} inherited one time reference and the initials of the operator who had checked it. "
-        "The last crew member to leave stayed a few minutes to explain the correction. If a later order "
-        "came down, the next watch could measure its interval from the same place.",
+        f"{opening} found two different times against the same position fix. The last operator could "
+        "remember taking it, but which clock had he used?",
+        f"{actor} asked him to compare the terminal with the fleet clock. He put the displays side by side "
+        "and picked out the one that had slipped.",
+        f"{second} received a dated fix it could plot. The first operator left the faulty clock marked "
+        "for the technician who would take it off the desk.",
     ]
 
 

@@ -155,6 +155,7 @@ function documentMarkup(report, activeFile) {
         command('export', actionFile, 'download', '', activeFile ? '' : ' disabled') +
         command('external', 'Open externally', 'external', '', activeFile ? '' : ' disabled') +
         command('edit-report', 'Edit report', 'rename') +
+        command('file-report', 'File in Government Records', 'file') +
         command('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
         command('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
       '</div></header>' +
@@ -890,6 +891,11 @@ export function createDossierView({
           showDialog(record.reports.length ? 'Generate report revision' : 'Generate survey report',
             generationMarkup(record, reportDraft ?? { reportTheme, reportStyle }));
         }
+        break;
+      case 'file-report':
+        if (activeReport()) void runAction('Filing report revision.', () =>
+          request('keepHistoricalRecord', { bodyId: scope.bodyId, reportKind: 'survey', reportId: selectedReportId }),
+        'This revision is filed in Government Records.');
         break;
       case 'rename-report':
         startReportRename();

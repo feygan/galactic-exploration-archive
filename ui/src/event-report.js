@@ -59,7 +59,7 @@ function fileFormat(file) {
   return file.mimeType === 'application/pdf' ? 'PDF' : 'JSON';
 }
 
-function approvedPreview(value) {
+export function approvedPreview(value) {
   const url = new URL(value, window.location.href);
   if (url.protocol !== window.location.protocol || url.host !== window.location.host ||
       !url.pathname.startsWith('/artifacts/')) {
@@ -70,7 +70,7 @@ function approvedPreview(value) {
 
 let pdfRuntime;
 
-function pdfLibrary() {
+export function pdfLibrary() {
   if (!pdfRuntime) {
     pdfRuntime = import('../vendor/pdfjs/pdf.min.mjs').then(library => {
       library.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -148,6 +148,7 @@ function reportDocument(record, report, file, subject) {
     (file ? button('export', 'Export ' + fileFormat(file), 'download') : '') +
     (file?.mimeType === 'application/pdf' ? button('external', 'Open externally', 'external') : '') +
     (report.canEdit === false ? '' : button('edit-report', 'Edit report', 'rename')) +
+    button('file-report', 'File in Government Records', 'record') +
     button('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
     button('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
     '</div></header>' +
@@ -890,6 +891,11 @@ function createReportView({
       case 'write-report': startReportEditor(); break;
       case 'edit-report': if (activeReport()) startReportEditor(activeReport()); break;
       case 'import-report': importReport(); break;
+      case 'file-report':
+        if (activeReport()) void act('Filing report revision.', () =>
+          request('keepHistoricalRecord', { ...scope.identity, reportKind: configuration.reportKind, reportId: selectedId }),
+        'This revision is filed in Government Records.');
+        break;
       case 'rename-report': startRename(); break;
       case 'delete-report': confirmDelete(); break;
       case 'cancel': find('[data-event-report-dialog]').close(); break;
