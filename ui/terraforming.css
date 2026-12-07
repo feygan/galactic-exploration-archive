@@ -166,6 +166,17 @@
 .terraform-capacity .terraform-colony-capacity,
 .terraform-capacity .terraform-ship-capacity { min-width: 0; background: var(--surface); }
 .terraform-capacity .terraform-facility-table { min-width: 33rem; }
+.terraform-workforce { display: grid; gap: 8px; min-width: 0; margin-bottom: 12px; }
+.terraform-workforce h4 { font-size: 14px; }
+.terraform-staffing-estimate {
+  padding: 9px 12px;
+  border-inline-start: 2px solid var(--cyan);
+  background: var(--surface-inset);
+}
+.terraform-staffing-estimate > p:first-child { font-size: 13px; }
+.terraform-staffing-estimate > strong { display: block; margin-block: 3px; color: var(--cyan); }
+.terraform-staffing-estimate .terraform-form-note { max-width: 85ch; }
+.terraform-workforce dd { font-variant-numeric: tabular-nums; }
 .terraform-colony-capacity .terraform-table-wrap,
 .terraform-colony-capacity > .terraform-factor-list,
 .terraform-ship-capacity > h3 { margin-bottom: 10px; }

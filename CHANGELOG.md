@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.26.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.26.0)
+
+- Show surface and orbital residents, agricultural and service-sector workers, and available manufacturing workers for each colony in **Synced terraforming capacity**.
+- Estimate how many additional orbital residents would fully staff the installed ground terraformers. The estimate includes competing installations, local shipyards and the extra service jobs created as the population grows.
+
+[Workforce guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.26.0/USER-GUIDE.md#check-orbital-workforce-and-staffing)
+
 ## [v2.25.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.25.0)
 
 - Forecast terraforming with a planned total of fully staffed standard ground facilities at a selected colony or future settlement. The forecast keeps orbital output and applies the available local modifiers.

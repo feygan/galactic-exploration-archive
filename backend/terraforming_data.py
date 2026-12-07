@@ -6,9 +6,11 @@ from math import isclose, prod, sqrt
 from colony_data import colony_sectors
 from naval import dimension, owned_rows
 from source import celsius_from_kelvin, clean_text, finite_number
+from terraforming_orbital import orbital_population_by_colony
+from terraforming_workforce import orbital_staffing
 
 
-DATA_VERSION = 3
+DATA_VERSION = 4
 GAS_TOXICITY_FIELDS = {10: "Oxygen", 3: "Methane", 15: "Sulphur", 4: "Ammonia"}
 SPECIES_FIELDS = (
     "SpeciesName DerivedSpeciesID BreatheID Oxygen OxyDev PressMax Temperature TempDev Gravity GravDev PopulationDensityModifier"
@@ -238,8 +240,9 @@ def shipyard_workforce(source, game_id, race_id):
             continue
         slipways, size = number(row["Slipways"]), number(row["Capacity"])
         workers = None
-        if slipways is not None and size is not None and row["SYType"] in (1, 2, 3):
-            workers = slipways * size * (0.00025 if row["SYType"] == 1 else 0.000025)
+        if slipways is not None and size is not None and row["SYType"] in (1, 2, 3, 4):
+            # Aurora's naval (1) and light (4) yards share the higher labour rate.
+            workers = slipways * size * (0.00025 if row["SYType"] in (1, 4) else 0.000025)
         result[row["PopulationID"]].append(workers)
     return {identity: sum(workers) if None not in workers else None
             for identity, workers in result.items()}
@@ -595,13 +598,18 @@ def orbital_units(orbital, colony_id):
             "orbitalEstimatedUnits": total("estimatedModules"), "orbitalShips": ships}
 
 
-def colony_projection(source, colonies, campaign, installations, shipyard_workers, orbital, politics, bonuses, sectors):
+def colony_projection(source, colonies, campaign, installations, shipyard_workers, orbital, politics, bonuses, sectors,
+                      orbital_residents):
     records = {}
     for row in colonies or ():
         colony_id, body_id = row["PopulationID"], row["SystemBodyID"]
         body = campaign["bodies"].get(str(body_id), {})
         efficiency = number(row["Efficiency"])
         capacity = colony_installations(source, installations, shipyard_workers, colony_id, efficiency)
+        capacity["workforce"]["orbitalStaffing"] = orbital_staffing(
+            number(row["Population"]), orbital_residents.get(colony_id), number(row["LastColonyCost"], minimum=-1),
+            capacity["workforce"], capacity["groundFacilityCount"] if capacity["groundUnits"] is not None else None,
+        )
         count = capacity["groundUnits"]
         governor = bonus_at(bonuses, 3, colony_id)
         sector_id = sectors.get(row["SystemID"], (None, None))[0]
@@ -682,6 +690,7 @@ def read_terraforming(source, game_id, race_id, campaign):
         source, colonies, campaign, installations, shipyard_workforce(source, game_id, race_id),
         orbital_capacity(source, game_id, race_id, colonies, campaign, bonuses, administration),
         production_statuses(source), bonuses, sectors,
+        orbital_population_by_colony(source, game_id, race_id, colonies or (), campaign),
     )
     add_orbit_extremes(campaign)
     missing = [label for unavailable, label in (

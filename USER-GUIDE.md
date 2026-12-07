@@ -565,6 +565,21 @@ Selecting a body shows the researched terraforming rate, campaign speed setting,
 
 If several colonies share a body, choose which colony will issue your order. Check existing orders on the other colonies because they can continue to change the shared atmosphere. The construction interval is the expected time between actual construction updates. Set it to match your planned cadence, such as 30 days, if it differs from the estimate based on the save.
 
+### Check orbital workforce and staffing
+
+Save in Aurora, select **Sync** in GEA, then open **Terraforming** and select the body. In **Synced terraforming capacity**, open the colony you want to inspect. The staffing estimate uses the installations at the last sync, even if you enter a value in **Planned ground facilities (optional)**. It works offline.
+
+| Figure | How to read it |
+| --- | --- |
+| Surface and orbital population | The surface count comes from the colony. The orbital count is the colonists aboard your eligible ark ships at that colony, up to the number of working berths. Their fleets must be at the colony with no civilian role or pending move orders. GEA matches arks within the colony’s own star system. Empty berths and colonists still in transit contribute no workers. |
+| Agriculture and services | Surface residents supply agriculture and environmental support. Service industries draw on the combined surface and orbital population. |
+| Available industrial workers | The people left after those jobs can staff installations and local shipyards. Terraformers share the colony’s staffing efficiency with those other employers. |
+| Additional orbital residents | The extra people who would have to arrive and stay in eligible ark berths to fully staff the installed ground terraformers, assuming the surface population, saved colony cost and industrial demand stay the same. The estimate recalculates service jobs as the population grows. |
+
+For example, take a colony with one million people in orbit, nobody on the surface, and ten standard terraformers requiring 1.25 million workers in total. With no other employers, about 822,000 people are available for manufacturing. The immediate shortfall is about 428,000 workers, but you would need about **560,000 additional orbital residents** because some of the arrivals will also work in services.
+
+**Saved workforce efficiency** is the figure Aurora used for the synced ground output. The staffing estimate uses the residents and facilities present in that save. If an ark has just arrived, those figures can differ until Aurora updates the colony. Let the next construction cycle finish, save and **Sync** again. To compare the figures in Aurora, open the colony’s **Economics → Summary** and check **Orbital Population**, **Service Industries** and **Manufacturing**. Aurora 3.3.1 can match identical map coordinates in different systems. GEA excludes arks in other systems even in that rare case. If the save lacks enough information for an estimate, the workforce panel explains what is missing.
+
 ### Set water orders and fleet alarms
 
 The planner starts with the requested final water coverage and the vapour expected at the final conditions. It uses the water already on the surface and in the air to estimate how much needs to be added or removed. The estimate is in atm-equivalent and can include water held as ice, liquid or vapour.

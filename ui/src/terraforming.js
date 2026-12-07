@@ -2,6 +2,7 @@ import { escapeText as escape, icon } from './views.js';
 import { nextSort, sortHeader, sortRows } from './table-sort.js';
 
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 });
+const headcount = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 const colonyCostFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
 const pressure = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 10, useGrouping: false });
 const detailNumber = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 10 });
@@ -178,10 +179,55 @@ function shipCapacityMarkup(ship, expanded) {
     ]))}` : ''}</details>`;
 }
 
+function people(millions) {
+  return Number.isFinite(millions) ? headcount.format(millions * 1e6) : 'Unavailable';
+}
+
+function workforceMarkup(colony, id) {
+  const workforce = colony.workforce || {};
+  const staffing = workforce.orbitalStaffing;
+  const headingId = 'terraform-workforce-' + id;
+  let estimate = 'Unavailable';
+  if (staffing?.status === 'no-terraformers') estimate = 'No ground terraforming facilities';
+  else if (staffing?.status === 'full') estimate = '0 additional people needed';
+  else if (staffing?.status === 'ready' && Number.isFinite(staffing.additionalOrbitalPopulationMillions)) {
+    const count = Math.round(staffing.additionalOrbitalPopulationMillions * 1e6);
+    estimate = headcount.format(count) + (count === 1 ? ' person' : ' people');
+  }
+  const reason = staffing ? staffing.reason : 'Select Sync to read orbital population and workforce allocation from your Aurora save.';
+  return `<section class="terraform-workforce" aria-labelledby="${escape(headingId)}">
+    <h4 id="${escape(headingId)}">Colony workforce</h4>
+    <div class="terraform-staffing-estimate">
+      <p>Additional orbital population for full ground terraformer staffing</p>
+      <strong>${escape(estimate)}</strong>
+      ${reason ? `<p class="terraform-form-note">${escape(reason)}</p>` : ''}
+    </div>
+    ${staffing ? valuesMarkup([
+      ['Surface population', people(staffing.surfacePopulationMillions)],
+      ['Orbital population in arks', people(staffing.orbitalPopulationMillions)],
+      ['Agriculture and environment', people(staffing.agricultureMillions)],
+      ['Service industries', people(staffing.servicesMillions)],
+      ['Workers available to industry', people(staffing.industryAvailableMillions)],
+      ['Workers needed by industry', people(staffing.industryDemandMillions)],
+      ['Industrial worker shortfall', people(staffing.industryShortfallMillions)],
+      ...(staffing.industrySpareMillions > 0 ? [['Workers available for new industry', people(staffing.industrySpareMillions)]] : []),
+    ]) : ''}
+    ${valuesMarkup([
+      ...(!Number.isFinite(staffing?.industryAvailableMillions) && Number.isFinite(workforce.availableMillions)
+        ? [['Industrial workers at saved efficiency', people(workforce.availableMillions)]] : []),
+      ...(!staffing ? [['Workforce required across colony', people(workforce.demandMillions)]] : []),
+      ['Installation workforce required', people(workforce.installationDemandMillions)],
+      ['Shipyard workforce required', people(workforce.shipyardDemandMillions)],
+      ['Terraforming workforce required', people(workforce.terraformingDemandMillions)],
+      ['Terraformer staffing at saved efficiency', people(workforce.terraformingStaffedMillions)],
+      ['Saved workforce efficiency', percent(colony.efficiency)],
+    ])}
+  </section>`;
+}
+
 function colonyCapacityMarkup(colony, expanded, operatingId, multiple, sorts) {
   const id = 'colony-' + colony.colonyId;
   const title = colony.name || ('Colony #' + colony.colonyId);
-  const workforce = colony.workforce || {};
   const sectorBonus = colony.sectorGovernor?.bonus ?? colony.sectorGovernorBonus;
   const sectorFactor = colony.sectorGovernorModifier ?? (Number.isFinite(sectorBonus) ? 1 + (sectorBonus - 1) / 4 : null);
   const open = expanded.get(id) ?? (!multiple || colony.colonyId === operatingId);
@@ -189,15 +235,9 @@ function colonyCapacityMarkup(colony, expanded, operatingId, multiple, sorts) {
     colony.orbitalEffectiveUnits == null && colony.orbitalEstimatedUnits != null;
   return `<details class="terraform-colony-capacity" data-terraform-open="${escape(id)}" ${open ? 'open' : ''}>
     <summary><strong>${escape(title)}</strong><span>${precise(colony.effectiveRateAtmPerYear, ' atm/year')}${estimated ? ' estimate' : ''}</span></summary>
+    ${workforceMarkup(colony, id)}
     ${facilityMarkup(colony.groundInstallations, id, sorts.get(id))}
     ${valuesMarkup([
-      ['Workforce available across colony', precise(workforce.availableMillions, ' million')],
-      ['Workforce required across colony', precise(workforce.demandMillions, ' million')],
-      ['Installation workforce required', precise(workforce.installationDemandMillions, ' million')],
-      ['Shipyard workforce required', precise(workforce.shipyardDemandMillions, ' million')],
-      ['Terraforming workforce required', precise(workforce.terraformingDemandMillions, ' million')],
-      ['Terraforming workforce supported', precise(workforce.terraformingStaffedMillions, ' million')],
-      ['Workforce efficiency', percent(colony.efficiency)],
       ['Planetary governor', leader(colony.governor, colony.governor?.bonus ?? colony.governorBonus)],
       ['Sector governor', leader(colony.sectorGovernor, sectorBonus, sectorFactor)],
       ['Radiation', Number.isFinite(colony.radiationLevel) ?
