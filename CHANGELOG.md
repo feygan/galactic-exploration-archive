@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.24.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.24.0)
+
+- Expand the optional **Final terrain** card with water and temperature settings, gas orders from the calculated plan, and a comparison of the terrain requirements with the achieved conditions.
+- Explain whole-orbit eligibility, thresholds that can trigger a terrain change in Aurora 3.3.1, and alternative water targets when they can narrow the choices.
+- Show the reason and a **Next step** above an unavailable selector. Changing the body or planning inputs clears the previous guidance.
+
+[Terrain planning guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.24.0/USER-GUIDE.md#choose-a-final-terrain)
+
 ## [v2.23.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.23.0)
 
 - Add an optional terrain choice after the terraforming forecast. The list uses the terrain catalogue from the synced save and the conditions the plan can reach.

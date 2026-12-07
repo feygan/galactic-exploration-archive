@@ -55,6 +55,50 @@
 
 .terraform-form-note strong { color: var(--text); }
 .terraform-preference { max-width: 30rem; }
+.terraform-results { container: terraform-results / inline-size; }
+.terraform-terrain { align-items: start; border-inline-start: 3px solid var(--cyan); }
+.terraform-terrain-selection,
+.terraform-terrain-guidance { display: grid; min-width: 0; gap: 12px; }
+.terraform-terrain-guidance[hidden] { display: none; }
+.terraform-terrain-status {
+  display: grid;
+  gap: 5px;
+  padding: 10px 14px;
+  border-inline-start: 2px solid var(--cyan);
+  background: var(--surface-inset);
+  line-height: 1.5;
+}
+.terraform-terrain-status strong { color: var(--cyan); margin-inline-end: 5px; }
+.terraform-terrain-guidance {
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-inset);
+}
+.terraform-terrain-guidance h3 { color: var(--cyan); font-size: 17px; }
+.terraform-terrain-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 10px; }
+.terraform-terrain-settings div { padding: 10px 12px; border-inline-start: 2px solid var(--line); background: var(--surface); }
+.terraform-terrain-settings dt { font-size: 12px; color: var(--muted); }
+.terraform-terrain-settings dd { margin: 3px 0 0; }
+.terraform-terrain-settings dd strong,
+.terraform-terrain-settings dd span { display: block; }
+.terraform-terrain-settings dd span { margin-top: 4px; font-size: 13px; line-height: 1.5; }
+.terraform-terrain-guidance .terraform-terrain-checks th,
+.terraform-terrain-guidance .terraform-terrain-checks td { vertical-align: top; }
+.terraform-terrain-trigger p,
+.terraform-terrain-orders p, .terraform-terrain-orders li { margin-top: 4px; font-size: 13px; line-height: 1.5; }
+.terraform-terrain-orders ol { margin: 6px 0; padding: 0; list-style: none; }
+.terraform-terrain-orders li { padding-block: 5px; border-bottom: 1px solid var(--line); }
+.terraform-terrain-orders li a { margin-inline-end: 5px; }
+.terraform-terrain-orders small { display: block; color: var(--muted); }
+.terraform-terrain-guidance a { color: var(--cyan); text-underline-offset: 2px; }
+.terraform-step-table :is(tr, caption):target { outline: 2px solid var(--cyan); outline-offset: -2px; }
+@container terraform-results (min-width: 48rem) {
+  .terraform-terrain:has(> .terraform-terrain-guidance:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: clamp(18px, 3vw, 36px);
+  }
+}
 .terraform-terrain-description:not(:empty) {
   max-width: 65ch;
   padding-inline-start: 12px;

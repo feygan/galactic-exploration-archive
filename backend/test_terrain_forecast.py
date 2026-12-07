@@ -5,7 +5,7 @@ import unittest
 
 from terrain_forecast import terrain_options
 from terraforming_plan import Climate, State, plan
-from test_terraforming_plan import atmosphere, snapshot, world
+from test_terraforming_plan import atmosphere, snapshot, water_dosing_fixture, world
 
 
 def terrain(identity, label, family=1, **requirements):
@@ -42,6 +42,66 @@ class TerrainForecastTests(unittest.TestCase):
         self.gases[10] = 0.025
         self.body["hydrospherePercent"] = 19.999
         self.assertEqual(self.choices(), ["Barren"])
+
+    def test_guidance_separates_settings_achieved_conditions_and_orbital_limits(self):
+        self.body.update(apoapsisBaseTemperatureC=-75, periapsisBaseTemperatureC=40)
+        result = terrain_options(Climate(self.body, self.inputs, {}), State(self.gases, 20), self.catalogue,
+                                 measured=True, targets={"hydroPercent": 24, "temperatureC": 6})
+        forest, = result["options"]
+        guide = forest["guidance"]
+        settings = {item["label"]: item["value"] for item in guide["settings"]}
+        self.assertEqual(settings["Target water coverage (%)"], "24%")
+        self.assertEqual(settings["Ideal final temperature (°C)"], "6 °C")
+        checks = {item["label"]: item for item in guide["checks"]}
+        self.assertEqual(checks["Water coverage"]["forecast"], "20%")
+        self.assertIn("5 °C", checks["Temperature"]["forecast"])
+        self.assertEqual(checks["Oxygen partial pressure"]["forecast"], "0.025 atm")
+        self.assertEqual(checks["Total atmospheric pressure"]["forecast"], "1 atm")
+        self.assertIn("Plastic", checks["Fixed geology"]["forecast"])
+        self.assertIn("planning position", guide["orbit"])
+
+    def test_alternative_water_target_reduces_competition_and_is_not_a_draw_trigger(self):
+        self.catalogue["terrains"].append(terrain(6, "Meadow", MaximumHydro=45))
+        climate = Climate(self.body, self.inputs, {})
+        result = terrain_options(climate, State(self.gases, 35), self.catalogue, measured=True)
+        guide = next(row["guidance"] for row in result["options"] if row["id"] == self.forest["id"])
+        alternative = next(row for row in guide["settings"] if row["label"] == "Alternative water target")
+        suggested_water = float(alternative["value"].rstrip("%"))
+        after = terrain_options(climate, State(self.gases, suggested_water), self.catalogue, measured=True)
+        self.assertEqual([row["id"] for row in after["options"]], [self.forest["id"]])
+        self.assertIn("recalculat", alternative["detail"].lower())
+        self.assertIn("competitors alone", guide["trigger"])
+        self.assertIn("current terrain can", guide["trigger"].lower())
+
+    def test_missing_terrain_evidence_has_different_next_step_from_fixed_geology(self):
+        def checked(catalogue):
+            return terrain_options(Climate(self.body, self.inputs, {}), State(self.gases, 20), catalogue, measured=True)
+
+        missing = checked(None)
+        self.assertFalse(missing["options"])
+        self.assertIn("catalogue", missing["reason"])
+        self.assertIn("Sync", missing["action"])
+        self.base["eligibility"]["MaximumTectonics"] = self.forest["eligibility"]["MaximumTectonics"] = 2
+        fixed = checked(self.catalogue)
+        self.assertFalse(fixed["options"])
+        self.assertIn("tectonic", fixed["reason"])
+        self.assertIn("another body", fixed["action"])
+
+    def test_water_without_cutoff_offers_timed_stop_and_recalculation_restores_choices(self):
+        body, inputs = water_dosing_fixture()
+        body.update({key: self.body[key] for key in ("bodyClass", "orbitalPeriodHours", "dominantTerrainId",
+                                                     "dominantTerrain", "tectonicActivityCode")})
+        inputs.update(rateAtmPerUnitYear=0.00004, terrainCatalogue=self.catalogue)
+        controls = {"targetCost": 10, "targetHydro": 30, "constructionTurnDays": 30}
+        blocked = plan(body, inputs, controls)
+        self.assertFalse(blocked["terrain"]["options"])
+        self.assertIn("pressure cutoff", blocked["terrain"]["reason"])
+        self.assertIn("Enable lore", blocked["terrain"]["action"])
+        self.assertIn("Calculate plan", blocked["terrain"]["action"])
+        opened = plan(body, inputs, controls | {"loreEnabled": True})
+        self.assertTrue(opened["terrain"]["options"])
+        timed = next(step for step in opened["steps"] if step.get("waterOrderMode") == "fleet-message")
+        self.assertGreater(timed["fleetMessage"]["delaySeconds"], 0)
 
     def test_pressure_categories_and_frozen_gas_identity(self):
         self.gases = {7: 0.004999, 10: 0.25}
