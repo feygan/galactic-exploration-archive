@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.24.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.24.1)
+
+- Order the Terraforming body picker by the saved planetary system. Moons follow their parent in orbit order. In multi-star systems the planetary groups follow stellar component order, then come asteroids and comets.
+- Use orbital distance to order bodies when an older save lacks orbit numbers. Each body keeps its colony-cost label.
+
+[Terraforming guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.24.1/USER-GUIDE.md#calculate-a-terraforming-plan-offline)
+
 ## [v2.24.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.24.0)
 
 - Expand the optional **Final terrain** card with water and temperature settings, gas orders from the calculated plan, and a comparison of the terrain requirements with the achieved conditions.

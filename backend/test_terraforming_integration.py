@@ -44,7 +44,7 @@ class TerraformingIntegrationTests(unittest.TestCase):
         with self.assertRaises(ArchiveError):
             self.archive.calculateTerraforming(self.request | {"bodyId": 999_999})
 
-    def test_sort_current_costs_ahead_of_stale_cache_with_uninhabitable_worlds_last(self):
+    def test_body_choices_keep_current_costs_and_uninhabitable_status(self):
         add_terraforming_fixture(self.source)
         with closing(sqlite3.connect(self.source)) as db, db:
             db.executescript("""
@@ -81,26 +81,27 @@ class TerraformingIntegrationTests(unittest.TestCase):
         source_bytes = self.source.read_bytes()
         self.archive.sync({})
         result = self.archive.terraforming({"bodyId": 105})
-        bodies = result["bodies"]
-        self.assertEqual([(row["bodyId"], row["colonyCost"], row["colonyCostStatus"]) for row in bodies[:6]], [
-            (100, 0, "estimated"), (101, 0.8, "estimated"), (105, 1.2, "estimated"),
-            (106, 1.6, "estimated"), (107, 4, "estimated"), (104, None, "unavailable"),
-        ])
-        self.assertEqual(bodies[0]["recordedColonyCost"], 1.7)
+        bodies = {row["bodyId"]: row for row in result["bodies"]}
+        expected_costs = {100: 0, 101: 0.8, 105: 1.2, 106: 1.6, 107: 4}
+        for body_id, cost in expected_costs.items():
+            self.assertEqual(bodies[body_id]["colonyCost"], cost)
+            self.assertEqual(bodies[body_id]["colonyCostStatus"], "estimated")
+        self.assertIsNone(bodies[104]["colonyCost"])
+        self.assertEqual(bodies[104]["colonyCostStatus"], "unavailable")
+        self.assertEqual(bodies[100]["recordedColonyCost"], 1.7)
         warmed = self.archive.terraforming({"bodyId": 100})["body"]
         self.assertEqual(warmed["colonyCost"], 0)
         self.assertEqual(warmed["recordedColonyCost"], 1.7)
         self.assertEqual(result["body"]["colonyCostStatus"], "estimated")
         self.assertEqual(result["body"]["colonyCost"], 1.2)
         self.assertEqual(result["body"]["colonyCostSuffix"], "LG")
-        self.assertEqual(bodies[3]["colonyCostSuffix"], "LGR")
-        self.assertTrue(bodies[3]["terraformable"])
+        self.assertEqual(bodies[106]["colonyCostSuffix"], "LGR")
+        self.assertTrue(bodies[106]["terraformable"])
         self.assertFalse(result["body"]["terraformable"])
         self.assertIn("below 0.1 g", result["body"]["terraformingReason"])
-        uninhabitable = bodies[6:]
+        uninhabitable = [row for row in bodies.values() if row["colonyCostStatus"] == "not-colonisable"]
         self.assertEqual({row["bodyId"] for row in uninhabitable}, {103, 108, 109, 110})
-        self.assertTrue(all(row["colonyCostStatus"] == "not-colonisable" and row["colonyCostReason"]
-                            for row in uninhabitable))
+        self.assertTrue(all(row["colonyCostReason"] for row in uninhabitable))
         self.assertEqual(self.source.read_bytes(), source_bytes)
 
     def test_current_cost_falls_back_to_saved_colony_cost_with_incomplete_body_data(self):

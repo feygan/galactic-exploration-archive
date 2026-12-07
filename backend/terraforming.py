@@ -31,6 +31,58 @@ def choices(rows, id_field):
                   key=lambda row: (row["name"].casefold(), row[id_field]))
 
 
+def picker_body(body, bodies):
+    """Recover a moon's stellar host from its parent, including in existing snapshots."""
+    if body.get("bodyClass") == 2 and body.get("starId") is None:
+        parent = bodies.get(str(body.get("parentBodyId")))
+        if parent and parent.get("bodyClass") == 1 and parent["systemId"] == body["systemId"]:
+            return body | {"starId": parent.get("starId")}
+    return body
+
+
+def system_layout(rows, stars):
+    """Walk each star's numbered planets and moons, then the system's minor bodies."""
+    rows = list(rows)
+    planets = {body["bodyId"]: body for body in rows if body.get("bodyClass") == 1}
+    numbered_planets = {}
+    for planet in planets.values():
+        if planet.get("planetNumber"):
+            key = (planet.get("starId"), planet["planetNumber"])
+            # Incomplete saves can lack a ParentBodyID. Only infer an unambiguous parent.
+            numbered_planets[key] = planet if key not in numbered_planets else None
+
+    moons = {}
+    roots = []
+    for body in rows:
+        if body.get("bodyClass") == 2:
+            parent = planets.get(body.get("parentBodyId")) or numbered_planets.get(
+                (body.get("starId"), body.get("planetNumber")))
+            if parent is not None:
+                moons.setdefault(parent["bodyId"], []).append(body)
+                continue
+        roots.append(body)
+
+    def position(body):
+        orbit = finite_number(body.get("orbitNumber"))
+        planet = finite_number(body.get("planetNumber"))
+        if body.get("bodyClass") == 1 and planet is not None and planet > 0:
+            orbit = planet
+        distance = finite_number(body.get("orbitalDistance"))
+        return (orbit if orbit is not None and orbit > 0 else float("inf"),
+                distance if distance is not None and distance > 0 else float("inf"), body["bodyId"])
+
+    def root_position(body):
+        star_id = body.get("starId")
+        component = stars.get(str(star_id), {}).get("componentNumber")
+        body_class = body.get("bodyClass")
+        return ({3: 1, 5: 2}.get(body_class, 0), component or float("inf"),
+                star_id if star_id is not None else float("inf"), body_class != 1, position(body))
+
+    for body in sorted(roots, key=root_position):
+        yield body
+        yield from sorted(moons.get(body["bodyId"], ()), key=position)
+
+
 def body_choices(rows, data):
     from terraforming_plan import body_colony_cost
 
@@ -67,10 +119,7 @@ def body_choices(rows, data):
             entry["colonyCostStatus"] = "unavailable"
         entries.append(entry)
 
-    return sorted(entries, key=lambda item: (
-        item["colonyCostStatus"] == "not-colonisable", item["colonyCost"] is None, item["colonyCost"] or 0,
-        item["name"].casefold(), item["bodyId"],
-    ))
+    return entries
 
 
 def manifest(record, request):
@@ -86,6 +135,7 @@ def manifest(record, request):
     body = None
     if body_id is not None:
         _campaign, body, _system, _star, _data = context(record, body_id)
+        body = picker_body(body, bodies)
         if ((system_id is not None and system_id != body["systemId"]) or
                 (star_id is not None and star_id != body.get("starId"))):
             raise ArchiveError("selection_invalid", "Select a body in the chosen system and star.")
@@ -99,8 +149,9 @@ def manifest(record, request):
         ensure_visible(systems, system_id, "system")
     visible_systems = {item["systemId"] for item in bodies.values()}
     stars_here = [item for item in stars.values() if item["systemId"] == system_id]
-    bodies_here = body_choices((item for item in bodies.values()
-                                if item["systemId"] == system_id and (star_id is None or item.get("starId") == star_id)), data)
+    system_bodies = (picker_body(body, bodies) for body in bodies.values() if body["systemId"] == system_id)
+    visible_bodies = (body for body in system_bodies if star_id is None or body.get("starId") == star_id)
+    bodies_here = body_choices(system_layout(visible_bodies, stars), data)
     selection = None
     capacity_evidence = None
     if body:
