@@ -152,6 +152,7 @@ function artworkDisplay(record, entry, canUseInReport) {
     ['Target colony cost', Number.isFinite(scenario?.targetCost) ? String(scenario.targetCost) : ''],
     ['Target water coverage', Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '%' : ''],
     ['Ideal final temperature', Number.isFinite(scenario?.targetTemperatureC) ? scenario.targetTemperatureC + ' °C' : ''],
+    ['Planned ground facilities', Number.isInteger(scenario?.plannedGroundFacilities) ? String(scenario.plannedGroundFacilities) : ''],
     ['Orbital planning basis', settings.terraformingOrbit?.label],
     ['Orbital reference point', settings.terraformingOrbit?.selectedPosition],
     ['Source report', settings.sourceReportTitle], ['Dimensions', dimensions], ['Requested size', settings.size], ['Quality', settings.quality],

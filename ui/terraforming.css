@@ -33,6 +33,19 @@
 .terraform-scope-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .terraform-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
+.terraform-ground-control {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(0, 2fr);
+  align-items: end;
+  gap: 8px 18px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+.terraform-ground-control p { max-width: 65ch; }
+.terraform-planned-output { display: grid; gap: 7px; }
+.terraform-planned-output h3 { font-size: 15px; }
+.terraform-planned-output .terraform-factor-list > div:last-child { border-color: var(--cyan); }
+
 .terraform-body-meta {
   display: flex;
   flex-wrap: wrap;
@@ -258,6 +271,7 @@
 .terraform-gas-list li + li { border-top: 1px solid var(--line); }
 
 @media (max-width: 720px) {
+  .terraform-ground-control { grid-template-columns: 1fr; }
   .terraform-scope-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .terraform-scope-fields label:last-child { grid-column: 1 / -1; }
 }

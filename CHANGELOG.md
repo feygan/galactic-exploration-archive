@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.25.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.25.0)
+
+- Forecast terraforming with a planned total of fully staffed standard ground facilities at a selected colony or future settlement. The forecast keeps orbital output and applies the available local modifiers.
+- Compare planned and synced output, then review the gas order timings and water stops for that capacity. Clear the field and recalculate to use the saved facilities and workforce.
+
+[Facility planning guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.25.0/USER-GUIDE.md#model-a-different-number-of-terraforming-facilities)
+
 ## [v2.24.1](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.24.1)
 
 - Order the Terraforming body picker by the saved planetary system. Moons follow their parent in orbit order. In multi-star systems the planetary groups follow stellar component order, then come asteroids and comets.

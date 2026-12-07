@@ -63,7 +63,7 @@ def has_scenario(record, request):
 def import_context(record, request, game_date):
     settings = {"terraformingGameDate": game_date}
     if has_scenario(record, request):
-        from terraforming_plan import ORBIT_LABELS, approval
+        from terraforming_plan import ORBIT_LABELS, approval, planned_facility_count
 
         scenario = request["scenario"]
         targets = approval(scenario)
@@ -77,6 +77,15 @@ def import_context(record, request, game_date):
             mode = targets["orbitMode"]
             approved["orbitMode"] = mode
             settings["terraformingOrbit"] = {"mode": mode, "label": ORBIT_LABELS[mode]}
+        planned = planned_facility_count(scenario)
+        if planned is not None:
+            approved["plannedGroundFacilities"] = planned
+            if scenario.get("operatingColonyId") is not None:
+                colony_id = scenario["operatingColonyId"]
+                colony = (record["campaign"]["terraforming"].get("colonies") or {}).get(str(colony_id))
+                if type(colony_id) is not int or not colony or colony["bodyId"] != request["targetId"]:
+                    raise ArchiveError("selection_invalid", "Select an operating colony on this body.")
+                approved["operatingColonyId"] = colony_id
         settings["terraformingScenario"] = approved
     return settings
 
@@ -148,6 +157,9 @@ def prepared_brief(conn, record, request, style, theme, visual_direction, *, inc
     }
     if orbit_details:
         evidence["orbital planning basis"] = orbit_details
+    planned = (plan.get("capacity") or {}).get("plannedGroundFacilities")
+    if planned is not None:
+        evidence["proposed fully staffed ground terraforming facilities"] = planned
     directions = (
         f"{visual_direction}\n\nCreate {ARTWORK_TYPES[style][1]} for the fictional Aurora 4X Galactic Exploration Archive. "
         f"Visual theme: {THEMES[theme][0]}. {THEMES[theme][1]} "

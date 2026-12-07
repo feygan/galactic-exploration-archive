@@ -8,7 +8,7 @@ from naval import dimension, owned_rows
 from source import celsius_from_kelvin, clean_text, finite_number
 
 
-DATA_VERSION = 2
+DATA_VERSION = 3
 GAS_TOXICITY_FIELDS = {10: "Oxygen", 3: "Methane", 15: "Sulphur", 4: "Ammonia"}
 SPECIES_FIELDS = (
     "SpeciesName DerivedSpeciesID BreatheID Oxygen OxyDev PressMax Temperature TempDev Gravity GravDev PopulationDensityModifier"
@@ -208,6 +208,25 @@ def weighted_total(facilities, field):
     return sum(count * weight for count, weight in weights) if all(
         count is not None and weight is not None for count, weight in weights
     ) else None
+
+
+def standard_ground_facility_weight(source):
+    table = "DIM_PlanetaryInstallation"
+    if not source.supports(table, "TerraformValue"):
+        return None
+    label = source.optional_columns(table, "d", "Name")
+    rows = source.db.execute(f"SELECT {label}, d.TerraformValue FROM {table} d WHERE d.TerraformValue IS NOT NULL")
+    named, possible = set(), set()
+    for row in rows:
+        weight = number(row["TerraformValue"])
+        if weight is None:
+            continue
+        if clean_text(row["Name"]).casefold() in ("terraforming installation", "terraforming facility"):
+            named.add(weight)
+        if weight > 0:
+            possible.add(weight)
+    weights = named or possible
+    return next(iter(weights)) if len(weights) == 1 else None
 
 
 def shipyard_workforce(source, game_id, race_id):
@@ -653,10 +672,16 @@ def read_terraforming(source, game_id, race_id, campaign):
     bonuses = officer_bonuses(source, game_id, race_id)
     installations = facility_capacity(source, game_id, race_id)
     administration = naval_administration(source, game_id, race_id, colonies or (), campaign, installations, bonuses)
+    sectors = colony_sectors(source, game_id, race_id)
+    sector_modifiers = {}
+    for system_id, (sector_id, _) in sectors.items():
+        bonus = bonus_at(bonuses, 4, sector_id)
+        if bonus is not None:
+            sector_modifiers[str(system_id)] = 1 + (bonus - 1) / 4
     records = colony_projection(
         source, colonies, campaign, installations, shipyard_workforce(source, game_id, race_id),
         orbital_capacity(source, game_id, race_id, colonies, campaign, bonuses, administration),
-        production_statuses(source), bonuses, colony_sectors(source, game_id, race_id),
+        production_statuses(source), bonuses, sectors,
     )
     add_orbit_extremes(campaign)
     missing = [label for unavailable, label in (
@@ -669,5 +694,6 @@ def read_terraforming(source, game_id, race_id, campaign):
         **construction_timing(source, game_id, game),
         "colonizationSkill": number(race["ColonizationSkill"]), "researchedRates": researched_rates(source, game_id, race_id),
         "species": standard_species, "speciesSource": species_source, "speciesById": species,
-        "gases": gases, "colonies": records,
+        "gases": gases, "colonies": records, "standardGroundFacilityWeight": standard_ground_facility_weight(source),
+        "sectorGovernorModifiers": sector_modifiers,
     }

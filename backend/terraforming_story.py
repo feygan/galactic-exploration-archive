@@ -202,6 +202,9 @@ def hosted_story(name, body, plan, step_lines, current, projected, creative, mod
               "hasRouteMeetingTargets": plan.get("reached") is True, "agreedOrder": step_lines,
               "currentModel": current, "projectedModel": projected,
               "orbitalPlanningBasis": (plan.get("orbit") or {}).get("label")}
+    planned = (plan.get("capacity") or {}).get("plannedGroundFacilities")
+    if planned is not None:
+        prompt["proposedFullyStaffedGroundFacilities"] = planned
     try:
         reply = _text_response(prompt, instructions, model=_model_id(model), timeout=60, transport=None,
                                output_tokens=2600, output_characters=12_000)

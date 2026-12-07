@@ -6,7 +6,7 @@ from source import ArchiveError, finite_number
 
 SCENARIO_FIELDS = (
     "targetCost", "targetHydro", "targetTemperatureC", "orbitMode", "atmospherePreference", "installations", "orbitalModules",
-    "loreEnabled", "constructionTurnDays", "operatingColonyId",
+    "loreEnabled", "constructionTurnDays", "operatingColonyId", "plannedGroundFacilities",
 )
 
 

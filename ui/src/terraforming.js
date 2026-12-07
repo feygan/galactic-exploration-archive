@@ -21,7 +21,7 @@ const orbitChoices = [
 ];
 const defaultFields = {
   targetCost: '0', targetHydro: '', targetTemperatureC: '', orbitMode: 'whole-orbit',
-  constructionTurnDays: '', operatingColonyId: '', atmospherePreference: 'fastest',
+  constructionTurnDays: '', operatingColonyId: '', plannedGroundFacilities: '', atmospherePreference: 'fastest',
 };
 const idFields = ['systemId', 'starId', 'bodyId'];
 
@@ -506,6 +506,8 @@ function planMarkup(result, changed, busy, sorts) {
   const ending = dateLabel(plan.finishDate) || dateLabel(gameDate, plan.years);
   const notes = [...(Array.isArray(plan.assumptions) ? plan.assumptions : []), ...(Array.isArray(plan.warnings) ? plan.warnings : [])];
   const cadence = plan.capacity ?? {};
+  const plannedCount = cadence.plannedGroundFacilities;
+  const override = Number.isInteger(plannedCount);
   const basis = [
     cadence.operatingColonyName,
     Number.isFinite(cadence.constructionTurnDays) ? `${precise(cadence.constructionTurnDays)}-day planned turns` : '',
@@ -524,6 +526,16 @@ function planMarkup(result, changed, busy, sorts) {
     ${Number.isFinite(plan.years) ? `<div class="terraform-duration"><strong>${amount(plan.years, ' years')}</strong>
       ${ending ? `<span>Estimated finish ${escape(ending)}</span>` : ''}</div>` : ''}</div>
     ${changed ? '<p class="terraform-feedback" role="status">Inputs changed. Calculate again to update this plan.</p>' : ''}
+    ${override ? `<section class="terraform-planned-output" aria-label="Forecast capacity">
+      <h3>Forecast with ${precise(plannedCount)} fully staffed ground ${plannedCount === 1 ? 'facility' : 'facilities'}</h3>
+      ${valuesMarkup([
+        ['Rate from saved setup', precise(cadence.syncedRateAtmPerYear, ' atm/year')],
+        ['Planned ground output', precise(cadence.groundRateAtmPerYear, ' atm/year')],
+        ['Orbital output', precise(cadence.orbitalRateAtmPerYear, ' atm/year')],
+        ['Planned total output', precise(cadence.rate, ' atm/year')],
+      ])}
+      ${cadence.groundEstimate || cadence.orbitalEstimate ? '<p class="terraform-form-note">The planned rate includes estimated modifiers. See Forecast assumptions and limits for details.</p>' : ''}
+    </section>` : ''}
     ${orbitSummary(plan.orbit)}
     ${plan.details ? `<p class="terraform-plan-detail">${escape(plan.details)}</p>` : ''}
     ${basis ? `<p class="terraform-plan-detail">${escape(basis)}</p>` : ''}
@@ -532,7 +544,7 @@ function planMarkup(result, changed, busy, sorts) {
       ${forecastContents(plan, projected, atPoint, sorts.get('forecast'))}</table></div>` : ''}
     ${plan.target?.hydroAutomatic && Number.isFinite(plan.target?.hydroPercent) ?
       `<p>Automatic water target <strong>${amount(plan.target.hydroPercent, '%')}</strong></p>` : ''}
-    ${Number.isFinite(plan.effectiveRateAtmPerYear) ? `<p>Modelled terraforming output <strong>${atm(plan.effectiveRateAtmPerYear)} per year</strong></p>` : ''}
+    ${!override && Number.isFinite(plan.effectiveRateAtmPerYear) ? `<p>Modelled terraforming output <strong>${atm(plan.effectiveRateAtmPerYear)} per year</strong></p>` : ''}
     ${planTable(plan.steps, gameDate, plan.orbit?.mode)}
     ${fleetAlarmMarkup(plan.steps, changed || busy)}
     ${plan.current?.gases?.length || projected?.gases?.length ? `<details>
@@ -573,13 +585,14 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       orbitMode: fields.orbitMode,
       atmospherePreference: lore ? fields.atmospherePreference : 'fastest',
       loreEnabled: lore,
+      ...(fields.plannedGroundFacilities === '' ? {} : { plannedGroundFacilities: Number(fields.plannedGroundFacilities) }),
       ...(fields.constructionTurnDays === '' ? {} : { constructionTurnDays: Number(fields.constructionTurnDays) }),
       ...(fields.operatingColonyId === '' ? {} : { operatingColonyId: Number(fields.operatingColonyId) }),
     };
   }
 
   function currentResult() {
-    return !!result && signature === JSON.stringify(input());
+    return !!result && signature === JSON.stringify(input()) && !root?.querySelector('[data-terraform-field]:invalid');
   }
 
   function canPublish() {
@@ -673,6 +686,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
     const colonies = capacity?.colonies || [];
     const operating = colonies.find(item => String(item.colonyId) === fields.operatingColonyId) ??
       colonies.find(item => item.colonyId === capacity?.operatingColonyId);
+    const savedGroundCount = operating?.groundFacilityCount ?? (capacity && !data?.syncRequired && !colonies.length ? 0 : null);
     const colonyOptions = colonies.map(item => ({ id: item.colonyId, label: item.name || 'Colony #' + item.colonyId }));
     const turnLength = capacity?.constructionTurnDays;
     const turnPlaceholder = Number.isFinite(turnLength) ? precise(turnLength) : 'Use synced timing';
@@ -690,7 +704,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
         ${!data && failed ? '<button type="button" class="button" data-terraform-retry>Try again</button>' : ''}
         ${data?.syncRequired ? '<p class="terraform-form-note">Sync to read the terraforming data from your Aurora save.</p>' : ''}
         ${!data?.syncRequired && (data?.capacitySyncRequired || body?.capacitySyncRequired) ?
-          '<p class="terraform-form-note">Sync again to read the workforce and command breakdown.</p>' : ''}
+          '<p class="terraform-form-note">Select Sync to refresh the workforce and command breakdown, standard facility output and site modifiers.</p>' : ''}
         ${body ? `<div class="terraform-body-meta"><strong>${escape(body.name)}</strong>
           <span>${escape([body.speciesName || data.speciesName, synced].filter(Boolean).join(' · '))}</span></div>
           ${selectedBodyCost(body)}${body.terraformingReason ? `<p class="terraform-form-note">${escape(body.terraformingReason)}</p>` : ''}
@@ -711,7 +725,17 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
             ${colonyOptions.length > 1 ? `<label class="form-field"><span>Colony running the order</span>
               <select name="operatingColonyId" data-terraform-field="operatingColonyId">${optionsMarkup(colonyOptions,
                 fields.operatingColonyId, capacity?.operatingColonyName || 'Use synced selection')}</select></label>` : ''}
-          </div>${cycleNote(capacity)}` : ''}</fieldset>
+          </div>${cycleNote(capacity)}
+          <div class="terraform-ground-control">
+            <label class="form-field"><span>Planned ground facilities (optional)</span>
+              <input type="number" name="plannedGroundFacilities" data-terraform-field="plannedGroundFacilities"
+                value="${escape(fields.plannedGroundFacilities)}" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1"
+                placeholder="Use saved workforce" aria-describedby="terraform-ground-help"></label>
+            <p id="terraform-ground-help" class="terraform-form-note">
+              ${Number.isFinite(savedGroundCount) ? `<strong>${precise(savedGroundCount)} ground ${savedGroundCount === 1 ? 'facility' : 'facilities'} in the save.</strong> ` : ''}
+              Enter the total number of standard terraforming facilities to model at full staffing.
+              Leave blank to use the saved workforce, or enter 0 to use orbital terraformers alone.</p>
+          </div>` : ''}</fieldset>
           <div class="terraform-actions"><button type="submit" class="button button-primary" data-terraform-calculate
             ${busy || !body || data.syncRequired ? 'disabled' : ''}>${icon('terraforming', 16)}
             <span>${busy === 'plan' ? 'Calculating…' : 'Calculate plan'}</span></button>
@@ -743,8 +767,14 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
       if (data?.body?.bodyId !== update.body?.bodyId) {
         savedReport = selectedArtwork = null;
         fields.operatingColonyId = '';
+        fields.plannedGroundFacilities = '';
         openCapacityDetails.clear();
         sorts.clear();
+      } else if (fields.operatingColonyId && !update.capacity?.colonies?.some(item => String(item.colonyId) === fields.operatingColonyId)) {
+        fields.operatingColonyId = '';
+        fields.plannedGroundFacilities = '';
+      } else if (!fields.operatingColonyId && data?.capacity?.operatingColonyId !== update.capacity?.operatingColonyId) {
+        fields.plannedGroundFacilities = '';
       }
       data = update;
       scope = { systemId: update.systemId ?? next.systemId, starId: update.starId ?? next.starId, bodyId: update.body?.bodyId };
@@ -857,6 +887,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
   function edit(event) {
     const control = event.target;
     if (control.matches('[data-terraform-field]')) {
+      if (control.name === 'operatingColonyId' && fields.operatingColonyId !== control.value) fields.plannedGroundFacilities = '';
       fields[control.name] = control.value;
       calculationError = '';
       redrawResults();

@@ -3,7 +3,7 @@
 from copy import copy
 from dataclasses import dataclass
 from datetime import date, timedelta
-from math import ceil, floor, isfinite, pi
+from math import ceil, floor, isfinite, pi, prod
 
 from source import ArchiveError
 from terrain_forecast import empty_selection, terrain_options
@@ -641,6 +641,53 @@ def construction_timing(snapshot, settings):
     }
 
 
+def planned_facility_count(request):
+    supplied = request.get("plannedGroundFacilities")
+    if supplied is None or supplied == "":
+        return None
+    value = number(supplied)
+    if value is None or not value.is_integer() or not 0 <= value <= 2**53 - 1:
+        raise ArchiveError("input_invalid", "Enter a non-negative whole number of planned ground facilities.")
+    return int(value)
+
+
+def fully_staffed_ground_output(count, body, snapshot, colony):
+    """Replace the site's ground facilities and workforce, preserving other output factors."""
+    notes = [f"The forecast uses {count:,} fully staffed standard ground terraforming "
+             f"{'facility' if count == 1 else 'facilities'}."]
+    if count == 0:
+        return 0, False, notes
+    weight = number(snapshot.get("standardGroundFacilityWeight"))
+    estimated = weight is None
+    if weight is None:
+        weight = 1
+        notes.append("The standard facility's output is unavailable in the save. The forecast assumes one terraforming unit per facility.")
+    # The save reader truncates the combined installation value to whole units.
+    units = int(count * weight)
+    radiation = number(body.get("radiationLevel"))
+    radiation_factor = max(0, 1 - radiation / 10000) if radiation is not None else None
+    if colony:
+        factors = {
+            "planetary governor": number(colony.get("governorBonus")),
+            "sector governor": number(colony.get("sectorGovernorModifier")),
+            "radiation": value_or(colony.get("radiationModifier"), radiation_factor),
+            "stability": number(colony.get("stability")),
+            "political production": number(colony.get("politicalProductionModifier")),
+        }
+    else:
+        factors = {
+            "sector governor": number((snapshot.get("sectorGovernorModifiers") or {}).get(str(body.get("systemId")))),
+            "radiation": radiation_factor,
+        }
+        estimated = True
+        notes.append("The forecast assumes a future colony with neutral planetary governor, stability and political production modifiers.")
+    missing = [label for label, factor in factors.items() if factor is None]
+    if missing:
+        estimated = True
+        notes.append(f"Unavailable modifiers ({', '.join(missing)}) use a neutral multiplier of 1.")
+    return units * prod(factor for factor in factors.values() if factor is not None), estimated, notes
+
+
 def capacity(body, snapshot, settings):
     colonies = [colony.copy() for colony in (snapshot.get("colonies") or {}).values()
                 if colony.get("bodyId") == body["bodyId"]]
@@ -674,8 +721,14 @@ def capacity(body, snapshot, settings):
     actual_ground = number(source.get("groundUnits")) if operating else 0
     actual_orbit = number(source.get("orbitalUnits")) if operating else 0
     effective_ground, effective_orbit = output(source)
+    synced_rate = (effective_ground + effective_orbit) * scale if scale is not None else None
+    planned = settings.get("plannedGroundFacilities")
+    planning_notes = []
+    ground_estimate = operating is not None and source.get("groundEffectiveUnits") is None
     ground, orbit = settings.get("installations"), settings.get("orbitalModules")
-    if ground is not None:
+    if planned is not None:
+        effective_ground, ground_estimate, planning_notes = fully_staffed_ground_output(planned, body, snapshot, operating)
+    elif ground is not None:
         effective_ground = ground * (effective_ground / actual_ground if actual_ground else 1)
     if orbit is not None:
         effective_orbit = orbit * (effective_orbit / actual_orbit if actual_orbit else 1)
@@ -701,12 +754,15 @@ def capacity(body, snapshot, settings):
 
     return construction_timing(snapshot, settings) | {
         "rate": rate, "grossRateAtmPerYear": rate, "rateAtmPerUnitYear": tech, "gameSpeed": speed,
+        "plannedGroundFacilities": planned, "planningAssumptions": planning_notes, "syncedRateAtmPerYear": synced_rate,
+        "groundRateAtmPerYear": effective_ground * scale if scale is not None else None,
+        "orbitalRateAtmPerYear": effective_orbit * scale if scale is not None else None,
         "surfaceMultiplier": size, "installations": ground if ground is not None else actual_ground,
         "orbitalModules": orbit if orbit is not None else actual_orbit,
         "groundEffectiveUnits": effective_ground, "orbitalEffectiveUnits": effective_orbit,
-        "groundUnavailable": ground is None and actual_ground is None,
+        "groundUnavailable": planned is None and ground is None and actual_ground is None,
         "orbitalUnavailable": orbit is None and actual_orbit is None,
-        "groundEstimate": operating is not None and source.get("groundEffectiveUnits") is None,
+        "groundEstimate": ground_estimate,
         "orbitalEstimate": operating is not None and source.get("orbitalEffectiveUnits") is None,
         "operatingColonyId": source.get("colonyId"), "operatingColonyName": source.get("name"),
         "infrastructure": infrastructure("infrastructure"), "colonies": colonies, "orders": orders,
@@ -1092,22 +1148,37 @@ def target_assessment(metrics, targets, climate, extra=None):
     }
 
 
-def zero_output_action(capacity):
+def zero_output_action(body, snapshot, capacity):
     if capacity["rateAtmPerUnitYear"] <= 0:
         return "Research terraforming technology in Aurora, then save, select Sync and Calculate plan."
     if capacity["gameSpeed"] <= 0:
         return "Use a campaign with a positive terraforming speed modifier, then select Sync and Calculate plan."
-    working = [colony for colony in capacity["colonies"] if colony["effectiveRateAtmPerYear"] > 0]
+    if capacity["plannedGroundFacilities"] is not None and capacity["syncedRateAtmPerYear"] > 0:
+        return "Clear Planned ground facilities and select Calculate plan to use this site's working terraformers."
+    working = [colony for colony in capacity["colonies"]
+               if colony["colonyId"] != capacity["operatingColonyId"] and colony["effectiveRateAtmPerYear"] > 0]
     if working:
         colony = working[0]["name"]
         return f"Select {colony} under Colony running the order and select Calculate plan."
-    return ("Assign working orbital terraformers or staff ground terraforming installations at the site in Aurora. "
-            "Save in Aurora, select Sync, then Calculate plan.")
+    weight = value_or(snapshot.get("standardGroundFacilityWeight"), 1)
+    if weight <= 0:
+        return "Ground facilities have zero output in this save. Assign working orbital terraformers in Aurora, save and select Sync."
+    # Aurora truncates the installation value to whole units before applying the site's modifiers.
+    minimum = max(1, ceil(1 / weight))
+    site = next((colony for colony in capacity["colonies"] if colony["colonyId"] == capacity["operatingColonyId"]), None)
+    possible, _, _ = fully_staffed_ground_output(minimum, body, snapshot, site)
+    if possible <= 0:
+        return ("The site's modifiers also reduce fully staffed ground facilities to zero. Review its capacity, "
+                "or assign working orbital terraformers in Aurora, save and select Sync.")
+    quantity = "a positive count" if minimum == 1 else f"at least {minimum} facilities"
+    return (f"Enter {quantity} in Planned ground facilities and select Calculate plan, or assign working terraformers "
+            "in Aurora, save and select Sync.")
 
 
 def plan(body, inputs, request):
     targets = approval(request)
     settings = {key: request_number(request, key, None, 1_000_000) for key in ("installations", "orbitalModules")}
+    settings["plannedGroundFacilities"] = planned_facility_count(request)
     settings["constructionTurnDays"] = request_number(request, "constructionTurnDays", None, 3650,
                                                        minimum=1 / SECONDS_PER_DAY)
     settings["operatingColonyId"] = request_number(request, "operatingColonyId", None, 2 ** 53 - 1, minimum=1)
@@ -1215,7 +1286,8 @@ def plan(body, inputs, request):
         result["assumptions"].append("No actual turn length is available from the save. Enter your planned turn length for a closer cutoff forecast.")
     if any(settings[key] is not None for key in ("installations", "orbitalModules")):
         result["assumptions"].append("Proposed capacity uses current known output modifiers. Where no baseline exists it assumes full staffing and no bonus.")
-    if climate.capacity["groundEstimate"] and (climate.capacity["installations"] or 0) > 0:
+    result["assumptions"].extend(climate.capacity["planningAssumptions"])
+    if settings["plannedGroundFacilities"] is None and climate.capacity["groundEstimate"] and (climate.capacity["installations"] or 0) > 0:
         result["assumptions"].append("Some ground output modifiers are unavailable. Ground output uses the available factors.")
     if climate.capacity["orbitalEstimate"] and (climate.capacity["orbitalModules"] or 0) > 0:
         result["assumptions"].append("Orbital output uses the available crew, damage and command records.")
@@ -1234,9 +1306,11 @@ def plan(body, inputs, request):
                          "terrain": terrain_options(climate, start, inputs.get("terrainCatalogue"), measured=True, targets=targets),
                          "targetAssessment": target_assessment(current, targets, climate)}
     if rate <= 0:
-        message = "The selected colony has no active terraforming capacity. Sync Aurora after assigning facilities or orbital modules."
+        message = ("This plan has no terraforming output. Review Planned ground facilities and the site's modifiers."
+                   if settings["plannedGroundFacilities"] is not None else
+                   "The selected site has no active terraforming capacity. Enter a planned facility count or sync after assigning terraformers in Aurora.")
         reason = "The forecast needs atmospheric changes, but the operating site's terraforming output is zero."
-        action = zero_output_action(climate.capacity)
+        action = zero_output_action(body, inputs, climate.capacity)
         return result | {"details": message, "terrain": empty_selection(body, reason, action),
                          "targetAssessment": target_assessment(current, targets, climate, message)}
     if climate.water is None and abs(start.hydro - targets["hydroPercent"]) > HYDRO_TOLERANCE:

@@ -209,6 +209,7 @@ function artworkMarkup(record, item, draft, sourceReportId) {
     ['Target colony cost', Number.isFinite(scenario?.targetCost) ? String(scenario.targetCost) : ''],
     ['Target water coverage', Number.isFinite(scenario?.targetHydro) ? scenario.targetHydro + '%' : ''],
     ['Ideal final temperature', Number.isFinite(scenario?.targetTemperatureC) ? scenario.targetTemperatureC + ' °C' : ''],
+    ['Planned ground facilities', Number.isInteger(scenario?.plannedGroundFacilities) ? String(scenario.plannedGroundFacilities) : ''],
     ['Orbital planning basis', item.settings?.terraformingOrbit?.label],
     ['Orbital reference point', item.settings?.terraformingOrbit?.selectedPosition],
   ].filter(([, value]) => value).map(([label, value]) =>
