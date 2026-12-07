@@ -12,6 +12,7 @@
 
 .terraform-controls,
 .terraform-creative,
+.terraform-terrain,
 .terraform-plan {
   display: grid;
   gap: 13px;
@@ -54,6 +55,15 @@
 
 .terraform-form-note strong { color: var(--text); }
 .terraform-preference { max-width: 30rem; }
+.terraform-terrain-description:not(:empty) {
+  max-width: 65ch;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--cyan);
+  color: var(--text);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.terraform-terrain-description:empty { position: absolute; }
 .terraform-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .terraform-actions .check-line { color: #d4e2f4; }
 

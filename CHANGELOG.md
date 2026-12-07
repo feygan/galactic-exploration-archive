@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.23.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.23.0)
+
+- Add an optional terrain choice after the terraforming forecast. The list uses the terrain catalogue from the synced save and the conditions the plan can reach.
+- Show a landscape description as soon as a terrain is selected. The gas and water orders can be used independently of the terrain choice.
+
+[Terrain planning guide](https://github.com/feygan/galactic-exploration-archive/blob/v2.23.0/USER-GUIDE.md#choose-a-final-terrain)
+
 ## [v2.22.2](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.22.2)
 
 - Fix a report-generation error that could discard a complete event account when the model returned a single paragraph of text.

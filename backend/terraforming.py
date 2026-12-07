@@ -16,11 +16,13 @@ def context(record, body_id):
     system = ensure_visible(campaign["systems"], body["systemId"], "system")
     star = campaign.get("stars", {}).get(str(body.get("starId")))
     orbit = body.get("orbitalTemperatureContext")
-    if body.get("bodyClass") == 2 and orbit and orbit.get("periodYears") is None:
+    if body.get("bodyClass") == 2:
         parent = campaign["bodies"].get(str(body.get("parentBodyId")), {})
         period_hours = finite_number(parent.get("orbitalPeriodHours"))
         if period_hours is not None and period_hours > 0:
-            body = body | {"orbitalTemperatureContext": orbit | {"periodYears": period_hours / 8760}}
+            body = body | {"parentOrbitalPeriodHours": period_hours}
+            if orbit and orbit.get("periodYears") is None:
+                body["orbitalTemperatureContext"] = orbit | {"periodYears": period_hours / 8760}
     return campaign, body, system, star, campaign.get("terraforming") or {}
 
 

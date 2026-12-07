@@ -541,6 +541,30 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
     return currentResult() && result.plan?.status !== 'unavailable';
   }
 
+  function terrainPanel() {
+    if (!data?.body || busy === 'loading') return '';
+    const matchesInputs = currentResult() && root.querySelector('[data-terraform-form]').matches(':valid');
+    const terrain = matchesInputs ? result.plan?.terrain : null;
+    const choices = terrain?.options ?? [];
+    const selected = choices.find(item => String(item.id) === result?.selectedTerrainId);
+    let help;
+    if (busy === 'plan') help = 'Calculating the final environment…';
+    else if (result && !matchesInputs) help = 'Recalculate the plan to see which terrain fits the new conditions.';
+    else if (!result) help = 'Calculate a terraforming plan to see which terrain its final environment supports.';
+    else help = terrain?.reason || (choices.length ? 'Choose terrain that suits the final forecast and this body’s terrain family. Aurora determines the actual terrain change.' :
+      'Terrain choices are unavailable for this forecast.');
+    return `<section class="widget terraform-terrain" aria-labelledby="terraform-terrain-heading">
+      <header class="widget-header">${icon('planet', 19)}<h2 id="terraform-terrain-heading">Final terrain (optional)</h2></header>
+      <p class="terraform-form-note" id="terraform-terrain-help">${escape(help)}</p>
+      ${terrain?.currentTerrain ? `<p class="terraform-form-note">Aurora currently records <strong>${escape(terrain.currentTerrain)}</strong>.</p>` : ''}
+      <label class="form-field terraform-preference"><span>Terrain type</span>
+        <select data-terraform-terrain aria-describedby="terraform-terrain-help" ${busy || !choices.length ? 'disabled' : ''}>
+          ${optionsMarkup(choices, selected?.id, 'Choose a terrain type')}
+        </select></label>
+      <p class="terraform-terrain-description" data-terraform-terrain-description role="status">${escape(selected?.description || '')}</p>
+    </section>`;
+  }
+
   function artisticPanel() {
     if (!lore || !data?.body) return '';
     const creative = data.creative || {};
@@ -571,7 +595,7 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
 
   function redrawResults() {
     if (!root) return;
-    root.querySelector('[data-terraform-results]').innerHTML = planMarkup(result, !currentResult(), busy, sorts) + artisticPanel();
+    root.querySelector('[data-terraform-results]').innerHTML = planMarkup(result, !currentResult(), busy, sorts) + terrainPanel() + artisticPanel();
   }
 
   function draw() {
@@ -680,7 +704,9 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
     try {
       const update = await request('calculateTerraforming', scenario);
       if (!root || attempt !== sequence) return;
-      result = update;
+      const previousTerrain = result?.selectedTerrainId;
+      const stillEligible = update.plan?.terrain?.options?.some(item => String(item.id) === previousTerrain);
+      result = { ...update, selectedTerrainId: stillEligible ? previousTerrain : '' };
       signature = JSON.stringify(scenario);
     } catch (problem) {
       if (!root || attempt !== sequence) return;
@@ -721,6 +747,13 @@ export function createTerraformingView({ request, onOpenReport, onOpenArtwork })
 
   function select(event) {
     const control = event.target;
+    if (control.matches('[data-terraform-terrain]')) {
+      if (busy || !currentResult()) return;
+      const selected = result.plan?.terrain?.options?.find(item => String(item.id) === control.value);
+      result.selectedTerrainId = selected ? String(selected.id) : '';
+      root.querySelector('[data-terraform-terrain-description]').textContent = selected?.description || '';
+      return;
+    }
     if (control.matches('[data-terraform-lore]')) {
       const recalculate = currentResult();
       lore = control.checked;

@@ -143,6 +143,30 @@ class TerraformingSyncTests(unittest.TestCase):
              "partialPressureAtm": 0.1, "frozenOut": True},
         ])
 
+    def test_sync_keeps_unchosen_terrain_and_detects_catalogue_generation(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.executescript("""
+                CREATE TABLE DIM_PlanetaryTerrain (TerrainID INTEGER, Name TEXT, BaseTerrainType INTEGER);
+                INSERT INTO DIM_PlanetaryTerrain VALUES (1,'Barren',1),(32,'Grassland',1);
+                ALTER TABLE FCT_SystemBody ADD COLUMN DominantTerrain INTEGER;
+                UPDATE FCT_SystemBody SET DominantTerrain=1;
+            """)
+        legacy = self.campaign()["terraforming"]["terrainCatalogue"]
+        self.assertFalse(legacy["gasRules"])
+        self.assertEqual({row["name"] for row in legacy["terrains"]}, {"Grassland", "Barren"})
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("ALTER TABLE DIM_PlanetaryTerrain ADD COLUMN AtmosphericGas INTEGER")
+        self.assertIsNone(self.campaign()["terraforming"]["terrainCatalogue"]["gasRules"])
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.executescript("""
+                ALTER TABLE DIM_PlanetaryTerrain ADD COLUMN FrozenGas INTEGER;
+                ALTER TABLE DIM_PlanetaryTerrain ADD COLUMN AtmosphereRequired INTEGER;
+                UPDATE DIM_PlanetaryTerrain SET FrozenGas=0, AtmosphericGas=0, AtmosphereRequired=0;
+            """)
+        modern = self.campaign()["terraforming"]["terrainCatalogue"]
+        self.assertTrue(modern["gasRules"])
+        self.assertEqual(modern["terrains"][0]["eligibility"]["AtmosphereRequired"], 0)
+
     def test_missing_tables_are_not_treated_as_zero_capacity(self):
         inputs = self.campaign()["terraforming"]
         self.assertFalse(inputs["available"])

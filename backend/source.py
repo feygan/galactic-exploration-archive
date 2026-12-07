@@ -520,7 +520,22 @@ class AuroraSnapshot:
         for body in bodies.values():
             body["name"] = orbital_name(body, set())
 
-    def visible_bodies(self, game_id, race_id, systems, stars, coverage, warnings):
+    def terrain_definitions(self):
+        terrain = {}
+        if self.supports("DIM_PlanetaryTerrain", "TerrainID Name"):
+            terrain_fields = self.optional_columns(
+                "DIM_PlanetaryTerrain", "t",
+                "Abbreviation BaseTerrainType MinimumHydro MaximumHydro MinimumOxygen MinimumTemperature MaximumTemperature "
+                "MinimumTectonics MaximumTectonics FrozenGas AtmosphericGas AtmosphereRequired MinTempRange",
+            )
+            for row in self.db.execute(f"SELECT t.TerrainID, t.Name, {terrain_fields} FROM DIM_PlanetaryTerrain t"):
+                terrain[row["TerrainID"]] = {
+                    "id": row["TerrainID"], "name": clean_text(row["Name"]), "abbreviation": clean_text(row["Abbreviation"]) or None,
+                    "eligibility": {key: finite_number(row[key]) for key in row.keys() if key not in ("TerrainID", "Name", "Abbreviation")},
+                }
+        return terrain
+
+    def visible_bodies(self, game_id, race_id, systems, stars, coverage, warnings, terrain):
         known_names = self.supports("FCT_SystemBodyName", "GameID RaceID SystemID SystemBodyID Name")
         surveyed = self.supports("FCT_SystemBodySurveys", "GameID RaceID SystemBodyID")
         coverage["bodySurveys"] = surveyed
@@ -533,18 +548,6 @@ class AuroraSnapshot:
             "RuinID RuinRaceID AbandonedFactories Tilt MagneticField RadiationLevel DustLevel BaseTemp GHFactor AGHFactor "
             "Albedo TectonicActivity Name ParentBodyType DistanceToParent Ring FixedBody",
         )
-        terrain = {}
-        if self.supports("DIM_PlanetaryTerrain", "TerrainID Name"):
-            terrain_fields = self.optional_columns(
-                "DIM_PlanetaryTerrain", "t",
-                "Abbreviation MinimumHydro MaximumHydro MinimumOxygen MinimumTemperature MaximumTemperature "
-                "MinimumTectonics MaximumTectonics FrozenGas AtmosphericGas AtmosphereRequired MinTempRange",
-            )
-            for row in self.db.execute(f"SELECT t.TerrainID, t.Name, {terrain_fields} FROM DIM_PlanetaryTerrain t"):
-                terrain[row["TerrainID"]] = {
-                    "name": clean_text(row["Name"]), "abbreviation": clean_text(row["Abbreviation"]) or None,
-                    "eligibility": {key: finite_number(row[key]) for key in row.keys() if key not in ("TerrainID", "Name", "Abbreviation")},
-                }
         names = {}
         if known_names:
             rows = self.db.execute(
@@ -1114,7 +1117,8 @@ class AuroraSnapshot:
         coverage = {}
         systems = self.discover_systems(game, race_id, warnings)
         stars = self.visible_stars(game_id, systems, warnings)
-        bodies = self.visible_bodies(game_id, race_id, systems, stars, coverage, warnings)
+        terrain = self.terrain_definitions()
+        bodies = self.visible_bodies(game_id, race_id, systems, stars, coverage, warnings, terrain)
         points, links = self.known_jumps(game_id, race_id, systems, coverage, warnings)
         colonies = self.active_colonies(game_id, race_id, systems, coverage, warnings)
         colony_records = self.colony_records(game_id, race_id, bodies, coverage)
@@ -1142,4 +1146,10 @@ class AuroraSnapshot:
         campaign["governorDirectory"] = read_governor_directory(self, game, race_id, campaign)
         campaign["sectorDirectory"] = read_sector_directory(self, game, race_id, campaign)
         campaign["terraforming"] = read_terraforming(self, game_id, race_id, campaign)
+        gas_rules = ("FrozenGas", "AtmosphericGas", "AtmosphereRequired")
+        available = [self.supports("DIM_PlanetaryTerrain", column) for column in gas_rules]
+        campaign["terraforming"]["terrainCatalogue"] = {
+            "gasRules": True if all(available) else (None if any(available) else False),
+            "terrains": list(terrain.values()),
+        }
         return campaign

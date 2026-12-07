@@ -79,6 +79,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Create colony reports and artwork](#create-colony-reports-and-artwork)
 - [Terraforming Assistant](#terraforming-assistant)
   - [Calculate a terraforming plan offline](#calculate-a-terraforming-plan-offline)
+  - [Choose a final terrain](#choose-a-final-terrain)
   - [Read the synced terraforming capacity](#read-the-synced-terraforming-capacity)
   - [Set water orders and fleet alarms](#set-water-orders-and-fleet-alarms)
   - [Write a report and illustrate the plan](#write-a-report-and-illustrate-the-plan)
@@ -177,7 +178,7 @@ You can set up and use the Archive without an OpenAI account, API key or paid AP
 | [Planetary governors](#select-a-planetary-governor) and [Commander backgrounds](#read-commander-backgrounds) | Shortlist and simulate governors, record the outcome and its story, and build commander backstories automatically on Sync. |
 | [Academy commandants](#manage-academies-and-simulate-appointments) | Name and classify academies, simulate an appointment from serving personnel, and save its story. Academy dossiers support offline writing, and academy galleries support image imports and prompt preparation. |
 | [Events](#events) and [Historical Archive](#historical-archive) | Review imported events and suggestions, follow discoveries and milestones, revisit saved maps and search your campaign. |
-| [Terraforming Assistant](#terraforming-assistant) | Calculate colony costs, gas and water orders, capacity and completion forecasts. Enable lore for fleet alarm instructions and engineering reports you can create locally. |
+| [Terraforming Assistant](#terraforming-assistant) | Calculate colony costs, gas and water orders, capacity and completion forecasts. Explore eligible terrain for the projected conditions. Enable lore for fleet alarm instructions and engineering reports you can create locally. |
 | [Reports and dossiers](#reports-and-dossiers) | Generate reports and surveys using the built-in writing templates. Write, edit or import reports, attach saved artwork, and view, print or export PDF and JSON files where available. |
 | [Artwork](#artwork) | Prepare and copy illustration prompts, import your own images, browse and export saved artwork, and use it in reports. |
 | [Backups and moving to another PC](#backups-and-moving-to-another-pc) | Create, export and restore Archive backups. Local settings, notifications and report branding also work without a key. |
@@ -532,6 +533,14 @@ The calculator uses the latest synced save data and runs without an API key. The
 The picker calculates current colony cost from the synced body conditions where those readings are available. If Aurora still records a different value for the colony, the selected body shows it next to the estimate. The picker can use Aurora's recorded value when the body readings are incomplete.
 
 Population capacity estimates the body's surface ceiling for your main species. Population supported by infrastructure uses existing infrastructure and the colony cost for the chosen basis. The whole-orbit and best-compromise modes use the worst cost across the orbit. Bodies below the species' minimum gravity need twice as much ordinary infrastructure at the same cost. The calculation runs offline. For a project already in progress, sync the new save and recalculate using its latest conditions.
+
+### Choose a final terrain
+
+1. **Sync** once after updating to bring in the terrain catalogue from your Aurora save. Open **Terraforming**, choose a body, set your targets and calculate the plan as usual.
+2. Below the forecast, open **Terrain type** in the **Final terrain (optional)** card. The list uses the conditions the plan actually forecasts. For example, if a water order falls short of your target, the terrain choices use the water coverage the forecast reached.
+3. Select a terrain to read its landscape description in the card. You can try several, leave the choice blank, or recalculate with different targets. If your previous choice no longer fits, the card clears it.
+
+Temperature, water coverage, tectonics and the final atmosphere all affect the list. Some terrain types also depend on the range of temperatures across a short orbit or on a particular gas being present or frozen. The Archive follows the body's terrain family, so a mountain world can offer a forested mountain where conditions allow. The choice is a planning preference. Aurora determines its actual dominant terrain as the environment changes, and the Archive continues to show the recorded terrain separately. You can use the card with lore switched off and without an API key.
 
 ### Read the synced terraforming capacity
 

@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from math import ceil, floor, isfinite, pi
 
 from source import ArchiveError
+from terrain_forecast import empty_selection, terrain_options
 
 
 EARTH_SURFACE_KM2 = 511_187_128
@@ -967,7 +968,7 @@ def simulate(climate, start, proposed, route, day, *, lore):
             follow_up = f"Next order: {following['action'].capitalize()} {following['gas']}."
         alarm["message"] = (f"{body} water dose due. Check Hydro Extent (forecast {coverage}%) and Water Vapour "
                             f"(forecast {vapour} atm). {follow_up}")
-    return {"route": route, "years": elapsed, "steps": steps, "projected": climate.metrics(state)}
+    return {"route": route, "years": elapsed, "steps": steps, "projected": climate.metrics(state)}, climate, state
 
 
 def assessed_cost(metrics, mode):
@@ -1098,6 +1099,7 @@ def plan(body, inputs, request):
     lore = request.get("loreEnabled") is True
     result = {
         "status": "unavailable", "reached": False, "target": targets, "current": None, "projected": None,
+        "terrain": empty_selection(body, "Calculate a feasible final environment to see terrain choices."),
         "steps": [], "years": None, "route": None, "alternatives": [], "effectiveRateAtmPerYear": None,
         "assumptions": [], "orbit": {"mode": targets["orbitMode"], "label": ORBIT_LABELS[targets["orbitMode"]],
                                        "available": False, "selectedPosition": None, "distanceAu": None,
@@ -1203,6 +1205,7 @@ def plan(body, inputs, request):
             targets["orbitMode"] != "best-habitability" or current["wholeOrbitColonyCost"] == 0 or rate <= 0):
         return result | {"status": "ready", "reached": True, "details": "The current environment already meets the targets.",
                          "route": "Current atmosphere", "years": 0,
+                         "terrain": terrain_options(climate, start, inputs.get("terrainCatalogue"), measured=True),
                          "targetAssessment": target_assessment(current, targets, climate)}
     if rate <= 0:
         message = "The selected colony has no active terraforming capacity. Sync Aurora after assigning facilities or orbital modules."
@@ -1224,7 +1227,7 @@ def plan(body, inputs, request):
                           candidate, candidate_climate)
     candidates = sorted(best.values(), key=lambda item: item[0])[:12]
     estimates = [
-        (simulate(candidate_climate, start, candidate, route, inputs.get("gameDate"), lore=lore), candidate_climate)
+        simulate(candidate_climate, start, candidate, route, inputs.get("gameDate"), lore=lore)
         for _ranking, candidate, candidate_climate in candidates for route in ROUTES
     ]
     if not estimates:
@@ -1235,7 +1238,7 @@ def plan(body, inputs, request):
     prefer_automatic = lore and body["surfaceTemperatureC"] > climate.vapour_threshold and climate.stays_vapour(start)
 
     def ranking(estimate):
-        item, _reference = estimate
+        item, _reference, _state = estimate
         rank = route_rank(item["projected"], targets, item["years"], start, climate)
         unavailable = sum(step.get("waterOrderMode") == "pressure-unavailable" for step in item["steps"])
         # Among equally suitable routes on hot worlds, keep the native stop preferred ahead of speed.
@@ -1243,17 +1246,18 @@ def plan(body, inputs, request):
         return bool(rank[0] or unavailable), unavailable, *rank[1:5], alarms, *rank[5:]
 
     choice = min(estimates, key=ranking)
-    chosen, reference = choice
+    chosen, reference, final_state = choice
     reached = not ranking(choice)[0]
     if currently_meets and not reached:
         return result | {"status": "ready", "reached": True, "details": "The current environment already meets the targets.",
                          "route": "Current atmosphere", "years": 0,
+                         "terrain": terrain_options(climate, start, inputs.get("terrainCatalogue"), measured=True),
                          "targetAssessment": target_assessment(current, targets, climate)}
-    initial = {"route": "Current atmosphere", "years": 0, "steps": [], "projected": current_projection}, climate
+    initial = {"route": "Current atmosphere", "years": 0, "steps": [], "projected": current_projection}, climate, start
     initial_gaps = score(initial[0]["projected"], targets)[1:]
     chosen_gaps = score(chosen["projected"], targets)[1:]
     if not reached and not ranking(choice)[1] and initial_gaps != chosen_gaps and all(a <= b for a, b in zip(initial_gaps, chosen_gaps)):
-        chosen, reference = initial
+        chosen, reference, final_state = initial
     alternates = [min((estimate for estimate in estimates if estimate[0]["route"] == route), key=ranking)
                   for route in ROUTES]
     assessment = target_assessment(chosen["projected"], targets, reference)
@@ -1281,6 +1285,9 @@ def plan(body, inputs, request):
         if saved_cost is not None:
             result["current"]["recordedColonyCost"] = saved_cost
     result.update(chosen)
+    if unavailable_index is None:
+        result["terrain"] = terrain_options(reference, final_state, inputs.get("terrainCatalogue"),
+                                            measured=final_state is start)
     result.update(
         status="ready" if reached else "unreachable", reached=reached,
         years=round(chosen["years"], 5) if unavailable_index is None else None,
