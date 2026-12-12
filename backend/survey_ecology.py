@@ -1,7 +1,15 @@
-"""Terrain-led hypotheses and the fictional initial survey adjudication."""
+"""Terrain-led hypotheses and the fictional initial survey adjudication.
+
+These weights describe an Archive story, not Aurora's race generator. A world
+can sustain a food web in one pocket without being a suitable homeworld.
+"""
 
 from dataclasses import dataclass
+from math import log2
+from random import Random
 from secrets import randbelow
+
+from survey_biosphere import build_biosphere, biosphere_paragraphs
 
 
 @dataclass(frozen=True)
@@ -83,9 +91,13 @@ HABITATS = {
 
 
 def habitat_for(terrain):
-    name = (terrain or "").casefold()
+    name = (terrain or "").casefold().replace("sulfur", "sulphur")
+    if "sulphur forest" in name:
+        return HABITATS["sulphur"]
     if any(word in name for word in ("sulphur", "nitrogen ice", "methane ice", "methane frost", "ammonia frost", "ammonia ice")):
         return HABITATS["ice"]
+    if name == "ocean":
+        return HABITATS["archipelago"]
     if any(word in name for word in ("hydrocarbon", "ethane", "tholin", "cryovolcanic")):
         return HABITATS["hydrocarbon"]
     if any(word in name for word in ("ammonia", "pale forest", "crystal spire", "cryogenic")):
@@ -98,76 +110,151 @@ def habitat_for(terrain):
         return HABITATS["ice"]
     if any(word in name for word in ("forest", "taiga", "jungle", "sub-tropical")):
         return HABITATS["forest"]
-    if any(word in name for word in ("prairie", "steppe", "savanna")):
+    if any(word in name for word in ("prairie", "steppe", "savanna", "grassland")):
         return HABITATS["open"]
-    if any(word in name for word in ("desert", "chaparral")):
+    if any(word in name for word in ("desert", "chaparral", "chapparal", "arid")):
         return HABITATS["arid"]
     return HABITATS.get(name, HABITATS["unresolved"])
 
 
+@dataclass(frozen=True)
+class Niche:
+    chemistry: str
+    setting: str
+    suitability: int
+    limit: int  # Highest complexity supported in this habitat, from 1 to 7.
+
+
+# Gas aliases, indicative mean temperature band, maximum thermal extension
+# per pressure doubling and terrain clues for sheltered reservoirs. These are
+# intentionally broad narrative envelopes, not liquid phase calculations.
+CHEMISTRIES = (
+    ("Methane", ("methane", "ch4", "ethane"), -182, -142, 6, 63,
+     ("methane", "ethane", "hydrocarbon", "tholin")),
+    ("Ammonia", ("ammonia", "nh3"), -78, -18, 8, 60,
+     ("ammonia", "pale forest", "crystal spire")),
+    ("Sulphur dioxide", ("sulphur dioxide", "so2"), -76, 44, 12, 58,
+     ("sulphur", "brimstone", "marcasite", "cinnabar", "fumarole", "acid frost")),
+)
+
+
+def _inventory(observations, pressure):
+    active, frozen = {}, set()
+    for gas in observations.get("gases") or ():
+        name = (gas.get("name") or "").casefold().replace("sulfur", "sulphur").replace("vapor", "vapour")
+        name = name.translate(str.maketrans("₂₃₄", "234"))
+        if gas.get("frozenOut"):
+            frozen.add(name)
+            continue
+        partial = gas.get("partialPressureAtm")
+        if partial is None:
+            partial = pressure * ((gas.get("percentage") or 0) / 100)
+        if pressure > 0 and partial > 0:
+            active[name] = min(pressure, partial)
+    return active, frozen
+
+
+def _niches(observations):
+    t = observations.get("surfaceTemperatureC")
+    p = observations.get("atmospherePressureAtm")
+    if t is None or p is None or p < 0 or t < -250 or t > 170:
+        return
+    water = observations.get("hydrospherePercent") or 0
+    phase = observations.get("hydrosphereType")
+    terrain = (observations.get("dominantTerrain") or "").casefold().replace("sulfur", "sulphur")
+    gases, frozen = _inventory(observations, p)
+    oxygen = max(gases.get("oxygen", 0), gases.get("o2", 0))
+    wet = water > 0 and (phase == "Liquid" or phase is None and t >= 0)
+    ice = water > 0 and (phase == "Ice sheet" or phase is None and t < 0)
+    heated = any(word in terrain for word in ("volcan", "vent", "rift", "fumarole", "lava"))
+    pressure_steps = min(4, log2(max(1, p)))
+
+    for chemistry, names, low, high, step, base, terrain_clues in CHEMISTRIES:
+        gas = max(gases.get(name, 0) for name in names)
+        deposits = frozen.intersection(names) or any(word in terrain for word in terrain_clues)
+        if not (gas or deposits):
+            continue
+        if chemistry == "Sulphur dioxide" and (water or phase == "Vapour" or "water vapour" in gases):
+            continue
+        if chemistry == "Ammonia" and wet:
+            continue
+        high += pressure_steps * step
+        if low <= t <= high and gas >= 0.001 and p >= 0.02 and oxygen < 0.01:
+            score = base + (10 if gas >= 0.05 else 0) + (5 if deposits else 0)
+            yield Niche(chemistry, "surface", score, 7)
+        elif low - 45 <= t <= high + 20 and (deposits or gas):
+            # Frozen inventories and hostile atmospheres can only suggest
+            # isolated refuges. Never describe these as breathable air.
+            yield Niche(chemistry, "pockets", 32 if deposits else 22, 4)
+
+    if wet and p >= 0.01 and -15 <= t <= 90 + pressure_steps * 5:
+        aerobic = oxygen >= 0.005
+        score = 60 + min(12, int(water / 3)) + (10 if aerobic else 0)
+        if t < -5 or t > 65 or p < 0.06:
+            score -= 22
+        yield Niche("Oxygen" if aerobic else "Anoxic water", "surface", score, 7 if aerobic else 6)
+    elif ice or terrain == "ice fields" or "water vapour" in frozen:
+        if t <= 15:
+            bonus = 9 if heated or observations.get("isMoon") else 0
+            yield Niche("Anoxic water", "under ice", 36 + min(16, int(water / 4)) + bonus, 6)
+    elif (water or "water vapour" in gases) and -120 <= t <= 135:
+        yield Niche("Anoxic water", "pockets", 34, 4)
+    elif p >= 0.02 and -65 <= t <= 105 and (len(gases) >= 2 or oxygen):
+        # Even with no mapped surface water, trace films can be part of
+        # a fictional subsurface community. Never infer an open sea here.
+        yield Niche("Anoxic water", "pockets", 14, 3)
+    elif heated and -140 <= t <= 145:
+        yield Niche("Anoxic water", "pockets", 8, 2)
+
+
 def solvent_strength(observations):
-    temperature = observations["surfaceTemperatureC"]
-    pressure = observations["atmospherePressureAtm"]
-    hydrosphere = observations["hydrospherePercent"]
-    if temperature is None or pressure is None:
+    """Preserve the 0–40 scale used to choose a survey's lead question."""
+    return min(40, max((n.suitability for n in _niches(observations)), default=0) // 2)
+
+
+def _chance(niche, observations):
+    if niche is None:
         return 0
-    if pressure < 0.006 or temperature < -195 or temperature > 150:
-        return 0
-    if 0 <= temperature <= 60 and hydrosphere and hydrosphere >= 10 and pressure >= 0.04:
-        return min(40, 28 + int(hydrosphere / 8))
-    gases = observations["gases"]
-    names = {gas["name"].casefold() for gas in gases if (gas.get("partialPressureAtm") or 0) > 0}
-    if -195 <= temperature <= -145 and names & {"methane", "ethane"}:
-        return 11
-    if -78 <= temperature <= -33 and "ammonia" in names:
-        return 9
-    if hydrosphere and -50 <= temperature <= 90:
-        return 6
-    return 0
+    p = observations["atmospherePressureAtm"]
+    age = observations.get("systemAgeGyr")
+    flux = observations.get("stellarFluxEarth")
+    energy = 5 if flux is not None and 0.02 <= flux <= 5 and niche.setting == "surface" else 0
+    protection = 5 if niche.setting != "surface" or 0.08 <= p <= 12 else 0
+    continuity = 0 if age is None else min(10, round(age * 2)) - (15 if age < 0.5 else 0)
+    score = niche.suitability + energy + protection + continuity
+    if (observations.get("bodyType") or "").casefold() in ("asteroid", "comet"):
+        score //= 4
+    return min(98, max(1, score))
 
 
-def assess_native(observations, in_game_date):
-    """Apply four bounded fictional scouting factors once and retain the outcome."""
-    temperature = observations["surfaceTemperatureC"]
-    pressure = observations["atmospherePressureAtm"]
-    if temperature is None or pressure is None:
-        status, source = "undetermined", None
-    elif (observations.get("bodyType") or "").casefold() in ("gas giant", "superjovian", "super-jovian"):
-        status, source = "undetermined", None
-    else:
-        solvent = solvent_strength(observations)
-        stellar_flux = observations.get("stellarFluxEarth")
-        usable_starlight = 12 if stellar_flux is not None and 0.1 <= stellar_flux <= 5 else 3
-        gas_count = len(observations["gases"])
-        chemistry = min(25, usable_starlight + min(6, gas_count * 2))
-        protection = min(20, 12 if 0.08 <= pressure <= 8 else (4 if pressure >= 0.006 else 0))
-        age = observations["systemAgeGyr"]
-        continuity = 0 if age is None or solvent < 10 else min(15, round(age * 2))
-        likelihood = min(95, solvent + chemistry + protection + continuity) if solvent else 0
-        status = "native-life" if randbelow(100) + 1 <= likelihood else "sterile"
-        source = "local-d100"
-
-    terrain = observations["dominantTerrain"]
+def assess_native(observations, in_game_date, *, world_key=()):
+    """Roll once per new baseline. Generate all subsequent detail locally."""
+    terrain = observations.get("dominantTerrain")
     habitat = habitat_for(terrain)
-    if status == "native-life":
-        functional_ecology = (
-            f"The working reconstruction places native activity in {habitat.distribution}. "
-            f"It would depend on {habitat.mechanism}. Local survival could favour dormancy, low exposure "
-            "or slow turnover when access to that resource is interrupted."
-        )
-    else:
-        functional_ecology = None
+    ecology = {
+        "terrain": terrain, "functionalEcology": None, "uncertainty": habitat.constraint, "introductions": [],
+    }
+    status, source = "undetermined", None
+    giant = observations.get("gaseousBody") or (observations.get("bodyType") or "").casefold() in (
+        "gas giant", "superjovian", "super-jovian",
+    )
+    if not giant and observations.get("surfaceTemperatureC") is not None and observations.get("atmospherePressureAtm") is not None:
+        niche = max(_niches(observations), key=lambda n: n.suitability, default=None)
+        roll = randbelow(100) + 1
+        source = "local-d100"
+        if roll <= _chance(niche, observations):
+            status = "native-life"
+            rng = Random(f"biosphere-1:{world_key}:{niche.chemistry}:{niche.setting}:{roll}")
+            profile, summary = build_biosphere(niche, observations, rng)
+            ecology.update(biosphere=profile, functionalEcology=summary)
+        else:
+            status = "sterile"
     return {
         "schemaVersion": 1,
         "assessmentMethod": "aurora-dossier-d100-v1",
         "initialDate": in_game_date,
         "nativeStatus": status,
         "originConfidence": "undetermined" if status == "undetermined" else "interpretive",
-        "ecologicalBaseline": {
-            "terrain": terrain,
-            "functionalEcology": functional_ecology,
-            "uncertainty": habitat.constraint,
-            "introductions": [],
-        },
+        "ecologicalBaseline": ecology,
         "rollingSource": source,
     }

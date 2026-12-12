@@ -624,6 +624,10 @@ class AuroraSnapshot:
                 sites = finite_number(row["AbandonedFactories"])
                 if body_id in surveyed_ids and row["RuinID"] and sites and sites > 0:
                     ruins[body_id] = (row["RuinID"], row["RuinRaceID"], sites)
+                elif body_id in surveyed_ids and sites == 0:
+                    # Only meaningful for a previously recorded site. Missing data is
+                    # not evidence that the last recovery has taken place.
+                    bodies[body_id]["recoveryExhausted"] = True
         self.label_bodies(bodies, systems, stars)
         for body in bodies.values():
             star = stars.get(body["starId"])
@@ -800,7 +804,7 @@ class AuroraSnapshot:
             ruin = {"description": clean_text(ruin_types.get(ruin_id)) or "Ruins discovered"}
             if race in civilisations and civilisations[race][0]:
                 name, level = civilisations[race]
-                ruin.update(civilisation=name, remainingRecoverySites=sites)
+                ruin.update(civilisation=name, civilisationId=race, remainingRecoverySites=sites)
                 if type(level) is int and 1 <= level <= 13:
                     ruin["civilisationTechLevel"] = level
             bodies[body_id]["ruins"] = ruin

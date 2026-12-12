@@ -5,7 +5,8 @@ import { openReportEditor } from './report-editor.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-const styles = ['Scientific survey plate', 'Orbital panorama', 'Terrain cutaway', 'Report reconstruction'];
+const styles = ['Scientific survey plate', 'Orbital panorama', 'Terrain cutaway', 'Report reconstruction',
+  'Biosphere study', 'Archaeological reconstruction', 'Construct study'];
 const reports = { initial: 'Initial survey', resurvey: 'Resurvey', imported: 'Imported report', manual: 'Manually written' };
 const printPageLimit = 40;
 
@@ -283,6 +284,9 @@ function generationMarkup(record, previous = {}) {
     '<p>' + (existing ? 'The generated report will become current. Earlier reports will remain available in Report history.' :
       'Generate a report from the visible survey evidence stored for ' + escape(record.bodyName) + '.') + '</p>' +
     '<label><span>Report type</span><select name="mode">' + modeOptions + '</select></label>' +
+    '<p class="dossier-muted">' + (baseline
+      ? 'The resurvey keeps the original biosphere assessment. Sync first to include new excavation or activation evidence.'
+      : 'This survey establishes the biosphere assessment for future reports. Any native organisms described are Archive lore.') + '</p>' +
     presetField('reportTheme', 'Report theme', record.reportThemes, record.defaultReportTheme) +
     presetField('reportStyle', 'Report style', record.reportStyles, record.defaultReportStyle) +
     '<label><span>Writing method</span><select name="provider">' + option('local', 'Offline template', provider) +
@@ -292,7 +296,7 @@ function generationMarkup(record, previous = {}) {
     '<label><span>Classification</span><input name="classification" type="text" maxlength="80" placeholder="Unclassified" value="' +
       escape(previous.classification ?? record.reportClassification) + '"></label>' +
     '<p class="dossier-muted" data-dossier-provider-note' + (provider === 'openai' ? '' : ' hidden') +
-    '>OpenAI receives the selected report’s visible survey evidence to produce the narrative.</p>' +
+    '>OpenAI receives visible survey evidence and relevant Archive lore to write the narrative.</p>' +
     '<footer class="dossier-dialog-actions">' + command('cancel-dialog', 'Cancel', '', '') +
       '<button type="submit" class="dossier-button dossier-primary">' + icon('spark') +
       '<span>' + (existing ? 'Generate and set current' : 'Generate report') + '</span></button></footer></form>';

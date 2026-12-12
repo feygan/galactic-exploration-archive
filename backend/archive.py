@@ -28,6 +28,7 @@ import naval
 import notes
 import notifications
 import report_authoring
+import science_history
 import search
 import sector_data
 import sector_governor
@@ -45,9 +46,10 @@ from source import ArchiveError, open_snapshot
 
 
 WIDGET_IDS = ("exploration", "survey", "discoveries", "events", "suggestions", "reports", "notifications")
-NAVIGATION_IDS = ("dashboard", "map", "system", "sectors", "colonies", "terraforming", "naval", "ship-class",
+NAVIGATION_IDS = ("dashboard", "map", "system", "sectors", "colonies", "terraforming",
+                  "archaeology", "xenotechnology", "naval", "ship-class",
                   "commanders", "government-records", "events", "history", "search", "notifications", "settings")
-NAVIGATION_GROUPS = {"cartography": "Cartography", "government": "Government"}
+NAVIGATION_GROUPS = {"cartography": "Cartography", "government": "Government", "science": "Science"}
 EMPTY_STATE = {
     "configured": False, "settings": None, "identity": None, "dashboard": None, "syncSummary": None,
     "eventCategories": history.categories(None), "unreadNotifications": 0,
@@ -482,6 +484,18 @@ class Archive:
         _revision, record = self.read_previous()
         self.require_record(record)
         return group_overviews.overview(record, request)
+
+    def science(self, _request):
+        with self.connect() as conn:
+            _revision, record = self.read_record(conn)
+            self.require_record(record)
+            campaign = record["campaign"]
+            identity = campaign["identity"]
+            return science_history.science_catalogue(conn, record) | {
+                "gameDate": campaign.get("gameDate"),
+                "civilisation": identity.get("raceTitle") or identity.get("raceName"),
+                "biospheres": dossier.biosphere_catalogue(conn, record),
+            }
 
     def sectors(self, request):
         _revision, record = self.read_previous()
@@ -1266,6 +1280,7 @@ class Archive:
             self.assert_revision(conn, None)
             stamp = utc_now()
             new_events = history.synchronise(conn, record, None, approved_events, stamp)
+            science_history.sync_science(conn, record)
             record["latestSummary"] = comparisons(None, campaign, new_events, stamp)
             notifications.sync_alerts(conn, record["latestSummary"], settings["notifications"])
             self.save_record(conn, None, record)
@@ -1309,6 +1324,7 @@ class Archive:
             branding.observe_identity(record, previous["identity"])
             stamp = utc_now()
             new_events = history.synchronise(conn, record, previous, approved_events, stamp)
+            science_history.sync_science(conn, record, previous)
             record["latestSummary"] = comparisons(previous, campaign, new_events, stamp)
             record["latestSummary"]["reportsNeedingAttention"] = dossier.stale_reports(conn, record)
             notifications.sync_alerts(conn, record["latestSummary"], settings.get("notifications", {}))

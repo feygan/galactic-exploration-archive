@@ -20,7 +20,7 @@ from source import ArchiveError
 OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "naval", "shipDetail", "route", "mapSettings",
     "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
-    "groupOverview", "historicalArchive", "historicalArchiveFile", "keepHistoricalRecord", "removeHistoricalRecord",
+    "groupOverview", "science", "historicalArchive", "historicalArchiveFile", "keepHistoricalRecord", "removeHistoricalRecord",
     "terraforming", "calculateTerraforming", "createTerraformingReport",
     "academyProfiles", "updateAcademy",
     "governorSelection", "appointGovernor",

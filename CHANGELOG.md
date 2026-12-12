@@ -1,5 +1,14 @@
 # Changelog
 
+## [v2.27.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.27.0)
+
+- Open **Science** for the biosphere field guide, Archaeology, Xenotechnology and the existing Terraforming Assistant.
+- Explore richer first surveys with distinct chemistries, natural histories and named organisms at scales from individual cells to large grazers and predators. Resurveys preserve the original assessment.
+- Follow a civilisation across identified sites. Track changes in recovery sites and construct activation, with occasional permanent fragments and artwork that carries the original visual details forward.
+- See recovery counts, identification and construct changes in the opening resurvey comparison. Read the science sections offline or use optional AI-assisted journals.
+
+[Science and first surveys](https://github.com/feygan/galactic-exploration-archive/blob/v2.27.0/USER-GUIDE.md#science)
+
 ## [v2.26.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.26.0)
 
 - Show surface and orbital residents, agricultural and service-sector workers, and available manufacturing workers for each colony in **Synced terraforming capacity**.

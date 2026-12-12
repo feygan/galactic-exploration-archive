@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from archive import Archive
 from source import ArchiveError
-from test_ai_provider import FakeTransport, MOCK_AUTH_VALUE
+from test_ai_provider import FakeTransport, MOCK_AUTH_VALUE, SURVEY_SECTIONS
 from test_archive import make_game_file
 
 
@@ -100,6 +100,95 @@ class DossierStorageTest(unittest.TestCase):
         self.assertEqual(self.document(second["reports"][0]["files"])["baseline"], initial_document["baseline"])
         self.assertEqual(self.document(first["files"]), initial_document)
         self.assertEqual(updated, self.source.read_bytes())
+
+    def test_science_register_report_and_illustrations_follow_same_history(self):
+        request = {"bodyId": 100, "style": "Construct study"}
+        with self.assertRaises(ArchiveError):
+            self.archive.dossierPrompt(request | {"bodyId": 101})
+        with self.assertRaises(ArchiveError):
+            self.archive.dossierPrompt(request | {"style": "Biosphere study"})
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                ALTER TABLE FCT_SystemBody ADD COLUMN AtmosPress REAL;
+                ALTER TABLE FCT_SystemBody ADD COLUMN HydroExt REAL;
+                ALTER TABLE FCT_SystemBody ADD COLUMN HydroID INTEGER;
+                UPDATE FCT_SystemBody SET AtmosPress = 1, HydroExt = 62, HydroID = 3;
+                CREATE TABLE FCT_AtmosphericGas(GameID, SystemBodyID, AtmosGasID, GasAtm);
+                CREATE TABLE DIM_Gases(GasID, Name);
+                INSERT INTO FCT_AtmosphericGas VALUES(8,100,1,0.21);
+                INSERT INTO DIM_Gases VALUES(1,'Oxygen');
+                CREATE TABLE DIM_ResearchField(ResearchFieldID, FieldName);
+                INSERT INTO DIM_ResearchField VALUES(99,'Power and Propulsion');
+            """)
+        self.archive.sync({})
+        with patch("survey_ecology.randbelow", return_value=0) as die:
+            original = self.generate()["reports"][0]
+            die.assert_called_once_with(100)
+        snapshot = self.document(original["files"])
+        guide = self.archive.science({})
+        self.assertEqual(len(guide["biospheres"]), 1)
+        world = guide["biospheres"][0]
+        self.assertEqual(world["chemistry"], "Oxygen")
+        self.assertEqual(world["reportId"], original["id"])
+        self.assertIn(world["organisms"][0]["name"], self.archive.dossierPrompt(request | {"style": "Biosphere study"})["prompt"])
+        self.assertNotIn("Power and Propulsion", json.dumps([guide, snapshot]))
+        self.assertNotIn("Unknown makers", json.dumps([guide, snapshot]))
+        source = request | {"sourceReportId": original["id"]}
+        prompt = self.archive.dossierPrompt(source)["prompt"]
+        self.assertIn(guide["constructs"][0]["lore"]["form"], prompt)
+        self.assertIn(guide["ruins"][0]["lore"]["motif"],
+                      self.archive.dossierPrompt(source | {"style": "Archaeological reconstruction"})["prompt"])
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                UPDATE FCT_Game SET GameTime = 432000;
+                UPDATE FCT_SystemBody SET AbandonedFactories = 1 WHERE SystemBodyID = 100;
+                UPDATE FCT_AncientConstruct SET Active = 1;
+            """)
+        with patch("science_history._draw", return_value=True):
+            self.archive.sync({})
+        updated = self.archive.science({})
+        self.assertEqual(updated["ruins"][0]["stage"], "recovering")
+        self.assertEqual(updated["constructs"][0]["stage"], "active")
+        self.assertEqual(prompt, self.archive.dossierPrompt(source)["prompt"])
+        self.assertNotEqual(prompt, self.archive.dossierPrompt(request)["prompt"])
+        with patch("survey_ecology.randbelow", side_effect=AssertionError("reroll")):
+            revision = self.generate("resurvey", confirmRegeneration=True)["reports"][0]
+        document = self.document(revision["files"])
+        comparison = " ".join(document["sections"][1]["paragraphs"])
+        for term in ("from 3 to 1", "dormant to active", "Power and Propulsion", "+300%"):
+            self.assertIn(term, comparison)
+        self.assertIn("Recovered fragment", json.dumps(document))
+        self.assertEqual(snapshot["baseline"], document["baseline"])
+        self.assertEqual(self.archive.science({})["biospheres"][0]["organisms"], world["organisms"])
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("UPDATE FCT_SystemBody SET AbandonedFactories = 0 WHERE SystemBodyID = 100;")
+        self.archive.sync({})
+        final = self.document(self.generate("resurvey", confirmRegeneration=True)["reports"][0]["files"])
+        self.assertIn("Recovery completed", json.dumps(final))
+        self.assertIn("recovery is complete", json.dumps(final))
+        self.assertIsNone(final["evidence"]["observations"]["ruins"])
+        self.assertEqual(self.document(original["files"]), snapshot)
+
+    def test_hosted_journals_are_based_on_visible_lore_only(self):
+        response = SURVEY_SECTIONS | {"fieldNotes": ["A mason left the last mark unfinished.",
+                                                    "The surveyors traced the outline twice."]}
+        transport = FakeTransport({"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(response)}]}]})
+        with patch.dict(os.environ, {"OPENAI_API_KEY": MOCK_AUTH_VALUE}), patch("ai_provider.build_opener") as opener:
+            opener.return_value.open.side_effect = transport
+            self.archive.settings({"dossier": {"useOpenAI": True, "textModel": "configured-text"}})
+            item = self.generate(provider="openai")["reports"][0]
+        sent = json.loads(transport.payload["input"])
+        self.assertEqual([s["subject"] for s in sent["siteBriefs"]], ["archaeology", "construct"])
+        self.assertEqual(sent["body"]["constructs"], [{"status": "dormant"}])
+        with self.archive.connect() as conn:
+            register = json.loads(conn.execute("SELECT document FROM science_register").fetchone()[0])
+        history = next(iter(register["histories"].values()))
+        document = self.document(item["files"])
+        for text in (history["legacy"], history["history"], "Unknown makers"):
+            self.assertNotIn(text, json.dumps([document, sent], ensure_ascii=False))
+        for note in response["fieldNotes"]:
+            self.assertIn(note, json.dumps(document))
 
     def test_moon_artwork_prompt_names_only_its_cache_verified_parent(self):
         planet = self.archive.dossier({"bodyId": 100})["bodyName"]

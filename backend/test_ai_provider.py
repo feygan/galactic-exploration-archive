@@ -213,6 +213,21 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("discard", json.dumps(facts))
         self.assertIn("A moon's distance to its parent", transport.payload["instructions"])
 
+    def test_naturalist_journal_uses_the_saved_community_only(self):
+        organism = {"name": "Frost sail", "role": "Producer", "size": "16 m",
+                    "appearance": "pleated leaves", "behaviour": "It follows the current."}
+        profile = {"chemistry": "Methane", "habitat": "under the ice", "complexity": "Established food webs",
+                   "organisms": [organism | {"private": "excluded fixture"}], "private": "excluded fixture"}
+        baseline = {"nativeStatus": "native-life", "ecologicalBaseline": {"biosphere": profile}}
+        note = "The frost sail folded along the ribs as the current reversed."
+        transport = FakeTransport({"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(SURVEY_SECTIONS | {"naturalistNote": note})}]}]})
+        result = generate_narrative(EVIDENCE | {"baseline": baseline}, model="configured-text", transport=transport)
+        facts = json.loads(transport.payload["input"])
+        self.assertEqual(facts["biosphereAssessment"]["archiveEcology"]["organisms"], [organism])
+        self.assertNotIn("excluded fixture", transport.payload["input"])
+        self.assertEqual(result["naturalistNote"], note)
+
     def test_survey_rejects_missing_or_malformed_sections(self):
         for result in ({"overview": ["Only an introduction."]},
                        SURVEY_SECTIONS | {"operations": "An unstructured paragraph."},

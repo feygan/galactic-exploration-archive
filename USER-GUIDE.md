@@ -9,6 +9,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Campaign setup and sync](#campaign-setup-and-sync)
 - [Dashboard and navigation](#dashboard-and-navigation)
 - [Cartography and Government](#cartography-and-government)
+- [Science](#science)
 - [Galaxy map](#galaxy-map)
 - [Route planner](#route-planner)
 - [System Explorer](#system-explorer)
@@ -51,6 +52,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Customise the dashboard](#customise-the-dashboard)
   - [Review the latest sync](#review-the-latest-sync)
 - [Cartography and Government](#cartography-and-government)
+- [Science](#science)
 - [Galaxy map](#galaxy-map)
   - [Read and navigate the jump network](#read-and-navigate-the-jump-network)
   - [Find and inspect a system or world](#find-and-inspect-a-system-or-world)
@@ -179,6 +181,7 @@ You can set up and use the Archive without an OpenAI account, API key or paid AP
 | [Planetary governors](#select-a-planetary-governor) and [Commander backgrounds](#read-commander-backgrounds) | Shortlist and simulate governors, record the outcome and its story, and build commander backstories automatically on Sync. |
 | [Academy commandants](#manage-academies-and-simulate-appointments) | Name and classify academies, simulate an appointment from serving personnel, and save its story. Academy dossiers support offline writing, and academy galleries support image imports and prompt preparation. |
 | [Events](#events) and [Historical Archive](#historical-archive) | Review imported events and suggestions, follow discoveries and milestones, revisit saved maps and search your campaign. |
+| [Science](#science) | Browse known sites and constructs, review recovered fragments and search your field guide. Each new planetary survey can generate a local ecology without an API key. |
 | [Terraforming Assistant](#terraforming-assistant) | Calculate colony costs, gas and water orders, capacity and completion forecasts. Explore eligible terrain for the projected conditions. Enable lore for fleet alarm instructions and engineering reports you can create locally. |
 | [Reports and dossiers](#reports-and-dossiers) | Generate reports and surveys using the built-in writing templates. Write, edit or import reports, attach saved artwork, and view, print or export PDF and JSON files where available. |
 | [Artwork](#artwork) | Prepare and copy illustration prompts, import your own images, browse and export saved artwork, and use it in reports. |
@@ -275,6 +278,9 @@ Use the sidebar to switch between the main views. **Sync** is available at the t
 | Sidebar item | What it opens |
 | --- | --- |
 | **Dashboard** | The current campaign snapshot and widgets that summarise exploration, surveys, events, and work needing attention. |
+| **Science** | An overview of discoveries, the biosphere field guide and links to **Terraforming**, **Archaeology** and **Xenotechnology**. |
+| **Archaeology** | Known ruins, linked civilisations, recovery history and recovered fragments. |
+| **Xenotechnology** | Known ancient constructs, investigation history and confirmed research benefits. |
 | **Cartography** | The exploration briefing and a group for **Galaxy Map** and **System Explorer**. |
 | **Galaxy Map** | The explored jump network, system summaries, map notes and markers, and the route planner. |
 | **System Explorer** | The stars, bodies, jump points, and own colonies of a discovered system, with links to dossiers, reports, and artwork. |
@@ -297,9 +303,9 @@ Choose **Reorder navigation** in the sidebar. Drag entries within their level or
 
 1. Enter a **Section name**, such as **Galaxy**, and choose **Add section**.
 2. Use **Move to** beside a page to put it in the new section. Choose **Main sidebar** to move a page back out.
-3. Choose **Save layout**. Select a custom section name to expand or collapse it. For **Cartography** and **Government**, select the name to open the landing page or use the arrow beside it to show or hide its pages. The Archive remembers the layout and which sections are collapsed.
+3. Choose **Save layout**. Select a custom section name to expand or collapse it. For **Cartography**, **Government** and **Science**, select the name to open the landing page or use the arrow beside it to show or hide its pages. The Archive remembers the layout and which sections are collapsed.
 
-**Delete section** returns a custom section's pages to the main sidebar. You can move the two built-in groups and rearrange their pages. **Reset to default** restores the default grouping in the editor. Choose **Save layout** to apply either change. **Cancel** discards your edits.
+**Delete section** returns a custom section's pages to the main sidebar. You can move the three built-in groups and rearrange their pages. **Reset to default** restores the default grouping in the editor. Choose **Save layout** to apply either change. **Cancel** discards your edits.
 
 ### Sort table columns
 
@@ -347,6 +353,41 @@ Select **Cartography** or **Government** in the sidebar to open its landing page
 The briefings are written locally from the selected campaign's latest synced records. The overview flags information the save could not confirm. Save in Aurora and select **Sync** to bring the pages up to date.
 
 When you update, pages at the main level of the sidebar move into their new groups. Pages you placed in custom folders stay there. You can place them differently through **Reorder navigation**.
+
+## Science
+
+Save in Aurora and select **Sync** after updating the Archive. Select **Science** in the sidebar for a briefing on recent discoveries. Use its arrow to open **Terraforming**, **Archaeology** or **Xenotechnology**. A page that you moved to a custom folder stays there. All three views and the field guide work offline.
+
+### Explore a living world
+
+1. In **System Explorer**, open a body’s planetary dossier and generate an **Initial survey**. The **Biosphere and habitats** theme puts the ecological assessment near the start of the report. The same assessment runs with any theme.
+2. Read **Biosphere assessment** for the proposed chemistry, habitat, natural history and examples of native organisms. Compare their sizes, behaviour and diets. Follow a grazer back to its food source or look at what returns nutrients to the same habitat.
+3. Open **Science** and find the **Biosphere field guide**. Filter by biochemistry or search for an organism. Open the planetary dossier to see the report in context.
+
+A world can have a complex ecology even if it could never support a human settlement. The first survey considers oxygen, methane, ammonia and sulphur dioxide environments, as well as water-based communities that can live without oxygen. Ice, sheltered pockets and heat sources can make a local habitat plausible on a hostile world. Gas giants remain atmospheric targets. Missing essential readings leave the outcome undetermined.
+
+These organisms are Archive interpretations. They do not create populations or reveal undiscovered species in Aurora. A **Resurvey** keeps the original ecological baseline, including earlier assessments from before this update. Changes in temperature, terrain or population can prompt further investigation without deciding that a species has appeared or disappeared. The guide lists worlds with named communities in their saved surveys.
+
+### Follow a site through recovery
+
+Open **Science → Archaeology** or **Science → Xenotechnology**. Search the register, select a site and review **Discovery history**. Use **Planetary dossier** to generate a report or **System Explorer** to inspect the location. After making progress in Aurora, save, **Sync** and generate a **Resurvey**. The opening comparison reports changes such as a drop from three recovery sites to one, or a dormant construct becoming active.
+
+| What Aurora has revealed | What to look for in the Archive |
+| --- | --- |
+| Ruins discovered | The site’s form, materials and surroundings. The builders can remain unidentified. |
+| Builders identified | An emerging cultural history and links to other known sites belonging to those builders. |
+| Recovery under way | New evidence about daily life, technology and trade. |
+| Recovery complete | A fuller history with competing explanations for the settlement’s end. A missing reading alone cannot confirm completion. |
+| Dormant construct | Its appearance and possible purpose. The research field and bonus stay concealed. |
+| Active construct | The recorded research dividend where available, alongside an interpretation of how the installation works. |
+
+Each newly observed discovery or advance has a one-in-four chance of adding a **Recovered fragment**. A fragment might be a message, a keepsake or part of a public notice. It stays in the register. Repeating **Sync**, changing report themes and generating another revision cannot repeat the draw. A sync that observes several recoveries together records the change it can verify.
+
+The four subsections of the **Archaeological Report** and the six in the **Xenotechnology Dossier** keep the scientific guidance alongside labelled Archive lore. Optional OpenAI writing can add field journals based on the details already revealed. Older reports retain their original evidence and artwork.
+
+### Illustrate a discovery
+
+In the planetary dossier, select **Artwork → Prepare artwork**. Choose **Biosphere study** for a saved community, **Archaeological reconstruction** for ruins or **Construct study** for an installation. Select a specific report as the illustration source to keep the appearance and knowledge from that revision. For example, choosing an old dormant-construct report after activation gives you the earlier view. Preparing the prompt works offline. You can import an image or use the configured image service.
 
 ## Galaxy map
 
@@ -520,6 +561,8 @@ Choose from 30 **Settlement theme** options. Themes range from Frontier Western 
 Choose from 30 **Biosphere treatment** options separately. **Follow planetary survey** uses the available saved survey for the exact host world and relevant date. When survey evidence is unavailable, the default leaves native life unspecified. Other treatments include glacial edge blooms, kelp forests, dryland rosettes and glasshouse orchards. These treatments are creative interpretations within the recorded environmental limits. Artwork prepared from a saved report starts with that report's choices.
 
 ## Terraforming Assistant
+
+Open **Science → Terraforming** for the planner. The forecast, gas orders and optional final terrain step work as before.
 
 ### Calculate a terraforming plan offline
 
@@ -750,7 +793,7 @@ The planetary dossier has two tabs. **Survey reports** contains the reports and 
 - **Resurvey** compares usable measurements with an earlier survey and explains the most consequential changes for habitability or fieldwork. It can recommend repeating an earlier observation to check whether the result still holds. The earlier native-life assessment remains the ecological baseline. **Report type** offers the appropriate option based on whether a usable baseline exists.
 - **Survey data has changed** lists the reasons an earlier dossier may need review. The Archive checks recorded names, host-star type or luminosity, terrain, temperature, atmosphere, hydrosphere, survey and mineral records, archaeology, and the player civilisation's colony or terraforming records. Check the listed changes, then choose **Generate resurvey** to make a new revision. The earlier report remains in **Report history**.
 
-The **Survey Record** groups the underlying readings by topic, such as physical properties, the atmosphere, and the stellar and orbital environment. **Survey Archive** identifies the location and the in-game date when available. Use these fields to compare revisions. The account interprets the recorded evidence and identifies proposed fieldwork. The native-biosphere assessment is part of the campaign's roleplay.
+The **Survey Record** groups the underlying readings by topic, such as physical properties, the atmosphere, and the stellar and orbital environment. **Survey Archive** identifies the location and the in-game date when available. Use these fields to compare revisions. The account interprets the recorded evidence and identifies proposed fieldwork. The native-biosphere assessment is part of the campaign's roleplay. See [Science](#science) to follow a food web, excavation or construct across surveys.
 
 In the report dialog, **Report theme** sets the focus of an initial survey or resurvey. **Report style** changes the structure and voice of the account. For example, pair **Atmosphere and climate** with **Scientific journal**. The measured data and baseline still follow the survey records. Choose **Artwork** to use the planetary gallery's visual controls.
 

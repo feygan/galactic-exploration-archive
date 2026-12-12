@@ -116,6 +116,11 @@ def type_styles(document=None):
         "body": ParagraphStyle(
             "body", fontName="Survey-Regular", fontSize=11.5, leading=16.2, spaceAfter=8, textColor=palette.text,
         ),
+        "fragment": ParagraphStyle(
+            "fragment", fontName="Survey-Regular", fontSize=11, leading=15.5,
+            leftIndent=15, rightIndent=13, borderPadding=8, borderWidth=0.65,
+            borderColor=palette.rule, textColor=palette.text, spaceBefore=10, spaceAfter=15,
+        ),
         "reading": ParagraphStyle(
             "reading", fontName="Survey-Regular", fontSize=10.6, leading=14.4, spaceAfter=4, textColor=palette.text,
         ),
@@ -298,7 +303,9 @@ def render(document, artwork=None, *, emblem=None):
             eyebrow.keepWithNext = True
             elements.append(eyebrow)
         for text in item["paragraphs"]:
-            if text in subheadings or text in ARCHAEOLOGY_HEADINGS or re.match(r"^[1-6]\. ", text):
+            if text.startswith("Recovered fragment"):
+                level = "fragment"
+            elif text in subheadings or text in ARCHAEOLOGY_HEADINGS or re.match(r"^[1-6]\. ", text):
                 level = "subheading"
             else:
                 level = "reading" if kind == "record" else "body"

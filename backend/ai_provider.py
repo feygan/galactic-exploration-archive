@@ -62,7 +62,8 @@ SURVEY_NARRATIVE_INSTRUCTIONS = (
     "terrain, gravity or pressure where relevant. In either case, explain what the crew would need to establish before "
     "a more ambitious step. Use only body-specific work, not generic advice. Avoid technical procedures unrelated to the "
     "observations, ungrounded dramatic scenes, inventory-style lists and repeated caveats. The factual tables are separate. "
-    "Return only a JSON object with the keys overview, environment, investigation, operations, and reconstruction. "
+    "Return only a JSON object with the keys overview, environment, investigation, operations, reconstruction "
+    "and any additional journals explicitly requested below. "
     "Each of the four factual sections is an array of one or two plain-text paragraphs. Overview establishes the subject and priority; "
     "environment interprets the connected measurements and stellar geometry; investigation proposes a discriminating survey "
     "with a concrete deliverable; operations explains access and the decision threshold for follow-up. "
@@ -356,8 +357,30 @@ def _survey_facts(evidence):
         result["companions"] = companions
     baseline = _record(evidence.get("baseline"))
     ecology = _scalars(baseline.get("ecologicalBaseline"), text_fields=("terrain", "functionalEcology", "uncertainty"))
+    profile = _record(_record(baseline.get("ecologicalBaseline")).get("biosphere"))
+    if profile and baseline.get("nativeStatus") == "native-life" and not gaseous:
+        ecology["archiveEcology"] = _scalars(profile, text_fields=("chemistry", "complexity", "habitat", "naturalHistory"))
+        ecology["archiveEcology"]["organisms"] = [
+            _scalars(item, text_fields=("name", "role", "size", "appearance", "behaviour"))
+            for item in _records(profile.get("organisms"), 8)
+        ]
     if baseline := _scalars(baseline, text_fields=("nativeStatus", "originConfidence", "initialDate")):
         result["biosphereAssessment"] = baseline | ecology
+    if facts.get("surveyed") is True:
+        # Send only the printed, stage-limited material. Master histories,
+        # internal identifiers and the rest of the register stay local.
+        notes = []
+        for section in _records(evidence.get("interpretations"), 4):
+            section = _record(section)
+            kind = section.get("kind")
+            if kind not in ("archaeology", "construct"):
+                continue
+            lines = [_text(p, 420) for p in _records(section.get("paragraphs"), 42)
+                     if isinstance(p, str) and ("Archive lore" in p or p.startswith("Recovered fragment"))]
+            if lines:
+                notes.append({"subject": kind, "publishedInterpretation": lines[:9]})
+        if notes:
+            result["siteBriefs"] = notes
     return result
 
 
@@ -532,8 +555,31 @@ def generate_narrative(evidence, *, model, timeout=60, transport=None, presentat
     directions = " ".join(filter(None, (presentation.get("reportThemeDirection"), presentation.get("reportStyleDirection"))))
     instructions = (SURVEY_NARRATIVE_INSTRUCTIONS + " The following preferences govern narrative emphasis and voice only. "
                     + directions) if directions else SURVEY_NARRATIVE_INSTRUCTIONS
+    facts = _survey_facts(evidence)
+    sites = facts.get("siteBriefs", [])
+    food_web = facts.get("biosphereAssessment", {}).get("archiveEcology")
+    if sites or food_web:
+        instructions += (
+            " Additional journals are explicitly labelled Archive fiction. Keep them separate from the four field "
+            "sections. Write a vivid, self-contained 60–95 word field vignette for each requested journal. "
+            "Extend one particular detail from the supplied interpretation in the setting of this body. "
+            "End on the discovery itself. Do not add a species, civilisation, numeric measurement or new game fact."
+        )
+    if sites:
+        instructions += (
+            " Include fieldNotes, an array of one string per siteBrief in order. Use the distinctive marks, "
+            "materials or traditions supplied. Keep unidentified builders anonymous and unknown functions unresolved. "
+            "For a dormant construct describe a physical observation only. Never predict its research benefit. "
+            "For an active construct connect its behaviour to the recorded research field where known."
+        )
+    if food_web:
+        instructions += (
+            " Include naturalistNote as one string. Follow a named organism through an encounter with another "
+            "member of its food web or a local environmental change. Honour the given sizes, native chemistry, "
+            "behaviour and habitat. A resurvey can revisit the original scenario without declaring survival or loss."
+        )
     response = _text_response(
-        _survey_facts(evidence), instructions, model=model, timeout=timeout, transport=transport,
+        facts, instructions, model=model, timeout=timeout, transport=transport,
         output_tokens=3200, output_characters=18000,
     )
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", response["text"], flags=re.IGNORECASE)
@@ -550,12 +596,22 @@ def generate_narrative(evidence, *, model, timeout=60, transport=None, presentat
         if any(not paragraph or len(paragraph) > 2400 for paragraph in prose):
             break
         sections[key] = prose
-    if len(sections) != len(SURVEY_NARRATIVE_KEYS) or set(result).difference(sections, ("reconstruction",)):
+    optional = {"reconstruction"}
+    if food_web:
+        optional.add("naturalistNote")
+    if sites:
+        optional.add("fieldNotes")
+    if len(sections) != len(SURVEY_NARRATIVE_KEYS) or set(result).difference(sections, optional):
         raise AIProviderError(
             "ai_response_invalid",
             "OpenAI did not return a complete survey narrative. Try again or choose offline writing.",
         )
     reply = {key: value for key, value in response.items() if key != "text"} | {"sections": sections}
+    if sites and isinstance(result.get("fieldNotes"), list) and len(result["fieldNotes"]) == len(sites):
+        reply["fieldNotes"] = [_text(value, 1200) if isinstance(value, str) and len(value) <= 1200 else ""
+                               for value in result["fieldNotes"]]
+    if food_web and (note := _text(result.get("naturalistNote"), 1201)) and len(note) <= 1200:
+        reply["naturalistNote"] = note
     reconstruction = hosted_scene(result.get("reconstruction"))
     if reconstruction:
         reply["reconstruction"] = reconstruction

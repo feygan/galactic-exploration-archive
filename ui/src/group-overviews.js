@@ -34,7 +34,7 @@ const groups = {
 
 const targetFields = { system: 'systemId', sector: 'sectorId', colony: 'colonyId', commander: 'commanderId' };
 
-function openPages(group) {
+export function openPages(group) {
   return `<nav class="group-overview-pages" aria-label="${group.title} sections">
     ${group.pages.map(([id, title, description]) => `<button type="button" class="group-overview-page" data-group-page="${id}">
       <span class="group-overview-mark">${icon(id, 20)}</span>
@@ -52,7 +52,7 @@ function datedSnapshot(data) {
   return parts.length ? `<p class="group-overview-caption">${parts.join('<span aria-hidden="true"> · </span>')}</p>` : '';
 }
 
-function briefing(group, data, note) {
+export function briefing(group, data, note) {
   return `<section class="group-overview-hero" aria-labelledby="group-overview-brief">
     <div class="group-overview-brief">
       ${datedSnapshot(data)}
@@ -63,7 +63,7 @@ function briefing(group, data, note) {
   </section>`;
 }
 
-function metrics(rows) {
+export function metrics(rows) {
   if (!rows.length) return '';
   return `<dl class="group-overview-metrics" aria-label="Overview figures">${rows.map(row => {
     const known = Number.isFinite(row.value);

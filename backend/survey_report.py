@@ -11,7 +11,7 @@ import survey_choices
 from creative_choices import report_selection
 from report_fiction import reconstruction
 from source import ArchiveError
-from survey_ecology import assess_native, habitat_for, solvent_strength
+from survey_ecology import assess_native, biosphere_paragraphs, habitat_for, solvent_strength
 from survey_field_story import field_story, survey_reconstruction
 
 
@@ -93,6 +93,18 @@ def validate_baseline(value):
     if value.get("initialDate") is not None and calendar(value.get("initialDate")) is None:
         return False
     ecology = value.get("ecologicalBaseline")
+    if isinstance(ecology, dict) and "biosphere" in ecology:
+        profile = ecology["biosphere"]
+        if (native_status != "native-life" or not isinstance(profile, dict)
+                or not all(isinstance(profile.get(k), str) and len(profile[k]) <= 2400
+                           for k in ("chemistry", "habitat", "complexity", "naturalHistory"))
+                or not isinstance(profile.get("organisms"), list)
+                or not 1 <= len(profile["organisms"]) <= 32
+                or not all(isinstance(item, dict) and all(
+                    isinstance(item.get(k), str) and len(item[k]) <= 1200
+                    for k in ("name", "role", "appearance", "size", "behaviour")
+                ) for item in profile["organisms"])):
+            return False
     return isinstance(ecology, dict) and isinstance(ecology.get("introductions"), list) and all(
         ecology.get(field) is None or isinstance(ecology[field], str)
         for field in ("terrain", "functionalEcology", "uncertainty")
@@ -190,9 +202,14 @@ def observations_for(body, star, system, colonies, companions=()):
             and record.get("bodyId", body["bodyId"]) == body["bodyId"]
             and record.get("systemId", body["systemId"]) == body["systemId"]
         ],
-        "ruins": deepcopy(body.get("ruins")),
-        "constructs": confirmed_constructs(body.get("constructs") or []),
+        "ruins": visible_ruins(body),
+        "constructs": confirmed_constructs(body.get("constructs") or []) if body.get("surveyed") is True else [],
     }
+
+
+def visible_ruins(body):
+    if body.get("surveyed") is True and isinstance(body.get("ruins"), dict):
+        return {key: value for key, value in body["ruins"].items() if key != "civilisationId"}
 
 
 def section(title, kind, *paragraphs):
@@ -278,10 +295,55 @@ def changes_since(previous, current):
                       "The current record no longer marks the geological survey complete.")
     if isinstance(previous.get("minerals"), list) and isinstance(current["minerals"], list) and previous["minerals"] != current["minerals"]:
         result.append("The visible mineral inventory changed. The Survey Record lists the currently recorded deposits.")
-    if previous.get("ruins") and current["ruins"] is None:
-        result.append("The previous survey's ruin entry is absent from the current record. Its present state remains unconfirmed.")
-    if previous.get("constructs") and not current["constructs"]:
-        result.append("The previously listed constructs are absent from the current record. Their present state remains unconfirmed.")
+    old, new = previous.get("ruins"), current["ruins"]
+    if old and not new:
+        if current.get("recoveryCompleted"):
+            result.append("Archaeological recovery is complete. No recovery sites remain at the recorded ruins.")
+        else:
+            result.append("The previous survey's ruin entry is absent from the current record. Its present state remains unconfirmed.")
+    elif new and not old:
+        result.append(f"New archaeological record — {new['description']}.")
+    if new and isinstance(old, dict):
+        before, after = ruin_count(old), ruin_count(new)
+        if before is not None and after is not None and before != after:
+            result.append(f"Remaining archaeological recovery sites changed from {before:,} to {after:,}.")
+        if new.get("description") != old.get("description"):
+            result.append(f"The ruin classification is now {new.get('description') or 'unconfirmed'}.")
+    if new:
+        old = old if isinstance(old, dict) else {}
+        if new.get("civilisation") and old.get("civilisation") != new["civilisation"]:
+            result.append(f"The builders are now identified as {new['civilisation']}.")
+        if new.get("civilisationTechLevel") and old.get("civilisationTechLevel") != new["civilisationTechLevel"]:
+            result.append("The current survey records a new technology classification for the builders.")
+
+    def inventory(items):
+        return {item.get("constructId", index): item for index, item in enumerate(items or [])
+                if isinstance(item, dict)}
+
+    def state(item):
+        if type(item.get("active")) is bool:
+            return "active" if item["active"] else "dormant"
+        return item.get("status") or "unknown"
+
+    prior = inventory(previous.get("constructs"))
+    recent = inventory(current["constructs"])
+    for index, (key, item) in enumerate(recent.items(), 1):
+        name = "Ancient Construct" + (f" {index}" if len(recent) > 1 else "")
+        previous_item = prior.get(key)
+        if previous_item is None:
+            result.append(f"New {name} recorded. Operational status is {state(item)}.")
+        elif state(previous_item) != state(item):
+            result.append(f"{name} changed from {state(previous_item)} to {state(item)}.")
+        elif previous_item.get("excavationStatus") != item.get("excavationStatus"):
+            result.append(f"The recorded excavation status of the {name} has changed.")
+        if state(item) == "active" and any((previous_item or {}).get(k) != item.get(k)
+                                            for k in ("researchField", "researchBonusPercent")):
+            bonus = num(item.get("researchBonusPercent"))
+            field = clean_text(item.get("researchField")) or "field unrecorded"
+            result.append(f"{name} research dividend updated — {field}" +
+                          (f" ({bonus:+g}%)." if bonus is not None else "."))
+    if prior.keys() - recent.keys():
+        result.append("A previously listed construct is absent from this survey. Its present state remains unconfirmed.")
     return result
 
 
@@ -335,7 +397,8 @@ def ecology_sections(observations, baseline, mode, previous_observations):
         "Previously documented introductions include " + ", ".join(introductions) + ". Their present status remains to be established."
         if introductions else "The survey record contains no documented introduction. Habitat suitability and colony activity alone do not establish one."
     )
-    return section("Biosphere assessment", "interpretation", status, prior, reconstruction, forecast, continuity, test_plan)
+    return section("Biosphere assessment", "interpretation", status, prior, reconstruction,
+                   *biosphere_paragraphs(baseline), forecast, continuity, test_plan)
 
 
 def survey_record(observations):
@@ -440,7 +503,8 @@ def archaeology_section(observations, previous_observations, mode):
     same = isinstance(prior_ruin, dict) and all(
         prior_ruin.get(field) == ruin.get(field) for field in ("description", "civilisation", "knownCivilisation")
     )
-    if mode == "resurvey" and same and count is not None and old_count == count:
+    if (mode == "resurvey" and same and count is not None and old_count == count
+            and prior_ruin.get("civilisationTechLevel") == ruin.get("civilisationTechLevel")):
         return None
     civilisation = clean_text(ruin.get("knownCivilisation") or ruin.get("civilisation"))
     tier = ruin.get("civilisationTechLevel", ruin.get("techLevel"))
@@ -507,7 +571,7 @@ def construct_sections(observations, previous_observations):
 
 
 def prepare_survey(*, campaign, body, star, system, mode="initial", previous=None, branding=None,
-                   report_metadata=None, now=None, companions=(), report_choices=None):
+                   report_metadata=None, now=None, companions=(), report_choices=None, science_context=None):
     """Freeze observations, make or preserve the native assessment and compose a report."""
     if mode not in ("initial", "resurvey"):
         raise ArchiveError("input_invalid", "Choose an initial survey or a resurvey.")
@@ -524,6 +588,10 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
     issuer = (clean_text(branding.get("name")) or clean_text(identity.get("raceTitle"))
               or clean_text(identity.get("raceName")) or "Planetary Survey Directorate")
     observations = observations_for(body, star, system, campaign.get("colonies"), companions)
+    sites = (science_context or {}).get("ruins") or []
+    site = sites[0] if sites else {}
+    if site.get("stage") == "completed" and not observations["ruins"]:
+        observations["recoveryCompleted"] = True
     host = clean_text(star.get("name")) or "Host star unrecorded"
     if re.match(r"^Star ID \d+$", host):
         host = "Stellar component unrecorded"
@@ -539,7 +607,7 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
         baseline = matching_baseline(previous, evidence)
         previous_observations = previous["evidence"].get("observations") or {}
     else:
-        baseline = assess_native(observations, game_date)
+        baseline = assess_native(observations, game_date, world_key=tuple(evidence[key] for key in SCOPE_FIELDS))
 
     report_type = "Planetary Resurvey" if mode == "resurvey" else "Initial Planetary Survey Report"
     location = f"{body['name']}, {evidence['hostName']}, {system['name']} system"
@@ -583,10 +651,21 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
         f"Survey date   {display_date(game_date)}" if game_date else None,
         f"Survey location   {location}",
     ))
-    archaeology = archaeology_section(observations, previous_observations, mode)
+    # The register can gain knowledge from a second site even while the local
+    # recovery count stands still. Show it in a new edition, never edit an old one.
+    archaeology = archaeology_section(observations, previous_observations, "initial" if site else mode)
+    if observations.get("recoveryCompleted"):
+        archived = {key: site[key] for key in ("description", "civilisation", "civilisationTechLevel") if site.get(key)}
+        archived.setdefault("description", "Previously surveyed ruins")
+        archived["remainingRecoverySites"] = 0
+        archaeology = archaeology_section(observations | {"ruins": archived}, previous_observations, "initial")
+        archaeology["paragraphs"].insert(1, "Recovery completed. The following reconstruction draws on the archived site record.")
     if archaeology:
         sections.append(archaeology)
     sections.extend(construct_sections(observations, previous_observations))
+    if science_context:
+        from science_lore import enrich_science_sections
+        enrich_science_sections(sections, science_context, observations)
     if focus := survey_choices.focus_section(choices, observations):
         lead = 1 if mode == "initial" else 2
         emphasis = survey_choices.FOCUSED_SECTIONS.get(choices["reportTheme"], ())

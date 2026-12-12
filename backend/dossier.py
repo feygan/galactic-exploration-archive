@@ -11,6 +11,8 @@ from uuid import uuid4
 
 import branding
 import report_titles
+import science_history
+import science_lore
 import survey_choices
 from archive_labels import filename, label
 from creative_choices import report_options, report_selection
@@ -24,7 +26,11 @@ STYLES = {
     "Orbital panorama": "a regional orbital panorama with diagnostic terrain and natural illumination",
     "Terrain cutaway": "an educational terrain cutaway with conjectural structure expressly marked as interpretive",
     "Report reconstruction": "a cinematic reconstruction of a moment from a planetary dossier",
+    "Biosphere study": "an illustrated natural history plate of the native food web, with a consistent scale",
+    "Archaeological reconstruction": "an interpretive archaeological site study showing materials, scale and preservation",
+    "Construct study": "a detailed field illustration of a single ancient construct in its recorded state",
 }
+SCIENCE_STYLES = {"Biosphere study", "Archaeological reconstruction", "Construct study"}
 ARTWORK_FORMATS = {"PNG": (".png", "image/png"), "JPEG": (".jpg", "image/jpeg"), "WEBP": (".webp", "image/webp")}
 MAX_BYTES = 32 * 1024 * 1024
 MODEL_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}\Z")
@@ -125,6 +131,41 @@ def report_rows(conn, body_id, selection):
     return [row for row in rows if json.loads(row["identity"]) == selection]
 
 
+def biosphere_catalogue(conn, record):
+    """Read the latest applicable survey per world, never run a new assessment."""
+    from survey_report import validate_baseline
+
+    if not installed(conn):
+        return []
+    campaign = record["campaign"]
+    worlds = []
+    seen = set()
+    rows = conn.execute("""SELECT id, body_id, game_date, identity,
+                                  json_extract(document, '$.baseline') AS baseline
+                             FROM survey_reports WHERE document IS NOT NULL
+                         ORDER BY game_date DESC, created_at DESC, rowid DESC""")
+    for row in rows:
+        body_id = row["body_id"]
+        if body_id in seen or not row["baseline"] or str(body_id) not in campaign["bodies"]:
+            continue
+        _, body, _, system, selection, _ = context(record, body_id)
+        if json.loads(row["identity"]) != selection:
+            continue
+        baseline = json.loads(row["baseline"])
+        if not validate_baseline(baseline):
+            continue
+        seen.add(body_id)
+        profile = baseline["ecologicalBaseline"].get("biosphere")
+        if profile:
+            worlds.append({
+                "bodyId": body_id, "bodyName": body["name"], "systemId": body["systemId"],
+                "systemName": system["name"], "starId": body.get("starId"),
+                "reportId": row["id"], "gameDate": row["game_date"], "initialDate": baseline.get("initialDate"),
+                **{k: profile[k] for k in ("chemistry", "complexity", "habitat", "naturalHistory", "organisms")},
+            })
+    return worlds
+
+
 def confirmed_report_id(request):
     if request.get("confirmDeletion") is not True:
         raise ArchiveError("deletion_confirmation_required", "Confirm deletion of the selected report version.")
@@ -199,6 +240,7 @@ def terraforming_identity(selection):
 
 
 def observation_state(body, star, system, campaign):
+    from survey_report import visible_ruins
     atmosphere = body.get("atmosphere") or {}
     gas_rows = atmosphere.get("gases")
     gases = None if gas_rows is None else {
@@ -220,7 +262,7 @@ def observation_state(body, star, system, campaign):
         "terrain": body.get("dominantTerrain"), "surfaceTemperatureC": rounded(body.get("surfaceTemperatureC"), 1),
         "atmospherePressureAtm": rounded(body.get("atmospherePressureAtm"), 4), "gases": gases,
         "hydrospherePercent": rounded(body.get("hydrospherePercent"), 2), "hydrosphereTypeCode": body.get("hydrosphereTypeCode"),
-        "surveyed": body["surveyed"], "minerals": deposits, "ruins": body.get("ruins"),
+        "surveyed": body["surveyed"], "minerals": deposits, "ruins": visible_ruins(body),
         "constructs": body.get("constructs"), "colonies": colonies,
     }
     return values
@@ -514,6 +556,28 @@ def report_artwork_observations(document):
     return observations
 
 
+def science_art(science):
+    """Freeze only the visible appearance for this revision, never a master history."""
+    return {
+        "Archaeological reconstruction": science_lore.art_direction(science, "archaeology") if science["ruins"] else "",
+        "Construct study": science_lore.art_direction(science, "construct") if science["constructs"] else "",
+    }
+
+
+def biosphere_art(baseline):
+    profile = ((baseline or {}).get("ecologicalBaseline") or {}).get("biosphere")
+    if not profile:
+        return ""
+    specimens = profile["organisms"]
+    # Include the larger animals and their prey as well as the primary producer.
+    subjects = [item for item in specimens if item["role"] in
+                ("Producer", "Grazer", "Predator", "Apex predator", "Colonial grazer")]
+    details = " ".join(f"{item['name']} ({item['size']}, {item['role']}) — {item['appearance']}. {item['behaviour']}"
+                       for item in (subjects or specimens)[:4])
+    return (f"Fictional {profile['chemistry']} ecology in {profile['habitat']}. "
+            f"Show the organisms at their recorded relative sizes. {details}")[:1450]
+
+
 def dossier_prompt(conn, record, request):
     from report_art_scene import append_scene
     from survey_report import observations_for, priorities
@@ -526,12 +590,18 @@ def dossier_prompt(conn, record, request):
     document = None
     if report_id is None:
         observations = observations_for(body, star, system, None)
+        art = science_art(science_history.body_science(conn, record, body["bodyId"]))
+        if style == "Biosphere study":
+            previous = suggested_baseline(report_rows(conn, body["bodyId"], selection))
+            art[style] = biosphere_art((previous or {}).get("baseline"))
         focus, _plan = priorities(observations)
         body_name, system_name, host_name = body["name"], system["name"], star["name"]
         date, parent = campaign.get("gameDate"), known_parent(campaign, body)
     else:
         row = require_report(conn, selection, report_titles.report_id({"reportId": report_id}))
         document = json.loads(row["document"] or "{}")
+        art = dict(document.get("scienceArt") or {})
+        art["Biosphere study"] = biosphere_art(document.get("baseline"))
         evidence = document.get("evidence") or {}
         observations = report_artwork_observations(document)
         focus = "the visible observation at the recorded site"
@@ -561,12 +631,38 @@ def dossier_prompt(conn, record, request):
         view = "Show sharp illumination and shadows under a dark sky. Avoid haze, clouds or weather. Depict any volatile deposits as hypothetical."
     else:
         view = "Give the main view a regional scale. Keep atmospheric colour and any fluid phase consistent with the observations."
+    subject = ""
+    if style in SCIENCE_STYLES:
+        subject = art.get(style)
+        if not subject:
+            reason = {
+                "Biosphere study": "Choose a survey with a recorded native food web.",
+                "Construct study": "Sync and choose a surveyed world or report with a known construct.",
+                "Archaeological reconstruction": "Sync and choose a surveyed world or report with known ruins.",
+            }
+            raise ArchiveError("science_unavailable", reason[style])
+        focus = style
+    elif style == "Report reconstruction" and document:
+        theme = document.get("reportTheme")
+        if theme == "biosphere-and-habitats":
+            subject = art.get("Biosphere study")
+        elif theme == "archaeology-and-xenotechnology":
+            subject = art.get("Archaeological reconstruction") or art.get("Construct study")
+        else:
+            subject = " ".join(value for value in art.values() if value)
     narrative = style == "Report reconstruction" and document is not None
     direction = (
         "Use protective equipment or an enclosed observing station for people whenever conditions are unsafe or unknown. "
         "Treat equipment and incidental crew as fictional staging." if narrative else
         "Keep the world itself in view, using the observer's chosen perspective without people, settlements or equipment."
     )
+    if style in SCIENCE_STYLES:
+        direction = "Keep the subject central. Include only the recorded site or ecosystem and its immediate surroundings."
+        if style == "Biosphere study" and not giant:
+            view = "Use a habitat-scale viewpoint or magnified detail. Respect subsurface and microscopic scales."
+        elif not giant:
+            view = ("Frame the known remains at ground level. Use hard shadows under a dark sky with no haze."
+                    if pressure == 0 else "Frame the known remains at the scale of an observer on the site.")
     prompt = " ".join((
         f"Known location: {body_name}, {system_name}" + (f", hosted by {host_name}." if host_name else "."),
         *((f"In-game record date: {date}.",) if date else ()),
@@ -576,14 +672,15 @@ def dossier_prompt(conn, record, request):
         *(value for value in facts if value),
         view,
         "Keep the scene consistent with the recorded environment and mark invented geography as interpretation.",
-        direction, "Avoid unverified terrain materials, gases or native life.",
+        direction, ("Archive interpretation. Preserve this established appearance. " + subject[:1750])
+        if subject else "Avoid unverified terrain materials, gases or native life.",
     ))
-    if style != "Terrain cutaway":
+    if style != "Terrain cutaway" and style not in SCIENCE_STYLES:
         prompt = append_scene(prompt, document, staging=(
             "Show the visible moment with the observing crew or equipment framed safely." if narrative else
             "Express the scene through the selected viewpoint and the physical subject being observed."
         ))
-    return {"prompt": prompt, "style": style}
+    return {"prompt": prompt[:4000], "style": style}
 
 
 def safe_filename(body_name, game_date, suffix):
@@ -648,6 +745,7 @@ def generated_report(conn, record, request):
             "caption": ("Terraforming illustration from this body's archive." if artwork_scope
                         else "Interpretive artwork from this body's archive."), "kind": "planet",
         }]
+    science = science_history.body_science(conn, record, selection["bodyId"])
     conn.rollback()
     imprint = branding.allocate_report(record, "dossier", request.get("classification"))
     approved_campaign = {key: campaign[key] for key in ("gameId", "gameName", "gameDate", "identity")}
@@ -661,7 +759,9 @@ def generated_report(conn, record, request):
         campaign=approved_campaign, body=survey_body,
         star=star, system=system, mode=mode, previous=previous,
         report_metadata=imprint, companions=campaign["stars"].values(), report_choices=choices,
+        science_context=science,
     )
+    document["scienceArt"] = science_art(science)
     model = None
     if provider == "openai":
         model = provider_model(record, "textModel")
@@ -673,16 +773,25 @@ def generated_report(conn, record, request):
                 "observations": measured, "baseline": document["baseline"], "mode": mode,
                 "comparison": next((part["paragraphs"] for part in parts if part.get("key") == "comparison"), []),
                 "fieldBriefs": [part for part in parts if part["kind"] == "field"],
+                "interpretations": [part for part in parts if part["kind"] in ("archaeology", "construct")],
                 "companions": measured["companionStars"],
             }, model=model, presentation=choices)
         except AIProviderError as exc:
             raise ArchiveError(exc.code, str(exc)) from exc
+        notes = iter(result.get("fieldNotes", []))
         for part in parts:
+            if part["kind"] in ("archaeology", "construct"):
+                note = next(notes, None)
+                if note:
+                    part["paragraphs"].insert(2, "Field journal · Archive fiction — " + note)
             if part.get("key") in result["sections"]:
                 part["paragraphs"] = result["sections"][part["key"]]
             elif part["kind"] == "fiction" and result.get("reconstruction"):
                 part["paragraphs"] = result["reconstruction"]
                 document["provenance"]["fiction"] = "AI-assisted dramatisation from the archived evidence"
+        if result.get("naturalistNote"):
+            assessment = next(part for part in parts if part["title"] == "Biosphere assessment")
+            assessment["paragraphs"].append("Naturalist’s journal · Archive fiction — " + result["naturalistNote"])
         document["provenance"]["composition"] = "OpenAI field narrative with offline survey evidence and assessments"
         document["ai"] = {key: result[key] for key in ("provider", "model", "request_id", "response_id") if key in result}
         model = result["model"]
@@ -872,7 +981,7 @@ def generate_artwork(conn, record, request):
     if not isinstance(size, str) or size not in SIZES or not isinstance(quality, str) or quality not in QUALITIES:
         raise ArchiveError("input_invalid", "Choose a supported image size and quality.")
     provider_prompt = prompt
-    if source_id is not None:
+    if source_id is not None or style in SCIENCE_STYLES:
         prepared = dossier_prompt(conn, record, request)["prompt"]
         provider_prompt = prepared if prompt == prepared else (
             prepared + "\n\nApply these additional composition notes within the recorded constraints. " + prompt

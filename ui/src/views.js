@@ -4,6 +4,10 @@ const iconPaths = {
   cartography: '<circle cx="12" cy="12" r="8.5"/><path d="m15.8 8.2-2 5.6-5.6 2 2-5.6 5.6-2ZM12 1.5v2m0 17v2M1.5 12h2m17 0h2"/>',
   'government-records': '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/>',
   government: '<path d="m3 8 9-5 9 5H3Zm1 12h16M5 16.5h14M7 11v5.5m5-5.5v5.5m5-5.5v5.5"/>',
+  science: '<path d="M8 2.5h8M9.5 3v6L3 19a1.6 1.6 0 0 0 1.5 2.5h15A1.6 1.6 0 0 0 21 19L14.5 9V3M7 13c3-2 7 2 10 0"/><circle cx="11" cy="17.2" r="1.1"/>',
+  archaeology: '<path d="M2 21h20M4 20v-9l4-3v12m3 0V4l6-2v8l3 2v8m-6 0v-6h3v6M14 7v2"/>',
+  xenotechnology: '<path d="m12 2 9 6v8l-9 6-9-6V8zM3 8l9 5 9-5m-9 5v9m0-20v6m-9 8 5-2.8M21 16l-5-2.8"/>',
+  biosphere: '<path d="M4 21C5 13 15 13 18 6M6 16C1 6 14 6 21 2c0 9-3 18-13 16"/>',
   map: '<path d="m6 7 6 9m0 0 6-8M6 7l12 1"/><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><circle cx="18.5" cy="7.5" r="2.5"/>',
   system: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v2.5m0 16v2.5M1.5 12H4m16 0h2.5"/>',
   sectors: '<path d="M12 2.5 21 7.7v8.6l-9 5.2-9-5.2V7.7l9-5.2Zm0 5v9m-3.9-6.8 7.8 4.6m0-4.6-7.8 4.6"/>',
@@ -126,6 +130,8 @@ const pages = {
   sectors: { title: 'Sectors', label: 'Sectors', icon: 'sectors' },
   colonies: { title: 'Colonies', label: 'Colonies', icon: 'colonies' },
   terraforming: { title: 'Terraforming Assistant', label: 'Terraforming', icon: 'terraforming' },
+  archaeology: { title: 'Archaeology', label: 'Archaeology', icon: 'archaeology' },
+  xenotechnology: { title: 'Xenotechnology', label: 'Xenotechnology', icon: 'xenotechnology' },
   naval: { title: 'Naval Organisation', label: 'Naval Organisation', icon: 'naval' },
   'ship-class': { title: 'Ship Classes', label: 'Ship Classes', icon: 'fleet', subItem: true },
   commanders: { title: 'Commanders', label: 'Commanders', icon: 'commanders' },
@@ -140,6 +146,7 @@ const pages = {
 const navigationGroups = {
   cartography: { name: 'Cartography', pages: ['map', 'system'] },
   government: { name: 'Government', pages: ['sectors', 'colonies', 'commanders', 'government-records'] },
+  science: { name: 'Science', pages: ['terraforming', 'archaeology', 'xenotechnology'] },
 };
 
 function navigationOrder(saved) {
@@ -561,6 +568,9 @@ function pageContent(state, view) {
     case 'cartography': return '<div id="cartography-view" class="exploration-mount"></div>';
     case 'government-records': return '<div id="government-records-view" class="exploration-mount"></div>';
     case 'government': return '<div id="government-view" class="exploration-mount"></div>';
+    case 'science': return '<div id="science-view" class="exploration-mount"></div>';
+    case 'archaeology': return '<div id="archaeology-view" class="exploration-mount"></div>';
+    case 'xenotechnology': return '<div id="xenotechnology-view" class="exploration-mount"></div>';
     case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';
     case 'system': return '<div id="system-view" class="exploration-mount"></div>';
     case 'sectors': return '<div id="sectors-view" class="exploration-mount"></div>';
@@ -597,7 +607,7 @@ export function app(state, view) {
       commander: 'Commander artwork', academy: 'Academy artwork', 'ship-class': 'Ship class artwork', terraforming: 'Terraforming artwork' })[view.artworkKind] ?? 'Archive artwork',
     'stellar-report': view.starId == null ? 'System report' : 'Star report' }[view.page]
     ?? pages[view.page]?.title ?? navigationGroups[view.page]?.name ?? pages.dashboard.title;
-  const activePage = { dossier: view.dossierReturn === 'terraforming' ? 'terraforming' : 'system',
+  const activePage = { dossier: view.dossierReturn || 'system',
     'event-report': 'events', 'stellar-report': 'system', 'fleet-report': 'naval',
     ship: 'naval', 'ship-report': 'naval', 'colony-report': 'colonies', 'sector-report': 'sectors',
     'commander-report': 'commanders', 'academy-report': 'commanders', 'ship-class-report': 'ship-class',

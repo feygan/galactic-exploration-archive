@@ -41,6 +41,7 @@ FOCUS = {
 }
 
 FOCUSED_SECTIONS = {
+    "archaeology-and-xenotechnology": ("Archaeological Report", "Xenotechnology Dossier"),
     "biosphere-and-habitats": ("Biosphere assessment",),
     "atmosphere-and-climate": ("environment",),
     "terrain-and-geology": ("investigation",),

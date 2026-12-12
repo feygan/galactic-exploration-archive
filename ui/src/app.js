@@ -3,6 +3,7 @@ import { app, apiCreditDisplay, customise, dashboardWidgets, defaultWidgets, loa
 import { createGalaxyView } from './galaxy.js';
 import { createGovernmentRecords } from './government-records.js';
 import { createGroupOverviewView } from './group-overviews.js';
+import { createScienceView } from './science.js';
 import { createSystemView } from './system.js';
 import { createNavalView } from './naval.js';
 import { createColoniesView } from './colonies.js';
@@ -182,6 +183,11 @@ const reportFiles = {
 };
 const galaxy = createGalaxyView({ request, onOpenSystem: openSystem });
 const groupOverview = createGroupOverviewView({ request, onOpenSection: navigate, onOpenItem: openArchiveItem });
+const science = createScienceView({ request, onOpenSection: navigate, onOpenDossier: openDossier, onOpenSystem: openSystem });
+const dossierBackLabels = {
+  terraforming: 'Back to terraforming', science: 'Back to Science',
+  archaeology: 'Back to Archaeology', xenotechnology: 'Back to Xenotechnology',
+};
 const system = createSystemView({
   request, onOpenSystem: openSystem, onOpenDossier: openDossier, onBack: openSystemMap, onOpenArtwork: openArtwork,
   onOpenStellarReport: openStellarReport, onOpenColony: openColony, onOpenTerraforming: openTerraforming,
@@ -216,7 +222,7 @@ const dossier = createDossierView({
   request,
   ...reportFiles,
   onClose: ({ systemId = view.systemId, bodyId = view.bodyId } = {}) => {
-    if (view.dossierReturn === 'terraforming') navigate('terraforming');
+    if (Object.hasOwn(dossierBackLabels, view.dossierReturn)) navigate(view.dossierReturn);
     else openSystem(systemId, bodyId);
   },
 });
@@ -275,6 +281,7 @@ const archiveViews = {
   'government-records-view': governmentRecords,
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
   'cartography-view': groupOverview, 'government-view': groupOverview,
+  'science-view': science, 'archaeology-view': science, 'xenotechnology-view': science,
   'naval-view': naval, 'fleet-report-view': fleetReport, 'ship-view': ship, 'ship-report-view': shipReport,
   'ship-class-view': shipClasses, 'ship-class-report-view': shipClassReport,
   'commanders-view': commanders, 'commander-report-view': commanderReport, 'academy-report-view': academyReport,
@@ -324,7 +331,7 @@ function openSystemMap() {
 }
 
 function openDossier(systemId, bodyId, reportId = null) {
-  view.dossierReturn = view.page === 'terraforming' ? 'terraforming' : 'system';
+  view.dossierReturn = Object.hasOwn(dossierBackLabels, view.page) ? view.page : 'system';
   view.systemId = systemId;
   view.bodyId = bodyId;
   view.dossierReportId = reportId;
@@ -648,7 +655,8 @@ function renderExploration(previousMount) {
     component.mount(target, {
       civilisation: state.settings.branding?.name || state.identity?.raceTitle || state.identity?.raceName,
       revision, group: view.page, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
-      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming', 'sectors', 'cartography', 'government', 'government-records'].includes(view.page)
+      campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming', 'sectors', 'cartography', 'government', 'government-records',
+        'science', 'archaeology', 'xenotechnology'].includes(view.page)
         ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
       showCivilianShipping: state.settings.naval?.showCivilianShipping === true,
       showEmptyColonies: state.settings.colonies?.showEmptyColonies === true,
@@ -658,7 +666,7 @@ function renderExploration(previousMount) {
       targetKey: view.navalTargetKey,
       shipId: view.shipId,
       backLabel: view.page === 'ship' ? shipBackLabels[view.shipReturn]
-        : view.page === 'dossier' && view.dossierReturn === 'terraforming' ? 'Back to terraforming' : undefined,
+        : view.page === 'dossier' ? dossierBackLabels[view.dossierReturn] : undefined,
       classId: view.classId,
       revealClass: view.revealClass,
       commanderId: view.commanderId,
