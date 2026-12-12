@@ -21,6 +21,7 @@ const OPERATIONS = new Set([
   "governorSelection", "appointGovernor",
   "sectors", "sector", "sectorGovernorSelection", "appointSectorGovernor",
   "groupOverview", "science", "historicalArchive", "keepHistoricalRecord", "removeHistoricalRecord",
+  "updateScience", "deleteSurveyOutcome", "deleteMilestone", "updateCommanderOrigin",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",

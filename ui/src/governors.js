@@ -1,4 +1,5 @@
 import { commanderLink } from './commanders.js';
+import { confirmOutcomeRemoval } from './outcome-removal.js';
 import { escapeText as escape, icon } from './views.js';
 
 const calendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
@@ -118,11 +119,13 @@ function panelMarkup(view, kind, titleId) {
     + (pressures.length ? '<p class="colony-muted">Current pressures · ' + escape(pressures.join(' · ')) + '</p>' : '')
     + '<fieldset class="governor-interaction"' + (disabled ? ' disabled' : '') + '>' + filters + shortlist + '</fieldset>'
     + (message ? '<p class="colony-muted" role="status">' + escape(message) + '</p>' : '')
-    + (busy ? '<p class="colony-muted" role="status">' + (busy === 'preview' ? 'Building shortlist.' : 'Recording appointment.') + '</p>' : '')
+    + (busy ? '<p class="colony-muted" role="status">' + (busy === 'preview' ? 'Building shortlist.'
+      : busy === 'deleteAppointment' ? 'Deleting appointment.' : 'Recording appointment.') + '</p>' : '')
     + (error ? '<p class="colony-type-error" role="alert">' + escape(error) + '</p>' : '')
     + (error && !result ? action('retry', 'Try again', 'refresh', { disabled }) : '')
     + (notice ? '<p class="colony-type-notice" role="status">' + escape(notice) + '</p>' : '')
-    + appointmentMarkup(appointment, result?.options, kind);
+    + appointmentMarkup(appointment, result?.options, kind)
+    + (appointment ? action('deleteAppointment', 'Delete appointment', 'trash', { disabled }) : '');
 }
 
 export function createGovernorPanel({ request, scope = 'colony' }) {
@@ -155,14 +158,17 @@ export function createGovernorPanel({ request, scope = 'colony' }) {
     current.notice = '';
     render();
     try {
-      const payload = { [identity]: current.id, ...current.settings };
+      const payload = kind === 'deleteAppointment'
+        ? { [identity]: current.id, action: kind, expected: current.appointment, confirmDeletion: true }
+        : { [identity]: current.id, ...current.settings };
       if (kind === 'record') payload.commanderId = commanderId;
       const result = await request(kind === 'preview' ? preview : appoint, payload);
       if (current !== view) return;
       current.result = result;
       current.settings = result.settings ?? current.settings;
-      current.appointment = result.appointment ?? current.appointment;
+      current.appointment = result.appointment ?? null;
       current.selected = null;
+      if (kind === 'deleteAppointment') current.notice = 'Archive appointment deleted.';
       if (kind !== 'preview' && result.status === 'ready' && result.appointment) current.notice = 'Simulated appointment recorded.';
     } catch (error) {
       if (current !== view) return;
@@ -195,6 +201,14 @@ export function createGovernorPanel({ request, scope = 'colony' }) {
     const button = event.target.closest('[data-governor-action]');
     if (!view || !button || button.disabled || view.busy) return;
     const kind = button.dataset.governorAction;
+    if (kind === 'deleteAppointment') {
+      const current = view;
+      if (!current.appointment) return;
+      confirmOutcomeRemoval(panel, 'Delete appointment', current.appointment.name,
+        'Remove this simulated governor and the selection notes for this ' + scope + '.',
+        () => { if (current === view && !current.busy) void update(kind, null, '#' + titleId); });
+      return;
+    }
     void update(kind === 'retry' ? 'preview' : kind, view.selected, '[data-governor-action="' + kind + '"]');
   }
 

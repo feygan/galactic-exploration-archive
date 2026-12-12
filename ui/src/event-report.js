@@ -122,12 +122,16 @@ function reportHistory(record, activeId) {
     '<header><h3 id="event-report-history-title">Report history</h3></header><div class="dossier-history-items">' +
     record.reports.map(report => {
       const current = report.id === (record.latestReportId || record.reports[0]?.id);
-      return '<button type="button" class="dossier-history-item" data-event-report-id="' + escape(report.id) +
+      const name = escape(report.title || styleLabel(record, report));
+      const remove = escape(['Delete report', report.title || styleLabel(record, report),
+        report.reportIdentifier, date(report.createdAt)].filter(Boolean).join(' · '));
+      return '<div class="dossier-entry"><button type="button" class="dossier-history-item" data-event-report-id="' + escape(report.id) +
         '" aria-pressed="' + (report.id === activeId) + '">' +
-        '<span class="dossier-history-icon">' + icon('record') + '</span>' +
-        '<span class="dossier-history-text"><strong>' + escape(report.title || styleLabel(record, report)) + '</strong>' +
-        '<small>' + escape([styleLabel(record, report), date(report.createdAt) || date(report.gameDate, true)].filter(Boolean).join(' · ')) + '</small></span>' +
-        (current ? '<span class="dossier-history-state">Current</span>' : '') + '</button>';
+        '<span class="dossier-history-text"><strong>' + name + '</strong>' +
+        '<small>' + escape([styleLabel(record, report), date(report.createdAt) || date(report.gameDate, true)].filter(Boolean).join(' · ')) + '</small>' +
+        (current ? '<span class="dossier-history-state">Current</span>' : '') + '</span></button>' +
+        '<button type="button" class="dossier-entry-delete" data-event-report-delete-id="' + escape(report.id) +
+        '" title="' + remove + '" aria-label="' + remove + '">' + icon('trash') + '</button></div>';
     }).join('') + '</div></aside>';
 }
 
@@ -151,7 +155,7 @@ function reportDocument(record, report, file, subject) {
     (report.canEdit === false ? '' : button('edit-report', 'Edit report', 'rename')) +
     button('file-report', 'File in Government Records', 'record') +
     button('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
-    button('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
+    button('delete-report', 'Delete report', 'trash', 'dossier-delete') +
     '</div></header>' +
     '<div class="dossier-document-controls" data-event-report-tools hidden>' +
     '<div class="dossier-document-navigation">' + tool('previous', 'Previous page', 'previous') +
@@ -408,7 +412,7 @@ function createReportView({
 
   const find = selector => container?.querySelector(selector);
   const activeReport = () => record?.reports.find(report => report.id === selectedId);
-  const activeFile = () => activeReport()?.files.find(file => file.id === selectedFile);
+  const activeFile = () => activeReport()?.files?.find(file => file.id === selectedFile);
   const subject = () => configuration.subject(scope.identity);
   const mayGenerate = () => record?.canGenerate !== false;
   const payload = file => ({ ...scope.identity, fileId: file.id });
@@ -730,9 +734,9 @@ function createReportView({
     });
   }
 
-  function confirmDelete() {
+  function confirmDelete(id = selectedId) {
     const dialog = find('[data-event-report-dialog]');
-    const report = activeReport();
+    const report = record?.reports.find(item => item.id === id);
     if (!dialog || dialog.open || !report) return;
     const attempt = scopeVersion;
     const details = [report.reportIdentifier, date(report.createdAt)].filter(Boolean).join(' · ');
@@ -740,20 +744,20 @@ function createReportView({
       '<form class="dossier-dialog-form" data-event-report-delete>' +
       '<p><strong>' + escape(report.title || styleLabel(record, report)) + '</strong>' +
       (details ? '<br>' + escape(details) : '') + '</p>' +
-      '<p>This permanently removes the selected report and its files from the archive.</p>' +
+      '<p>This permanently deletes this revision and its files. Other revisions, gallery artwork and copies filed in Government Records stay available.</p>' +
       '<footer class="dossier-dialog-actions">' + button('cancel', 'Cancel', '', '', ' autofocus') +
-      '<button type="submit" class="dossier-button">' + icon('trash') + '<span>Delete report</span></button></footer></form>';
+      '<button type="submit" class="dossier-button dossier-delete">' + icon('trash') + '<span>Delete report</span></button></footer></form>';
     dialog.querySelector('form').addEventListener('submit', event => {
       event.preventDefault();
       event.stopPropagation();
-      if (!dialog.open || busy || attempt !== scopeVersion || activeReport()?.id !== report.id) return;
+      if (!dialog.open || busy || attempt !== scopeVersion || !record.reports.includes(report)) return;
       const identity = scope.identity;
       const options = { ...identity, reportId: report.id, confirmDeletion: true };
       dialog.close();
       void act('Deleting report.', async () => {
         const result = await request(configuration.remove, options);
         if (attempt === scopeVersion) {
-          adopt(result, result.latestReportId);
+          adopt(result, selectedId, selectedFile);
           draw();
           (find('[data-event-report-id][aria-pressed="true"]') || find('[data-event-report-action="back"]'))?.focus();
         }
@@ -866,6 +870,11 @@ function createReportView({
       return;
     }
     if (busy) return;
+    const deletion = event.target.closest('[data-event-report-delete-id]');
+    if (deletion) {
+      confirmDelete(deletion.dataset.eventReportDeleteId);
+      return;
+    }
     const older = event.target.closest('[data-event-report-id]');
     if (older && older.dataset.eventReportId !== selectedId) {
       const id = older.dataset.eventReportId;

@@ -160,6 +160,7 @@ class DossierStorageTest(unittest.TestCase):
         self.assertIn("Recovered fragment", json.dumps(document))
         self.assertEqual(snapshot["baseline"], document["baseline"])
         self.assertEqual(self.archive.science({})["biospheres"][0]["organisms"], world["organisms"])
+        self.assertEqual(self.archive.science({})["biospheres"][0]["baselineReportId"], original["id"])
         with closing(sqlite3.connect(self.source)) as game:
             game.executescript("UPDATE FCT_SystemBody SET AbandonedFactories = 0 WHERE SystemBodyID = 100;")
         self.archive.sync({})
@@ -168,6 +169,59 @@ class DossierStorageTest(unittest.TestCase):
         self.assertIn("recovery is complete", json.dumps(final))
         self.assertIsNone(final["evidence"]["observations"]["ruins"])
         self.assertEqual(self.document(original["files"]), snapshot)
+
+    def test_player_attribution_follows_the_site_in_new_editions_and_can_be_restored(self):
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("""
+                INSERT INTO FCT_SystemBodySurveys VALUES (8, 123, 101);
+                INSERT INTO FCT_KnownRuinRace VALUES (8, 123, 8);
+                UPDATE FCT_RuinRace SET Name = 'Harbour League', Level = 2 WHERE RuinRaceID = 8;
+            """)
+        self.archive.sync({})
+        original = self.generate()["reports"][0]
+        first = self.document(original["files"])
+        sites = {site["bodyId"]: site for site in self.archive.science({})["ruins"]}
+        change = {"siteKey": sites[100]["siteKey"], "action": "assign", "civilisationKey": sites[101]["civilisationKey"]}
+        catalogue = self.archive.updateScience(change)
+        approved = next(s for s in catalogue["ruins"] if s["bodyId"] == 100)
+        self.assertEqual(approved["auroraCivilisation"], "Player-known makers")
+        self.assertIn("custom", approved["lore"])
+        self.assertTrue(self.archive.dossier({"bodyId": 100})["stale"])
+        self.assertEqual(self.archive.state({})["dashboard"]["reportsNeedingUpdates"], 1)
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("UPDATE FCT_SystemBody SET AbandonedFactories = 2 WHERE SystemBodyID = 100;")
+        self.archive.sync({})
+        response = SURVEY_SECTIONS | {"fieldNotes": ["The second site shares a mark.", "We returned at noon."]}
+        transport = FakeTransport({"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(response)}]}]})
+        with patch.dict(os.environ, {"OPENAI_API_KEY": MOCK_AUTH_VALUE}), patch("ai_provider.build_opener") as opener:
+            opener.return_value.open.side_effect = transport
+            self.archive.settings({"dossier": {"useOpenAI": True, "textModel": "configured-text"}})
+            manifest = self.generate("resurvey", provider="openai", confirmRegeneration=True)
+        self.assertFalse(manifest["stale"])
+        current = self.document(manifest["reports"][0]["files"])
+        sent = json.loads(transport.payload["input"])
+        self.assertEqual(sent["body"]["archiveAttribution"], "Harbour League")
+        self.assertNotIn("Player-known makers", json.dumps([sent, current]))
+        self.assertEqual(sent["body"]["ruins"]["civilisationTechLevel"], 2)
+        self.assertEqual(sent["body"]["ruins"]["remainingRecoverySites"], 2)
+        opening = " ".join(current["sections"][1]["paragraphs"])
+        self.assertIn("from 3 to 2", opening)
+        self.assertIn("attributes this site to Harbour League", opening)
+        self.assertIn(approved["lore"]["motif"], current["scienceArt"]["Archaeological reconstruction"])
+        self.assertEqual(self.document(original["files"]), first)
+        with closing(sqlite3.connect(self.source)) as game:
+            game.executescript("UPDATE FCT_SystemBody SET AbandonedFactories = 0 WHERE SystemBodyID = 100;")
+        self.archive.sync({})
+        depleted = self.document(self.generate("resurvey", confirmRegeneration=True)["reports"][0]["files"])
+        self.assertIn("attributes this settlement to Harbour League", json.dumps(depleted))
+        self.assertNotIn("Player-known makers", json.dumps(depleted))
+        self.archive.updateScience(change | {"civilisationKey": ""})
+        self.assertTrue(self.archive.dossier({"bodyId": 100})["stale"])
+        restored = self.document(self.generate("resurvey", confirmRegeneration=True)["reports"][0]["files"])
+        self.assertIn("Player-known makers", json.dumps(restored))
+        self.assertNotIn("Harbour League", json.dumps(restored))
+        self.assertEqual(self.document(original["files"]), first)
 
     def test_hosted_journals_are_based_on_visible_lore_only(self):
         response = SURVEY_SECTIONS | {"fieldNotes": ["A mason left the last mark unfinished.",

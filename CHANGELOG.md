@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.28.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.28.0)
+
+- Assign ruins to any known civilisation in the Archaeology register. Linked settlements share discoveries and lore. Your choice survives Sync and you can restore Aurora's identification.
+- Delete or regenerate a site's interpretation, a shared civilisation history or an individual fragment. Earlier reports and illustrations keep their original contents.
+- Delete any report revision or gallery image from its list. Find galleries in Search and remove individual copies from Government Records.
+- Start a fresh initial survey by deleting the current survey outcome, even if you have saved resurveys. Keep earlier reports, or delete the source report and its outcome together.
+- Clear generated commander origins, academy names and simulated appointments, or remove a player milestone while keeping its map.
+
+[Assign ruins](https://github.com/feygan/galactic-exploration-archive/blob/v2.28.0/USER-GUIDE.md#assign-ruins-to-a-civilisation) · [Start a fresh survey](https://github.com/feygan/galactic-exploration-archive/blob/v2.28.0/USER-GUIDE.md#start-a-fresh-initial-survey)
+
 ## [v2.27.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.27.0)
 
 - Open **Science** for the biosphere field guide, Archaeology, Xenotechnology and the existing Terraforming Assistant.

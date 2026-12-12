@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from archive import Archive
+import artwork
 import dossier
 from search import archive_search
 from source import ArchiveError
@@ -79,6 +80,28 @@ class ArchiveSearchTest(unittest.TestCase):
         self.assertEqual(report["action"], {"kind": "dossier", "systemId": 1, "bodyId": 100, "reportId": "approved"})
         self.assertEqual(self.search("uex-0031")["reports"]["items"][0]["action"], report["action"])
         self.assertEqual(self.search("tungsten heliograph"), {})
+
+    def test_gallery_search_only_uses_visible_subjects_and_owned_artwork_names(self):
+        def image(name):
+            return dossier.new_asset("artwork", name + ".png", b"image", "image/png", ".png",
+                                     prompt="Private illustration prompt")
+
+        with self.archive.connect(write=True) as conn:
+            _, record = self.archive.read_record(conn)
+            selection = dossier.context(record, 100)[4]
+            dossier.install(conn)
+            dossier.save_asset(conn, selection, image("Geothermal vents"))
+            dossier.save_asset(conn, selection | {"raceId": 456}, image("Hidden planetary illustration"))
+            artwork.save(conn, (8, 123, "system", "1"), image("Bronze observatory"))
+            artwork.save(conn, (8, 123, "system", "3"), image("Hidden system illustration"))
+            artwork.save(conn, (8, 456, "system", "1"), image("Hidden rival illustration"))
+            artwork.save(conn, (27, 123, "system", "1"), image("Hidden campaign illustration"))
+        self.assertEqual(self.search("Hidden illustration"), {})
+        self.assertEqual(self.search("Private illustration prompt"), {})
+        self.assertEqual(self.search("Geothermal vents")["artwork"]["items"][0]["action"],
+                         {"kind": "dossier", "systemId": 1, "bodyId": 100})
+        self.assertEqual(self.search("Bronze observatory")["artwork"]["items"][0]["action"],
+                         {"kind": "artwork", "targetKind": "system", "targetId": 1})
 
     def test_imported_pdf_selectable_text_and_owned_file_integrity(self):
         from pypdf import PdfWriter

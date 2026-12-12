@@ -92,12 +92,16 @@ function artworkList(record, entry) {
   return '<aside class="dossier-artwork-side record-artwork-list" aria-labelledby="record-artwork-list-title"><header>' +
     '<h3 id="record-artwork-list-title">Linked artwork</h3>' + action('import', 'Import image', 'upload') + '</header>' +
     (record.artwork.length ?
-      '<div class="dossier-artwork-list">' + record.artwork.map(item =>
-        '<button type="button" data-record-artwork-id="' + escape(item.id) + '" aria-pressed="' + (entry?.id === item.id) + '">' +
-        icon('image') + '<span><strong>' + escape(item.title ?? item.name) + '</strong><small>' +
-        (item.id === record.classStandardArtworkId ? 'Class standard · ' : '') +
-        escape(item.model || 'Imported image') + (item.createdAt ? ' · ' + escape(date(item.createdAt)) : '') +
-        '</small></span></button>').join('') + '</div>' : '') + '</aside>';
+      '<div class="dossier-artwork-list">' + record.artwork.map(item => {
+        const name = escape(item.title ?? item.name);
+        const remove = 'Delete artwork · ' + name + (item.createdAt ? ' · ' + escape(date(item.createdAt)) : '');
+        return '<div class="dossier-entry"><button type="button" data-record-artwork-id="' + escape(item.id) +
+          '" aria-pressed="' + (entry?.id === item.id) + '"><span><strong>' + name + '</strong><small>' +
+          (item.id === record.classStandardArtworkId ? 'Class standard · ' : '') +
+          escape(item.model || 'Imported image') + (item.createdAt ? ' · ' + escape(date(item.createdAt)) : '') +
+          '</small></span></button><button type="button" class="dossier-entry-delete" data-record-artwork-delete-id="' +
+          escape(item.id) + '" title="' + remove + '" aria-label="' + remove + '">' + icon('trash') + '</button></div>';
+      }).join('') + '</div>' : '') + '</aside>';
 }
 
 function governorLocation(portrait) {
@@ -169,7 +173,7 @@ function artworkDisplay(record, entry, canUseInReport) {
     action('export', 'Export image', 'download') +
     action('external', 'Open externally', 'external') +
     action('rename', 'Rename artwork', 'rename') +
-    action('delete', 'Delete artwork', 'trash', 'dossier-quiet') +
+    action('delete', 'Delete artwork', 'trash', 'dossier-delete') +
     (entry.prompt && record.canPrepareArtwork !== false ? action('reuse', 'Reuse prompt', 'generate') : '') + '</div></div></section>';
 }
 
@@ -186,7 +190,8 @@ function classStandardPanel(record) {
   if (!standard) return '';
   return '<details class="record-class-standard"' + (record.artwork.length ? '' : ' open') +
     '><summary>Class standard artwork</summary><p>' +
-    escape(standard.title ?? standard.name) + '</p><div data-class-standard-preview></div></details>';
+    escape(standard.title ?? standard.name) + '</p><div data-class-standard-preview></div>' +
+    action('delete-standard', 'Delete class standard artwork', 'trash', 'dossier-delete') + '</details>';
 }
 
 function savedReferences(references) {
@@ -442,7 +447,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     previewVersion += 1;
     const backTo = { 'event-report': 'event report', 'fleet-report': 'fleet report', 'ship-report': 'ship report',
       'colony-report': 'colony report', 'ship-class-report': 'ship class report', 'commander-report': 'commander report',
-      'academy-report': 'academy dossier', 'sector-report': 'sector report', sectors: 'sectors' }[scope.returnPage] ??
+      'academy-report': 'academy dossier', 'sector-report': 'sector report', sectors: 'sectors', search: 'search results' }[scope.returnPage] ??
       (scope.targetKind === 'star' && scope.returnPage === 'stellar-report' ? 'star report' : galleryLabels[scope.targetKind] ?? scope.targetKind);
     const back = action('back', 'Back to ' + backTo, 'back', 'dossier-quiet');
     const head = '<div class="dossier-page record-artwork-page"><header class="dossier-shell-top">' + back + '</header>';
@@ -615,30 +620,43 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
     dialog.showModal();
   }
 
-  function manageArtwork(deleting) {
-    const item = selected();
+  function manageArtwork(deleting, id = selectedId, classPreview = false) {
+    const item = classPreview ? album.classStandard : album.artwork.find(entry => entry.id === id);
     if (!item) return;
     const attempt = scopeVersion;
+    const classImage = classPreview || (album.targetKind === 'ship-class' && item.id === album.classStandardArtworkId);
+    const warning = classImage ? 'Permanently delete this image from the ship class gallery? This clears the class standard for every ship of this class. Individual ship galleries keep their own images.' :
+      album.targetKind === 'ship' && item.id === album.classStandardArtworkId ?
+        'Permanently delete this image from the ship gallery? The separate class standard stays in the ship class gallery.' : '';
     showArtworkManagementDialog(find('[data-record-artwork-confirm]'), item, deleting, title => {
-      if (working || attempt !== scopeVersion || selected()?.id !== item.id) return;
+      if (working || attempt !== scopeVersion || !(classPreview ? album.classStandard === item : album.artwork.includes(item))) return;
       const operation = deleting ? 'deleteRecordArtwork' : 'renameRecordArtwork';
       const data = deleting ? { fileId: item.id, confirm: true } : { fileId: item.id, title };
+      const subject = classPreview ? { targetKind: 'ship-class', targetId: item.classId } : requestTarget();
       void act(deleting ? 'Deleting artwork.' : 'Renaming artwork.', async () => {
-        const result = await request(operation, { ...requestTarget(), ...data });
+        const result = await request(operation, { ...subject, ...data });
         if (attempt !== scopeVersion) return;
         if (deleting && draft.previousArtworkId === item.id) draft.previousArtworkId = null;
-        adopt(result);
+        if (classPreview) {
+          album.classStandard = result.classStandard ?? null;
+          album.classStandardArtworkId = null;
+        } else adopt(result);
         draw();
         const focus = deleting ? '[data-record-artwork-id][aria-pressed="true"]' : '[data-record-artwork-action="rename"]';
         (find(focus) || find('[data-record-artwork-action="import"]'))?.focus();
       }, deleting ? 'Artwork deleted.' : 'Artwork renamed.');
-    });
+    }, warning);
   }
 
   function click(event) {
     const name = event.target.closest('[data-record-artwork-action]')?.dataset.recordArtworkAction;
     if (name === 'back') { onBack?.(target()); return; }
     if (working) return;
+    const deletion = event.target.closest('[data-record-artwork-delete-id]');
+    if (deletion) {
+      manageArtwork(true, deletion.dataset.recordArtworkDeleteId);
+      return;
+    }
     const chosen = event.target.closest('[data-record-artwork-id]');
     if (chosen) {
       selectedId = chosen.dataset.recordArtworkId;
@@ -656,6 +674,7 @@ export function createArtworkView({ request, pickFile, previewFile, saveFile, op
       case 'prepare': prompt(); break;
       case 'rename': manageArtwork(false); break;
       case 'delete': manageArtwork(true); break;
+      case 'delete-standard': manageArtwork(true, null, true); break;
       case 'cancel': find('[data-record-artwork-confirm]').close(); break;
       case 'confirm': {
         find('[data-record-artwork-confirm]').close();

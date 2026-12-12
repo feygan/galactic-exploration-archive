@@ -47,6 +47,8 @@ SURVEY_NARRATIVE_INSTRUCTIONS = (
     "Write about outcomes as hypotheses when the record has not observed them. Leave unknown features open rather "
     "than inventing terrain, anatomy, species, weather, cloud chemistry, equipment in service, colonists, minerals, "
     "ancient origins, structures, mission events or readings. Existing biosphere conclusions are archive assessments. "
+    "When archiveAttribution is supplied, use that civilisation for the site throughout. Treat its identity "
+    "as an Archive interpretation and keep recovery counts tied to the surveyed world. "
     "If a resurvey gives a prior date or comparison, first establish what changed and why that affects the next pass. "
     "Use a stable geometry only when consistent with the orbit, rotation and host. A moon's distance to its parent "
     "is not its distance to the star. A companion star's presence does not establish constant illumination or a flux "
@@ -301,6 +303,8 @@ def _survey_facts(evidence):
         )
         if ruins:
             facts["ruins"] = ruins
+        if attribution := _text(observations.get("archiveAttribution"), 180):
+            facts["archiveAttribution"] = attribution
         constructs = [
             _construct_info(construct)
             for construct in _records(body.get("constructs"), 16)

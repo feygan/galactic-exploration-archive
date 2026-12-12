@@ -45,13 +45,17 @@ const data = {
     organisms: [{ name: 'gold blades', role: 'Producer', appearance: 'fins', size: '5 mm', behaviour: 'It bends.' }] }],
 };
 
-function fixture(result = data) {
+function fixture(result = data, save) {
   const actions = [];
   const view = createScienceView({
     request: async (op, input) => {
+      if (op === 'updateScience' || op === 'deleteSurveyOutcome') {
+        actions.push(input);
+        return save(input, op);
+      }
       assert.equal(op, 'science');
       assert.deepEqual(input, {});
-      return result;
+      return typeof result === 'function' ? result() : result;
     },
     onOpenSection: page => actions.push(page),
     onOpenDossier: (...args) => actions.push(args),
@@ -62,7 +66,12 @@ function fixture(result = data) {
   const root = {
     addEventListener(name, handler) { handlers[name] = handler; },
     querySelector(selector) {
-      if (!controls.has(selector)) controls.set(selector, { focus() {}, querySelector: () => ({ focus() {} }) });
+      if (!controls.has(selector)) controls.set(selector, {
+        focus() { this.focused = true; },
+        showModal() { this.open = true; },
+        close() { this.open = false; },
+        querySelector: () => ({ focus() {} }),
+      });
       return controls.get(selector);
     },
   };
@@ -74,8 +83,11 @@ function fixture(result = data) {
       await Promise.resolve();
       assert.doesNotMatch(root.innerHTML, /role="alert"/);
     },
-    click(dataset) { handlers.click({ target: { closest: () => ({ dataset }) } }); },
-    filter(name, value) { handlers.input({ target: { value, matches: sel => sel === '[data-sci-' + name + ']' } }); },
+    click(dataset) { return handlers.click({ target: { closest: () => ({ dataset }) } }); },
+    filter(name, value) {
+      control(name).value = value;
+      handlers.input({ target: { value, matches: sel => sel === '[data-sci-' + name + ']' } });
+    },
   };
 }
 
@@ -163,4 +175,177 @@ test('A late response cannot replace a newer briefing', async () => {
   await Promise.resolve();
   assert.match(root.innerHTML, /Current campaign/);
   assert.doesNotMatch(root.innerHTML, /Old campaign/);
+});
+
+const original = {
+  ...site, siteKey: 'sol-titan', auroraCivilisation: 'Arden', auroraCivilisationKey: 'alpha',
+  auroraCivilisationTechLevel: 1, appearance: 'A slate wall.', stage: 'completed', present: false,
+  remainingRecoverySites: 0, fragments: [{ ...site.fragments[0], fragmentId: 'one' }],
+};
+const second = { ...site, bodyId: 30, bodyName: 'Vesta', siteKey: 'sol-vesta',
+  civilisation: 'Venn', civilisationKey: 'beta', auroraCivilisation: 'Venn', auroraCivilisationKey: 'beta' };
+const catalogue = {
+  civilisations: [
+    { civilisation: 'Arden', civilisationKey: 'alpha', siteCount: 1 },
+    { civilisation: 'Venn', civilisationKey: 'beta', siteCount: 1 },
+    { civilisation: 'Venn', civilisationKey: 'gamma', siteCount: 0 },
+  ],
+  ruins: [original, second],
+};
+const assigned = { ...original, assigned: true, civilisation: 'Venn', civilisationKey: 'beta',
+  civilisationTechLevel: 4, lore: { history: 'People of the salt sea.' } };
+
+test('Completed ruins can join another civilisation and revert with the Aurora evidence intact', async () => {
+  const ui = fixture(catalogue, input => input.civilisationKey ? { ...catalogue, ruins: [assigned, second] } : catalogue);
+  await ui.mount('archaeology');
+  const record = ui.control('detail');
+  assert.match(record.innerHTML, /Recovery complete/);
+  assert.match(record.innerHTML, /Venn · 1 site · Vesta · Sol/);
+  assert.match(record.innerHTML, /Venn · 0 sites · gamma/);
+  assert.doesNotMatch(record.innerHTML, /Other sites of/);
+  ui.filter('civilisation', 'beta');
+  assert.equal(ui.control('assign').disabled, false);
+  await ui.click({ sciAssign: '' });
+  assert.deepEqual(ui.actions, [{ siteKey: 'sol-titan', action: 'assign', civilisationKey: 'beta' }]);
+  assert.match(record.innerHTML, /Arden · TL 1/);
+  assert.match(record.innerHTML, /People of the salt sea/);
+  assert.match(record.innerHTML, /Other sites of Venn/);
+  assert.match(record.innerHTML, /data-sci-restore/);
+  assert.equal(ui.control('civilisation').focused, true);
+  ui.click({ sciRelated: '1' });
+  assert.match(record.innerHTML, /<h2[^>]*>Vesta/);
+  ui.filter('search', 'salt sea');
+  assert.equal(ui.control('count').textContent, '1–1 of 1');
+  await ui.click({ sciRestore: '' });
+  assert.deepEqual(ui.actions.at(-1), { siteKey: 'sol-titan', action: 'assign', civilisationKey: '' });
+  assert.doesNotMatch(record.innerHTML, /data-sci-restore|Other sites of|salt sea/);
+  assert.match(record.innerHTML, /Arden · Shared history/);
+  assert.equal(ui.control('count').textContent, '1–2 of 2');
+});
+
+test('Assigning an unidentified ruin clears a conflicting stage filter and keeps the edited site selected', async () => {
+  const unknown = { ...original, civilisation: null, auroraCivilisation: null, auroraCivilisationKey: null,
+    civilisationKey: null, stage: 'discovered', lore: {}, present: true };
+  const ui = fixture({ ...catalogue, ruins: [unknown, second] }, () => ({
+    ...catalogue, ruins: [{ ...assigned, stage: 'identified', auroraCivilisation: null }, second],
+  }));
+  await ui.mount('archaeology');
+  ui.filter('filter', 'Discovered');
+  ui.filter('civilisation', 'beta');
+  await ui.click({ sciAssign: '' });
+  assert.equal(ui.control('detail').hidden, false);
+  assert.match(ui.control('detail').innerHTML, /Identified/);
+  assert.match(ui.control('detail').innerHTML, /Unidentified/);
+  assert.match(ui.control('detail').innerHTML, /Other sites of Venn/);
+});
+
+test('Scoped edits require confirmation and correctly target the selected fragment, site or shared history', async () => {
+  const ui = fixture(catalogue, ({ action }) => {
+    if (action === 'deleteSiteLore') return { ...catalogue, ruins: [{ ...original, appearance: null, siteLoreDeleted: true }] };
+    if (action === 'deleteFragment') return { ...catalogue, ruins: [{ ...original, fragments: [] }] };
+    return catalogue;
+  });
+  await ui.mount('archaeology');
+  const dialog = ui.control('dialog');
+  const record = ui.control('detail');
+  ui.click({ sciEdit: 'deleteCivilisationLore' });
+  assert.match(dialog.innerHTML, /Arden across all its sites/);
+  ui.click({ sciCancel: '' });
+  assert.equal(dialog.open, false);
+  assert.equal(ui.actions.length, 0);
+  const confirm = async action => {
+    assert.ok(record.innerHTML.includes(`data-sci-edit="${action}"`));
+    ui.click({ sciEdit: action, sciFragment: '0' });
+    assert.equal(dialog.open, true);
+    await ui.click({ sciConfirm: '' });
+    assert.equal(dialog.open, false);
+  };
+  const shared = { siteKey: 'sol-titan', confirmDeletion: true };
+  await confirm('regenerateCivilisationLore');
+  assert.deepEqual(ui.actions.at(-1), { ...shared, action: 'regenerateCivilisationLore', civilisationKey: 'alpha' });
+  await confirm('deleteSiteLore');
+  assert.deepEqual(ui.actions.at(-1), { ...shared, action: 'deleteSiteLore' });
+  assert.doesNotMatch(record.innerHTML, /slate wall|deleteSiteLore/);
+  assert.match(record.innerHTML, /The almanac/);
+  await confirm('regenerateSiteLore');
+  assert.match(record.innerHTML, /slate wall/);
+  await confirm('regenerateFragment');
+  assert.deepEqual(ui.actions.at(-1), { ...shared, action: 'regenerateFragment', fragmentId: 'one' });
+  await confirm('deleteFragment');
+  assert.deepEqual(ui.actions.at(-1), { ...shared, action: 'deleteFragment', fragmentId: 'one' });
+  assert.doesNotMatch(record.innerHTML, /The almanac/);
+});
+
+test('Construct edits protect dormant details and handle errors without dropping the selected record', async () => {
+  const ui = fixture({ constructs: [{ ...data.constructs[0], siteKey: 'tower', lore: { form: 'A tower.', response: 'Hidden' } }] },
+    () => { throw new Error('<unavailable>'); });
+  await ui.mount('xenotechnology');
+  const record = ui.control('detail');
+  assert.match(record.innerHTML, /regenerateSiteLore/);
+  assert.doesNotMatch(record.innerHTML, /Hidden|CivilisationLore|data-sci-assign/);
+  ui.click({ sciEdit: 'deleteSiteLore' });
+  assert.match(ui.control('dialog').innerHTML, /construct notes/);
+  await ui.click({ sciConfirm: '' });
+  assert.match(ui.control('dialog').innerHTML, /&lt;unavailable&gt;/);
+  assert.deepEqual(ui.actions[0], { siteKey: 'tower', action: 'deleteSiteLore', confirmDeletion: true });
+  assert.match(record.innerHTML, /A tower/);
+  assert.equal(ui.root.querySelector('.sci-register').inert, false);
+});
+
+test('Legacy register is read-only until the first Sync', async () => {
+  const ui = fixture({ ...catalogue, syncRequired: true });
+  await ui.mount('archaeology');
+  assert.doesNotMatch(ui.control('detail').innerHTML, /data-sci-assign|data-sci-edit/);
+});
+
+test('An unfinished assignment cannot replace a different campaign or submit twice', async () => {
+  let finish;
+  const ui = fixture(catalogue, () => new Promise(resolve => { finish = resolve; }));
+  await ui.mount('archaeology');
+  ui.filter('civilisation', 'beta');
+  const save = ui.click({ sciAssign: '' });
+  ui.click({ sciAssign: '' });
+  assert.equal(ui.actions.length, 1);
+  await ui.mount('archaeology', 'other campaign');
+  finish({ ...catalogue, ruins: [assigned] });
+  await save;
+  assert.doesNotMatch(ui.control('detail').innerHTML, /salt sea/);
+});
+
+test('Field guide deletes only the chosen outcome, refreshes and offers the correct planetary dossier', async () => {
+  const biosphere = { ...data.biospheres[0], baselineReportId: 'initial01', reportId: 'resurvey03' };
+  let reads = 0;
+  const ui = fixture(() => ({ biospheres: ++reads === 1 ? [biosphere] : [] }), (input, op) => {
+    assert.equal(op, 'deleteSurveyOutcome');
+    return { reports: ['initial01', 'resurvey03'] };
+  });
+  await ui.mount('science');
+  assert.match(ui.control('detail').innerHTML, /Delete survey outcome/);
+  ui.click({ sciEdit: 'deleteSurveyOutcome' });
+  assert.match(ui.control('dialog').innerHTML, /Titan in Sol/);
+  assert.match(ui.control('dialog').innerHTML, /saved reports and artwork stay unchanged/);
+  ui.click({ sciCancel: '' });
+  assert.equal(ui.actions.length, 0);
+  ui.click({ sciEdit: 'deleteSurveyOutcome' });
+  await ui.click({ sciConfirm: '' });
+  assert.deepEqual(ui.actions, [{ bodyId: 21, reportId: 'initial01', confirmDeletion: true }]);
+  assert.equal(reads, 2);
+  assert.match(ui.root.innerHTML, /Survey outcome deleted for Titan/);
+  assert.match(ui.root.innerHTML, /Generate an initial survey/);
+  ui.click({ sciCleared: '' });
+  assert.deepEqual(ui.actions[1], [1, 21, null]);
+});
+
+test('A pending field guide delete cannot refresh another campaign', async () => {
+  let finish;
+  const ui = fixture({ biospheres: [{ ...data.biospheres[0], baselineReportId: 'initial01' }] },
+    () => new Promise(resolve => { finish = resolve; }));
+  await ui.mount('science');
+  ui.click({ sciEdit: 'deleteSurveyOutcome' });
+  const deletion = ui.click({ sciConfirm: '' });
+  await ui.mount('archaeology', 'other campaign');
+  finish({});
+  await deletion;
+  assert.match(ui.root.innerHTML, /Archaeological sites/);
+  assert.doesNotMatch(ui.root.innerHTML, /outcome deleted/);
 });

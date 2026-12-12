@@ -21,6 +21,7 @@ OPERATIONS = (
     "probe", "setup", "state", "sync", "settings", "galaxy", "system", "naval", "shipDetail", "route", "mapSettings",
     "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
     "groupOverview", "science", "historicalArchive", "historicalArchiveFile", "keepHistoricalRecord", "removeHistoricalRecord",
+    "updateScience", "deleteSurveyOutcome", "deleteMilestone", "updateCommanderOrigin",
     "terraforming", "calculateTerraforming", "createTerraformingReport",
     "academyProfiles", "updateAcademy",
     "governorSelection", "appointGovernor",

@@ -1,16 +1,17 @@
 """Archaeological evidence, local lore and one-off discoveries.
 
-Only setup and Sync update the register, in the same transaction as the
-campaign snapshot. The hidden histories live outside the campaign and its
-ordinary export paths. Reports, artwork and the UI receive a projection.
+Only setup and Sync record Aurora evidence and draw for discoveries.
+Local interpretations are editable independently. Reports, artwork and
+the UI receive a projection that leaves unrevealed history out.
 """
 
 from collections import defaultdict
 from hashlib import sha256
 import json
+from secrets import token_hex
 
 import science_lore
-from source import finite_number
+from source import ArchiveError, finite_number
 
 
 STAGES = ("discovered", "identified", "recovering", "completed")
@@ -48,7 +49,7 @@ def _advance(site, seed, date, text, draw):
         stage = "discovered" if site["kind"] == "ruin" and "builders" not in site else site["stage"]
         seen = {item["text"] for item in site["fragments"]}
         fragment = science_lore.fragment(seed, site["kind"], stage, seen)
-        site["fragments"].append({"date": date, **fragment})
+        site["fragments"].append({"date": date, "foundAt": stage, **fragment})
 
 
 def _site(register, key, body, kind, date):
@@ -94,6 +95,8 @@ def _link_legacy(register, campaign):
             for site in register["sites"].values():
                 if site.get("builders") == legacy:
                     site["builders"] = key
+                if site.get("assignedBuilders") == legacy:
+                    site["assignedBuilders"] = key
 
 
 def _record_ruin(register, body, key, date, scope, draw):
@@ -114,7 +117,7 @@ def _record_ruin(register, body, key, date, scope, draw):
     site = _site(register, key, body, "ruin", date)
     site["present"] = True
     site["description"] = ruin.get("description") or "Ruins discovered"
-    if "appearance" not in site:
+    if "appearance" not in site and "deletedLore" not in site:
         site["appearance"] = science_lore.site_appearance(seed)
     identified = "builders" not in site and bool(ruin.get("civilisation"))
     _builders(register, site, ruin, scope)
@@ -149,7 +152,7 @@ def _record_ruin(register, body, key, date, scope, draw):
 def _record_construct(register, body, construct, key, date, scope, draw):
     site = _site(register, key, body, "construct", date)
     seed = f"{scope}/{key}"
-    if "lore" not in site:
+    if "lore" not in site and "deletedLore" not in site:
         site["lore"] = science_lore.construct_identity(seed)
     status = construct.get("status")
     stage = status if status in ("dormant", "active") else "unknown"
@@ -201,10 +204,70 @@ def sync_science(conn, record, previous=None):
         if previous and _scope(previous) == _scope(campaign):
             _observe(register, previous, draw=True)
     _observe(register, campaign, draw=True)
+    _save(conn, campaign, register)
+
+
+def _save(conn, campaign, register):
     conn.execute("""INSERT INTO science_register (scope, document) VALUES (?, ?)
                     ON CONFLICT(scope) DO UPDATE SET document=excluded.document
                     WHERE document <> excluded.document""",
                  (_scope(campaign), json.dumps(register, ensure_ascii=False, allow_nan=False)))
+
+
+def _key(scope, identity):
+    return sha256(f"{scope}/{identity}".encode("utf-8")).hexdigest()[:16]
+
+
+def _fragment_id(site_key, item):
+    return _key(site_key, f"{item['date']}/{item['title']}/{item['text']}")
+
+
+def _visible(register, campaign):
+    """Use only observed, player-visible records, even for edit requests.
+
+    Build the choice list from original evidence before any assignments.
+    An empire remains selectable when all its sites have been reassigned.
+    """
+    scope = _scope(campaign)
+    sites, known = {}, {}
+    for location, site in register["sites"].items():
+        body = campaign["bodies"].get(str(site["bodyId"]))
+        system = campaign["systems"].get(str(site["systemId"]))
+        if not body or not system or body["systemId"] != site["systemId"] or body.get("surveyed") is not True:
+            continue
+        sites[_key(scope, location)] = site
+        key = site.get("builders")
+        if key and (key not in known or site.get("present")):
+            known[key] = {"civilisationKey": _key(scope, key), "civilisation": site["civilisation"]}
+            if "civilisationTechLevel" in site:
+                known[key]["civilisationTechLevel"] = site["civilisationTechLevel"]
+    return sites, known
+
+
+def _effective(site, known):
+    assigned = site.get("assignedBuilders")
+    return assigned if assigned in known else site.get("builders")
+
+
+def _project_ruin(site, known, builders):
+    original = site.get("builders")
+    key = _effective(site, known)
+    site.update(assigned=key != original, auroraStage=site["stage"],
+                auroraCivilisation=site.get("civilisation"),
+                auroraCivilisationKey=known[original]["civilisationKey"] if original else None,
+                auroraCivilisationTechLevel=site.get("civilisationTechLevel"),
+                civilisationLoreDeleted=False)
+    if key:
+        if site["assigned"]:
+            # Only change attribution. The count, discovery events, fragments
+            # and excavation state still come from this particular world.
+            site.pop("civilisationTechLevel", None)
+            site.update(known[key])
+            if site["stage"] == "discovered":
+                site["stage"] = "identified"
+        builders[key].append(site)
+    site.pop("assignedBuilders", None)
+    site.pop("builders", None)
 
 
 def _catalogue(conn, record, body_id):
@@ -218,37 +281,45 @@ def _catalogue(conn, record, body_id):
         _observe(register, campaign, draw=False)
     visible = []
     builders = defaultdict(list)
-    for site in register["sites"].values():
-        body = campaign["bodies"].get(str(site["bodyId"]))
-        system = campaign["systems"].get(str(site["systemId"]))
-        if not body or not system or body["systemId"] != site["systemId"] or body.get("surveyed") is not True:
-            continue
-        site.update(bodyName=body["name"], systemName=system["name"], starId=body.get("starId"))
-        if "builders" in site:
-            builders[site["builders"]].append(site)
+    sites, known = _visible(register, campaign)
+    for site_key, site in sites.items():
+        body = campaign["bodies"][str(site["bodyId"])]
+        system = campaign["systems"][str(site["systemId"])]
+        site.update(siteKey=site_key, bodyName=body["name"], systemName=system["name"], starId=body.get("starId"),
+                    siteLoreDeleted=bool(site.pop("deletedLore", None)))
+        if site["kind"] == "ruin":
+            _project_ruin(site, known, builders)
         if body_id is None or site["bodyId"] == body_id:
             visible.append(site)
+    if body_id is None:
+        result["civilisations"] = sorted(
+            (item | {"siteCount": len(builders.get(key, ()))} for key, item in known.items()),
+            key=lambda row: (row["civilisation"].casefold(), row["civilisationKey"]),
+        )
     for key, related in builders.items():
         knowledge = max(("completed" if row.get("lowest") == 0 else row["stage"]
                          for row in related), key=STAGES.index)
-        lore = science_lore.reveal_master(register["histories"][key], knowledge, len(related))
-        identity = sha256(f"{_scope(campaign)}/{key}".encode("utf-8")).hexdigest()[:16]
+        master = register["histories"][key]
+        lore = science_lore.reveal_master(master, knowledge, len(related))
         # The report cites up to three comparison sites. The UI uses the
         # stable key to link all of them without duplicating entire lists.
         examples = sorted(related, key=lambda row: row["bodyName"])[:4]
         for site in related:
-            site.update(civilisationKey=identity, knowledgeStage=knowledge, lore=lore,
+            site.update(civilisationKey=known[key]["civilisationKey"], knowledgeStage=knowledge, lore=lore,
+                        civilisationLoreDeleted="deletedLore" in master,
                         relatedSites=[other["bodyName"] for other in examples if other is not site][:3])
     for site in visible:
-        site.pop("builders", None)
         site.pop("lowest", None)
         site.pop("activated", None)
+        for item in site["fragments"]:
+            item["fragmentId"] = _fragment_id(site["siteKey"], item)
+            item.pop("foundAt", None)
+        site.setdefault("lore", {})
         if site["kind"] == "ruin":
-            site.setdefault("lore", {})
             site.setdefault("relatedSites", [])
             result["ruins"].append(site)
         else:
-            if site["stage"] == "active":
+            if site["stage"] == "active" and site["lore"]:
                 site["lore"]["response"] = science_lore.construct_response(site)
             else:
                 site["lore"].pop("response", None)
@@ -266,3 +337,108 @@ def body_science(conn, record, body_id):
     if type(body_id) is not int:
         return {"ruins": [], "constructs": [], "syncRequired": False}
     return _catalogue(conn, record, body_id)
+
+
+def _assign(site, known, choice):
+    if site["kind"] != "ruin":
+        raise ArchiveError("input_invalid", "Only ruins can be assigned to a civilisation.")
+    if choice == "":
+        site.pop("assignedBuilders", None)
+        return
+    selected = next((key for key, civ in known.items() if civ["civilisationKey"] == choice), None)
+    if not selected:
+        raise ArchiveError("selection_invalid", "Select a known civilisation from this campaign.")
+    if selected == site.get("builders"):
+        site.pop("assignedBuilders", None)
+    else:
+        site["assignedBuilders"] = selected
+
+
+def _edit_fragment(site, request, regenerate):
+    items = site["fragments"]
+    for index, item in enumerate(items):
+        if _fragment_id(request["siteKey"], item) != request.get("fragmentId"):
+            continue
+        if regenerate:
+            # Keep the date and kind of the original find, even if the site
+            # has since been identified, exhausted or activated.
+            stage = item.get("foundAt") or science_lore.fragment_stage(item, site["kind"])
+            seen = {entry["text"] for entry in items}
+            new = science_lore.fragment(token_hex(16), site["kind"], stage, seen)
+            items[index] = {"date": item["date"], "foundAt": stage, **new}
+        else:
+            del items[index]
+        return
+    raise ArchiveError("selection_invalid", "This fragment is no longer available. Refresh the register.")
+
+
+def _signature(lore):
+    # A digest of the main description prevents an immediate repeat after
+    # deletion without retaining the deleted text in the live register.
+    if isinstance(lore, str):
+        return _key("ruin", lore.partition(".")[0])
+    if "deletedLore" in lore:
+        return lore["deletedLore"]
+    if "culture" in lore:
+        return _key("civilisation", lore["culture"])
+    return _key("construct", lore["form"].partition(".")[0])
+
+
+def _replacement(generate, previous):
+    seed = token_hex(16)
+    for attempt in range(64):
+        value = generate(f"{seed}/{attempt}")
+        if _signature(value) != previous:
+            return value
+    raise ArchiveError("generation_failed", "A different interpretation could not be prepared. Try again.")
+
+
+def _edit_site(site, regenerate):
+    if site["kind"] == "ruin":
+        field, generate = "appearance", science_lore.site_appearance
+    else:
+        field, generate = "lore", science_lore.construct_identity
+    previous = site.get("deletedLore") or _signature(site[field])
+    if regenerate:
+        site[field] = _replacement(generate, previous)
+        site.pop("deletedLore", None)
+    else:
+        site["deletedLore"] = previous
+        site.pop(field, None)
+
+
+def update_science(conn, record, request):
+    """Edit one local interpretation, using the caller's write transaction."""
+    campaign = record["campaign"]
+    register = _load(conn, campaign)
+    if register is None:
+        raise ArchiveError("sync_required", "Sync before editing discoveries.")
+    sites, known = _visible(register, campaign)
+    site_key = request.get("siteKey")
+    if not isinstance(site_key, str) or site_key not in sites:
+        raise ArchiveError("selection_invalid", "Select a recorded site in this campaign.")
+    site = sites[site_key]
+    action = request.get("action")
+    choice = request.get("civilisationKey")
+    if action == "assign":
+        _assign(site, known, choice)
+    elif request.get("confirmDeletion") is not True:
+        raise ArchiveError("deletion_confirmation_required", "Confirm the change to this Archive interpretation.")
+    elif action in ("deleteFragment", "regenerateFragment"):
+        _edit_fragment(site, request, action == "regenerateFragment")
+    elif action in ("deleteSiteLore", "regenerateSiteLore"):
+        _edit_site(site, action == "regenerateSiteLore")
+    elif action in ("deleteCivilisationLore", "regenerateCivilisationLore"):
+        key = _effective(site, known)
+        if not key or known[key]["civilisationKey"] != choice:
+            raise ArchiveError("selection_invalid", "Select the civilisation currently assigned to this site.")
+        histories = register["histories"]
+        previous = _signature(histories[key])
+        if action == "regenerateCivilisationLore":
+            histories[key] = _replacement(science_lore.master_history, previous)
+        else:
+            histories[key] = {"deletedLore": previous}
+    else:
+        raise ArchiveError("input_invalid", "Choose a valid Science action.")
+    _save(conn, campaign, register)
+    return science_catalogue(conn, record)

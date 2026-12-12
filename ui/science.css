@@ -101,6 +101,29 @@
 }
 .sci-actions { margin-top: 10px; }
 .sci-actions .button { min-height: 33px; padding: 5px 9px; font-size: 13px; }
+.sci-register[inert] { cursor: progress; opacity: .72; }
+.sci-assignment {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding: 12px 14px;
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.sci-assignment h3, .sci-assignment .sci-actions { margin: 0; }
+.sci-assignment .form-field { flex: 1 1 13rem; }
+.sci-assignment select { min-width: 0; text-overflow: ellipsis; }
+.sci-assignment .button { min-height: 40px; }
+.sci-entry .sci-assigned, .sci-reader .sci-assigned { color: var(--overview-accent); }
+.sci-tools { gap: 4px; margin: 6px 0 0 -8px; }
+.sci-tools .button { padding-inline: 7px; font-weight: 560; }
+.group-overview-science .button.sci-delete { color: #ffb7ac; }
+.group-overview-science .button.sci-delete:hover { color: #ffd8cf; background: #48242c; border-color: #97434f; }
+.sci-reader [tabindex="-1"] { scroll-margin-block: 60px; }
+.sci-reader [tabindex="-1"]:focus-visible { outline: 2px solid var(--overview-accent); outline-offset: 3px; }
+.group-overview-science .dialog-actions { flex-wrap: wrap; }
+.group-overview-science .button { white-space: normal; }
 .sci-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));

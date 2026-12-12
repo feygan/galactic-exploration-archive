@@ -6,6 +6,7 @@ const labels = new Map([
   ['bodies', 'planet'],
   ['events', 'events'],
   ['reports', 'reports'],
+  ['artwork', 'image'],
   ['history', 'history'],
   ['notes', 'reports'],
 ]);
@@ -27,7 +28,7 @@ function searchBar(input) {
     <div>
       <span class="archive-search-field">
         ${icon('search', 19)}<input id="archive-search-query" name="archiveQuery" type="search" maxlength="${queryLimit}"
-          value="${escapeText(input)}" placeholder="Search names, reports, events and notes" autocomplete="off" spellcheck="false">
+          value="${escapeText(input)}" placeholder="Search names, reports, artwork, events and notes" autocomplete="off" spellcheck="false">
       </span>
       <button type="submit" class="button button-primary">Search</button>
     </div>

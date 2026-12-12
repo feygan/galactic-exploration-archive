@@ -139,6 +139,72 @@ class HistoricalRegistryTest(unittest.TestCase):
         with self.assertRaises(ArchiveError):
             self.file_bytes(entry, pdf)
 
+    def test_delete_one_filed_attachment_keeps_shared_payloads_and_live_originals(self):
+        scope = self.event | {"reportKind": "event"}
+        first = self.manual(scope, "Dispatch")
+        second = self.manual(scope, "Follow-up")
+        image = dossier.new_asset("artwork", "Dispatch.png", b"site plate", "image/png", ".png",
+                                   settings={"sourceReportId": first["id"]})
+        with self.archive.connect(write=True) as conn:
+            artwork.save(conn, (8, 123, "event", self.event["eventId"]), image)
+        source = self.archive.eventReport(self.event)
+        event = self.view(self.archive.keepHistoricalRecord(self.event)["entry"])
+        separate = self.view(self.archive.keepHistoricalRecord(scope | {"reportId": first["id"]})["entry"])
+        selected = next(report for report in event["reports"] if report["id"] == first["id"])
+        event_image, standalone_image = event["artwork"][0], separate["artwork"][0]
+        options = {"entryId": event["id"], "confirm": True}
+        delete_report = {"attachment": {"kind": "report", "id": first["id"]}}
+        for invalid in [
+            {"attachment": None}, {"attachment": {}}, {"fileId": event_image["id"]},
+            {"attachment": {"kind": "artwork", "id": standalone_image["id"]}},
+            {"attachment": {"kind": "report", "id": event_image["id"]}},
+            delete_report | {"entryId": separate["id"]}, delete_report | {"confirm": 1},
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(ArchiveError):
+                self.archive.removeHistoricalRecord(options | invalid)
+        self.assertEqual(self.view(event), event)
+        before = self.file_bytes(event, selected["files"][0])
+        deleted = self.archive.removeHistoricalRecord(options | delete_report)
+        self.assertCountEqual(deleted["removedFileIds"], [f["id"] for f in selected["files"]])
+        with self.assertRaises(ArchiveError):
+            self.file_bytes(event, selected["files"][0])
+        self.assertEqual(self.file_bytes(separate, separate["reports"][0]["files"][0]), before)
+        self.assertEqual(self.file_bytes(event, event_image), b"site plate")
+        self.archive.removeHistoricalRecord(options | {"attachment": {"kind": "artwork", "id": event_image["id"]}})
+        reduced = self.view(event)
+        self.assertEqual((reduced["reportCount"], reduced["artworkCount"]), (1, 0))
+        self.assertEqual(reduced["event"], event["event"])
+        self.assertEqual([r["id"] for r in reduced["reports"]], [second["id"]])
+        self.assertEqual(self.file_bytes(separate, standalone_image), b"site plate")
+        self.archive.removeHistoricalRecord({"entryId": separate["id"], "confirm": True,
+                                             "attachment": {"kind": "artwork", "id": standalone_image["id"]}})
+        self.assertEqual(self.view(separate)["reports"], separate["reports"])
+        with self.archive.connect() as conn:
+            self.assertFalse(conn.execute("SELECT 1 FROM government_file_contents WHERE payload = ?", (b"site plate",)).fetchone())
+        self.assertEqual(self.archive.eventReport(self.event), source)
+
+    def test_search_finds_departed_commander_artwork_after_last_report_deleted(self):
+        scope = {"commanderId": 53}
+        report = self.manual(scope | {"reportKind": "commander"}, "Career record")
+        origin = self.source.parent / "portrait.png"
+        Image.new("RGB", (12, 12), "#315781").save(origin)
+        target = {"targetKind": "commander", "targetId": 53}
+        image = self.archive.importRecordArtwork(target | {"filePath": str(origin)})["artwork"][0]
+        self.archive.renameRecordArtwork(target | {"fileId": image["id"], "title": "Commemorative cameo"})
+        with closing(sqlite3.connect(self.source)) as game:
+            game.execute("DELETE FROM FCT_Commander WHERE CommanderID = 53")
+            game.commit()
+        self.archive.sync({})
+        self.archive.deleteCommanderReport(scope | {"reportId": report["id"], "confirmDeletion": True})
+        matches = self.archive.search({"query": "Commemorative cameo"})["groups"]
+        self.assertEqual(matches[0]["id"], "artwork")
+        self.assertEqual(matches[0]["items"][0]["action"], {"kind": "artwork", **target})
+        self.assertIn("Archived", matches[0]["items"][0]["subtitle"])
+        self.assertEqual(self.archive.recordArtwork(target)["artwork"][0]["id"], image["id"])
+        self.archive.deleteRecordArtwork(target | {"fileId": image["id"], "confirm": True})
+        self.assertEqual(self.archive.search({"query": "Commemorative cameo"})["groups"], [])
+        self.assertTrue(origin.is_file())
+
     def test_survey_and_stellar_reports_use_their_scoped_sources_and_preserve_typed_files(self):
         for scope in ({"reportKind": "survey", "bodyId": 100}, {"reportKind": "stellar", "systemId": 1, "starId": 501}):
             with self.subTest(scope=scope):

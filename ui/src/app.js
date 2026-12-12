@@ -38,6 +38,7 @@ const generationOperations = new Set([
   'createTerraformingReport', 'generateAcademyReport', 'generateSectorReport',
 ]);
 const alertOperations = new Set([
+  'updateScience', 'deleteSurveyOutcome',
   ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteFleetReport', 'deleteShipReport', 'deleteStellarReport',
   'deleteColonyReport', 'deleteCommanderReport', 'deleteShipClassReport', 'deleteAcademyReport', 'deleteSectorReport', 'saveManualReport', 'importManualReport',
 ]);
@@ -611,6 +612,7 @@ function openArchiveItem(item) {
     case 'ship-class-report': openShipClassReport(item.classId, item.reportId); break;
     case 'stellar-report': openStellarReport(item.systemId, item.starId, item.reportId); break;
     case 'dossier': openDossier(item.systemId, item.bodyId, item.reportId); break;
+    case 'artwork': openArtwork(item.targetKind, item.targetId); break;
     case 'history-event': openHistory(item.eventId); break;
     case 'milestone': openHistory(null, item.milestoneId); break;
     case 'settings': navigate('settings'); break;

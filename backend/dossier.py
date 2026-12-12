@@ -49,7 +49,7 @@ def install(conn):
         id TEXT PRIMARY KEY, body_id INTEGER NOT NULL, system_id INTEGER NOT NULL, star_id INTEGER,
         kind TEXT NOT NULL, created_at TEXT NOT NULL, game_date TEXT, title TEXT NOT NULL,
         document TEXT, evidence TEXT, provider TEXT, model TEXT,
-        identity TEXT NOT NULL
+        identity TEXT NOT NULL, outcome_retired INTEGER NOT NULL DEFAULT 0
     )""")
     conn.execute("""CREATE TABLE IF NOT EXISTS survey_assets (
         id TEXT PRIMARY KEY, body_id INTEGER NOT NULL, report_id TEXT, kind TEXT NOT NULL,
@@ -124,11 +124,20 @@ def context(record, body_id, *, generating=False):
     return campaign, body, star, system, selection, ready
 
 
-def report_rows(conn, body_id, selection):
+def _has_retirement_column(conn):
+    return any(column[1] == "outcome_retired" for column in conn.execute("PRAGMA table_info(survey_reports)"))
+
+
+def _retired(row):
+    return "outcome_retired" in row.keys() and bool(row["outcome_retired"])
+
+
+def report_rows(conn, body_id, selection, *, active_only=False):
     if not installed(conn):
         return []
     rows = conn.execute("SELECT * FROM survey_reports WHERE body_id = ? ORDER BY game_date DESC, created_at DESC, rowid DESC", (body_id,))
-    return [row for row in rows if json.loads(row["identity"]) == selection]
+    return [row for row in rows if json.loads(row["identity"]) == selection
+            and (not active_only or not _retired(row))]
 
 
 def biosphere_catalogue(conn, record):
@@ -140,13 +149,26 @@ def biosphere_catalogue(conn, record):
     campaign = record["campaign"]
     worlds = []
     seen = set()
-    rows = conn.execute("""SELECT id, body_id, game_date, identity,
+    pending_sources = {}
+    active = "AND outcome_retired = 0" if _has_retirement_column(conn) else ""
+    rows = conn.execute(f"""SELECT id, body_id, game_date, identity, kind,
+                                  json_extract(document, '$.sourceReportId') AS parent,
                                   json_extract(document, '$.baseline') AS baseline
-                             FROM survey_reports WHERE document IS NOT NULL
+                             FROM survey_reports WHERE document IS NOT NULL {active}
                          ORDER BY game_date DESC, created_at DESC, rowid DESC""")
     for row in rows:
         body_id = row["body_id"]
-        if body_id in seen or not row["baseline"] or str(body_id) not in campaign["bodies"]:
+        if not row["baseline"] or str(body_id) not in campaign["bodies"]:
+            continue
+        original = row["kind"] in ("initial", "imported") and not row["parent"]
+        if body_id in seen:
+            # A resurvey can be the most recent edition shown in the guide.
+            # Link the reset action to the active outcome's source edition.
+            if original and body_id in pending_sources:
+                entry, identity, live = pending_sources[body_id]
+                if json.loads(row["identity"]) == identity and json.loads(row["baseline"]) == live:
+                    entry["baselineReportId"] = row["id"]
+                    del pending_sources[body_id]
             continue
         _, body, _, system, selection, _ = context(record, body_id)
         if json.loads(row["identity"]) != selection:
@@ -161,8 +183,11 @@ def biosphere_catalogue(conn, record):
                 "bodyId": body_id, "bodyName": body["name"], "systemId": body["systemId"],
                 "systemName": system["name"], "starId": body.get("starId"),
                 "reportId": row["id"], "gameDate": row["game_date"], "initialDate": baseline.get("initialDate"),
+                "baselineReportId": row["id"],
                 **{k: profile[k] for k in ("chemistry", "complexity", "habitat", "naturalHistory", "organisms")},
             })
+            if not original:
+                pending_sources[body_id] = (worlds[-1], selection, baseline)
     return worlds
 
 
@@ -170,6 +195,52 @@ def confirmed_report_id(request):
     if request.get("confirmDeletion") is not True:
         raise ArchiveError("deletion_confirmation_required", "Confirm deletion of the selected report version.")
     return report_titles.report_id(request)
+
+
+def _baseline_source(rows):
+    """Find the origin of the live assessment, including older archives without lineage IDs."""
+    from survey_report import validate_baseline
+
+    source = baseline = None
+    for row in rows:
+        if _retired(row) or not row["document"]:
+            continue
+        document = json.loads(row["document"])
+        candidate = document.get("baseline")
+        if not validate_baseline(candidate):
+            continue
+        if source is None:
+            # A pre-upgrade archive may only retain copies in later revisions.
+            baseline = candidate
+            source = row["id"]
+        if candidate == baseline and row["kind"] in ("initial", "imported") and not document.get("sourceReportId"):
+            return row["id"]
+    return source
+
+
+def _retire_outcome(conn, rows):
+    """Keep immutable files and their evidence available, but never reuse them as a fallback."""
+    if not _has_retirement_column(conn):
+        # v2.27 and earlier remain readable without a migration until the first reset.
+        conn.execute("ALTER TABLE survey_reports ADD COLUMN outcome_retired INTEGER NOT NULL DEFAULT 0")
+    conn.executemany("UPDATE survey_reports SET outcome_retired = 1 WHERE id = ?", [
+        (row["id"],) for row in rows if not _retired(row) and (
+            row["evidence"] or row["document"] and json.loads(row["document"]).get("baseline")
+        )
+    ])
+
+
+def delete_survey_outcome(conn, record, request):
+    """Clear the current assessment without deleting any published editions or artwork."""
+    report_id = confirmed_report_id(request)
+    body_id = request.get("bodyId")
+    selection = context(record, body_id)[4]
+    require_report(conn, selection, report_id)
+    rows = report_rows(conn, body_id, selection)
+    if _baseline_source(rows) != report_id:
+        raise ArchiveError("baseline_changed", "The current survey outcome has changed. Reopen the dossier and try again.")
+    _retire_outcome(conn, rows)
+    return read_dossier(conn, record, body_id)
 
 
 def require_report(conn, selection, report_id):
@@ -207,6 +278,9 @@ def delete_report(conn, record, request):
     body_id = request.get("bodyId")
     _campaign, _body, _star, _system, selection, _ready = context(record, body_id)
     require_report(conn, selection, report_id)
+    rows = report_rows(conn, body_id, selection)
+    if _baseline_source(rows) == report_id:
+        _retire_outcome(conn, rows)
     removed_files = []
     for asset in report_assets(conn, selection, report_id):
         if asset["kind"] == "artwork":
@@ -239,8 +313,16 @@ def terraforming_identity(selection):
     return (selection["gameId"], selection["raceId"], "terraforming", str(selection["bodyId"]))
 
 
-def observation_state(body, star, system, campaign):
-    from survey_report import visible_ruins
+def science_by_body(science):
+    """Group player-visible interpretations once for a full review of the archive."""
+    grouped = {}
+    for item in science["ruins"] + science["constructs"]:
+        grouped.setdefault(item["bodyId"], []).append(item)
+    return grouped
+
+
+def observation_state(body, star, system, campaign, sites=()):
+    from survey_report import apply_attribution, visible_ruins
     atmosphere = body.get("atmosphere") or {}
     gas_rows = atmosphere.get("gases")
     gases = None if gas_rows is None else {
@@ -265,6 +347,15 @@ def observation_state(body, star, system, campaign):
         "surveyed": body["surveyed"], "minerals": deposits, "ruins": visible_ruins(body),
         "constructs": body.get("constructs"), "colonies": colonies,
     }
+    if sites:
+        # A second settlement can unlock material for this report. Compare
+        # only what the reader can see, excluding the hidden master history.
+        printed = []
+        for site in sites:
+            if site["kind"] == "ruin":
+                apply_attribution(values, site)
+            printed.append({key: site.get(key) for key in ("appearance", "lore", "relatedSites", "fragments")})
+        values["scienceDigest"] = sha256(json.dumps(printed, sort_keys=True).encode("utf-8")).hexdigest()
     return values
 
 
@@ -289,16 +380,22 @@ CHANGE_GROUPS = (
 def stale_reasons(previous, current):
     if not previous:
         return []
-    return [
+    reasons = [
         label for label, keys in CHANGE_GROUPS
         if any(key in previous and previous[key] != current[key] for key in keys)
     ]
+    if previous.get("archiveAttribution") != current.get("archiveAttribution"):
+        reasons.append("The civilisation assigned to these ruins changed in the Archive.")
+    elif previous.get("scienceDigest") and previous["scienceDigest"] != current.get("scienceDigest"):
+        reasons.append("The Archive's interpretation or recovered fragments changed.")
+    return reasons
 
 
 def stale_reports(conn, record):
     if not installed(conn) or record["campaign"].get("dossierEvidenceVersion") != DOSSIER_EVIDENCE_VERSION:
         return []
     rows = conn.execute("SELECT DISTINCT body_id FROM survey_reports")
+    sites = science_by_body(science_history.science_catalogue(conn, record))
     names = report_titles.titles(conn, "survey")
     reviews = []
     for row in rows:
@@ -306,10 +403,11 @@ def stale_reports(conn, record):
         if str(body_id) not in record["campaign"]["bodies"]:
             continue
         campaign, body, star, system, selection, _ready = context(record, body_id)
-        latest = next((value for value in report_rows(conn, body_id, selection) if value["evidence"]), None)
+        latest = next((value for value in report_rows(conn, body_id, selection, active_only=True) if value["evidence"]), None)
         if latest is None:
             continue
-        reasons = stale_reasons(json.loads(latest["evidence"]), observation_state(body, star, system, campaign))
+        current = observation_state(body, star, system, campaign, sites.get(body_id, ()))
+        reasons = stale_reasons(json.loads(latest["evidence"]), current)
         if reasons:
             reviews.append({
                 "bodyId": body_id, "systemId": system["systemId"], "name": body["name"],
@@ -322,16 +420,20 @@ def read_dossier(conn, record, body_id):
     from artwork import artwork_items
 
     campaign, body, star, system, selection, ready = context(record, body_id)
-    observations = observation_state(body, star, system, campaign)
+    science = science_history.body_science(conn, record, body_id)
+    observations = observation_state(body, star, system, campaign, science["ruins"] + science["constructs"])
     assets = asset_rows(conn, body_id, selection)
     names = report_titles.titles(conn, "survey")
     reports = []
     review = None
-    for row in report_rows(conn, body_id, selection):
+    rows = report_rows(conn, body_id, selection)
+    source_id = _baseline_source(rows)
+    for row in rows:
         evidence = json.loads(row["evidence"]) if row["evidence"] else None
         document = json.loads(row["document"]) if row["document"] else None
-        reasons = stale_reasons(evidence, observations) if ready else []
-        if evidence and review is None:
+        retired = _retired(row)
+        reasons = stale_reasons(evidence, observations) if ready and not retired else []
+        if evidence and review is None and not retired:
             review = reasons
         reports.append({
             "id": row["id"], "kind": row["kind"], "title": names.get(row["id"], row["title"]),
@@ -340,7 +442,9 @@ def read_dossier(conn, record, body_id):
             "classification": (document or {}).get("classification"),
             **{key: document[key] for key in ("reportTheme", "reportThemeLabel", "reportStyle", "reportStyleLabel")
                if document and key in document},
-            "baselineAvailable": bool(document and document.get("baseline")), "stale": bool(reasons), "staleReasons": reasons,
+            "baselineAvailable": bool(document and document.get("baseline")),
+            "baselineSource": row["id"] == source_id, "baselineRetired": retired,
+            "stale": bool(reasons), "staleReasons": reasons,
             "files": [asset_manifest(asset) for asset in assets if asset["report_id"] == row["id"]],
         })
     report_latest = reports[0] if reports else None
@@ -355,7 +459,7 @@ def read_dossier(conn, record, body_id):
         "needsSync": not ready, "canGenerate": ready and star is not None,
         "stale": bool(review), "staleReasons": review or [],
         "latestReportId": report_latest["id"] if report_latest else None,
-        "baselineAvailable": any(report["baselineAvailable"] for report in reports),
+        "baselineAvailable": source_id is not None, "baselineReportId": source_id,
         "reportClassification": branding.settings_profile(record)["classifications"]["dossier"],
         "reports": reports, "artwork": artwork, "providers": provider_manifest(preferences(record["settings"])),
     } | report_options(survey_choices.THEMES, survey_choices.STYLES)
@@ -382,6 +486,9 @@ def save_report(conn, selection, item):
         item["createdAt"], item["gameDate"], item["title"], encode(item["document"]) if item["document"] else None,
         encode(item["evidence"]) if item["evidence"] else None, item["provider"], item["model"], encode(selection),
     ))
+    if item.get("baselineRetired"):
+        # Editing a historical edition should not reactivate its old outcome.
+        conn.execute("UPDATE survey_reports SET outcome_retired = 1 WHERE id = ?", (item["id"],))
     for asset in item["assets"]:
         save_asset(conn, selection, asset, item["id"])
 
@@ -691,6 +798,7 @@ def safe_filename(body_name, game_date, suffix):
 def suggested_baseline(rows):
     from survey_report import validate_baseline
 
+    rows = [row for row in rows if not _retired(row)]
     previous = None
     for row in rows:
         if row["document"] is None:
@@ -769,7 +877,8 @@ def generated_report(conn, record, request):
         parts = document["sections"]
         try:
             result = generate_narrative({
-                "system": system, "body": survey_body, "star": star, "gameDate": campaign["gameDate"],
+                "system": system, "body": survey_body | {"ruins": measured["ruins"]},
+                "star": star, "gameDate": campaign["gameDate"],
                 "observations": measured, "baseline": document["baseline"], "mode": mode,
                 "comparison": next((part["paragraphs"] for part in parts if part.get("key") == "comparison"), []),
                 "fieldBriefs": [part for part in parts if part["kind"] == "field"],
@@ -795,7 +904,7 @@ def generated_report(conn, record, request):
         document["provenance"]["composition"] = "OpenAI field narrative with offline survey evidence and assessments"
         document["ai"] = {key: result[key] for key in ("provider", "model", "request_id", "response_id") if key in result}
         model = result["model"]
-    observations = observation_state(body, star, system, campaign)
+    observations = observation_state(body, star, system, campaign, science["ruins"] + science["constructs"])
     document["archiveIdentity"] = selection
     document["archiveObservations"] = observations
     if artwork is not None:
@@ -947,6 +1056,7 @@ def prepare_manual_report(conn, record, request, *, fields, imported=None, repor
     return selection, {
         "id": uuid4().hex, "kind": kind, "createdAt": created_at, "gameDate": game_date, "title": fields["title"],
         "provider": provider or kind, "model": model, "document": document, "evidence": observations, "assets": assets,
+        "baselineRetired": source is not None and _retired(source),
     }
 
 

@@ -1,4 +1,5 @@
 import { escapeText as escape, icon } from './views.js';
+import { confirmOutcomeRemoval } from './outcome-removal.js';
 
 const academyTypes = [
   ['military', 'Military'], ['science', 'Science'], ['civic', 'Civic'],
@@ -60,7 +61,8 @@ function appointmentMarkup(appointment) {
     + (details ? '<p class="academy-location">' + escape(details) + '</p>' : '')
     + (appointment.narrative ? '<p class="academy-narrative">' + escape(appointment.narrative) + '</p>' : '')
     + (reasons.length ? '<details><summary>Selection factors</summary><ul>'
-      + reasons.map(reason => '<li>' + escape(reason) + '</li>').join('') + '</ul></details>' : '') + '</div>';
+      + reasons.map(reason => '<li>' + escape(reason) + '</li>').join('') + '</ul></details>' : '')
+    + action('deleteAppointment', 'Delete appointment', 'trash', 'button-text') + '</div>';
 }
 
 function cardContents(academy, profile, expanded = false) {
@@ -87,6 +89,7 @@ function cardContents(academy, profile, expanded = false) {
     + '<div class="commander-actions">'
     + action('save', 'Save academy', 'check')
     + action('appoint', 'Simulate appointment', 'commanders', 'button-primary')
+    + (profile.name && profile.name !== defaultName ? action('deleteName', 'Delete academy name', 'trash', 'button-text') : '')
     + '</div></fieldset></form>'
     + '<p class="academy-notice" role="status" data-academy-notice hidden></p>'
     + appointmentMarkup(profile.appointment)
@@ -102,6 +105,7 @@ function errorText(error, fallback) {
 export function createAcademiesView({ request, onOpenReport, onOpenArtwork, onOpenCommander }) {
   let root;
   let records = {};
+  let profiles = {};
   let version = 0;
   const pending = new Set();
 
@@ -122,7 +126,7 @@ export function createAcademiesView({ request, onOpenReport, onOpenArtwork, onOp
         return;
       }
       records = result.directory.records ?? {};
-      const profiles = result.profiles ?? {};
+      profiles = result.profiles ?? {};
       const academies = Object.values(records).filter(academy => Number.isSafeInteger(academy.colonyId) && academy.colonyId > 0)
         .sort((left, right) => order.compare(left.colonyName, right.colonyName)
           || order.compare(left.systemName, right.systemName) || left.colonyId - right.colonyId);
@@ -148,13 +152,14 @@ export function createAcademiesView({ request, onOpenReport, onOpenArtwork, onOp
     line.hidden = !text;
   }
 
-  async function update(card, kind) {
+  async function update(card, kind, expected) {
     const colonyId = Number(card.dataset.academyId);
     if (pending.has(colonyId)) return;
     const form = card.querySelector('[data-academy-form]');
     const value = name => form.elements.namedItem(name).value;
     const academyType = value('academyType');
-    if (!academyType) {
+    const deleting = kind === 'deleteName' || kind === 'deleteAppointment';
+    if (!deleting && !academyType) {
       notice(card, 'Choose an academy type first.');
       form.elements.namedItem('academyType').focus();
       return;
@@ -162,13 +167,14 @@ export function createAcademiesView({ request, onOpenReport, onOpenArtwork, onOp
     const initiatingControl = card.querySelector('[data-academy-action="' + kind + '"]');
     const focused = document.activeElement === initiatingControl;
     const attempt = version;
-    const inProgress = { save: 'Saving academy details.', name: 'Generating an academy name.', appoint: 'Checking eligible commanders.' };
+    const inProgress = { save: 'Saving academy details.', name: 'Generating an academy name.', appoint: 'Checking eligible commanders.',
+      deleteName: 'Restoring the academy name.', deleteAppointment: 'Deleting appointment.' };
     pending.add(colonyId);
     form.querySelector('fieldset').disabled = true;
     card.setAttribute('aria-busy', 'true');
     notice(card, inProgress[kind]);
     try {
-      const result = await request('updateAcademy', {
+      const result = await request('updateAcademy', deleting ? { colonyId, action: kind, expected, confirmDeletion: true } : {
         colonyId, action: kind, academyType, name: value('name').trim(),
         factors: { source: value('source'), character: value('character'), format: value('format') },
       });
@@ -177,8 +183,18 @@ export function createAcademiesView({ request, onOpenReport, onOpenArtwork, onOp
         notice(card, 'No currently assigned commanders meet this academy’s requirements and posting protections.');
         return;
       }
+      profiles[colonyId] = result.profile;
       card.innerHTML = cardContents(records[colonyId], result.profile, card.querySelector('.academy-name-factors').open);
-      const success = { save: 'Academy details saved.', name: 'Academy name generated and saved.', appoint: 'Simulated appointment recorded.' };
+      if (deleting) {
+        // Keep unrelated edits in progress without saving them as part of the deletion.
+        const replacement = card.querySelector('[data-academy-form]');
+        for (const name of ['academyType', 'name', 'source', 'character', 'format']) {
+          if (kind !== 'deleteName' || name !== 'name') replacement.elements.namedItem(name).value = value(name);
+        }
+        card.querySelector('[data-academy-requirement]').textContent = requirement(records[colonyId], academyType);
+      }
+      const success = { save: 'Academy details saved.', name: 'Academy name generated and saved.', appoint: 'Simulated appointment recorded.',
+        deleteName: 'Default academy name restored.', deleteAppointment: 'Archive appointment deleted.' };
       notice(card, success[kind]);
     } catch (error) {
       if (attempt === version) notice(card, errorText(error, 'The Archive could not update this academy.'), true);
@@ -188,7 +204,8 @@ export function createAcademiesView({ request, onOpenReport, onOpenArtwork, onOp
         card.removeAttribute('aria-busy');
         card.querySelector('fieldset').disabled = false;
         if (focused && document.activeElement === document.body) {
-          card.querySelector('[data-academy-action="' + kind + '"]')?.focus({ preventScroll: true });
+          const target = kind === 'deleteName' ? 'save' : kind === 'deleteAppointment' ? 'appoint' : kind;
+          card.querySelector('[data-academy-action="' + target + '"]')?.focus({ preventScroll: true });
         }
       }
     }
@@ -204,6 +221,19 @@ export function createAcademiesView({ request, onOpenReport, onOpenArtwork, onOp
     }
     const card = control.closest('[data-academy-id]');
     if (!card) return;
+    if (kind === 'deleteName' || kind === 'deleteAppointment') {
+      const id = Number(card.dataset.academyId);
+      const profile = profiles[id];
+      if (!profile || pending.has(id)) return;
+      const name = kind === 'deleteName';
+      const expected = name ? profile.name : profile.appointment;
+      const fallback = records[id].auroraName || records[id].colonyName + ' Academy';
+      confirmOutcomeRemoval(card, name ? 'Delete academy name' : 'Delete appointment',
+        name ? expected : expected.name, name ? 'Restore the default name “' + fallback + '”.'
+          : 'Remove the simulated commandant and the selection notes for ' + profile.name + '.',
+        () => { if (profiles[id] === profile) void update(card, kind, expected); });
+      return;
+    }
     switch (kind) {
       case 'name':
       case 'appoint': void update(card, kind); break;

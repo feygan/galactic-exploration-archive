@@ -111,6 +111,15 @@ def narrative(sector_name, candidate, method, mandate, constituency, pressures):
 
 def appoint(record, request):
     view = selection(record, request)
+    if request.get("action") == "deleteAppointment":
+        key = str(view["sectorId"])
+        if key not in record["campaign"].get("sectorDirectory", {}).get("records", {}):
+            raise ArchiveError("selection_invalid", "Choose a sector in the current campaign.")
+        governors.confirm_deletion(request, view["appointment"])
+        del record["sectorAppointments"][key]
+        return selection(record, {"sectorId": view["sectorId"]})
+    if request.get("action") is not None:
+        raise ArchiveError("input_invalid", "Choose a sector appointment action.")
     if view["status"] != "ready":
         raise ArchiveError("appointment_unavailable", view["message"])
     candidate = governors.choose_candidate(view["candidates"], request.get("commanderId"))

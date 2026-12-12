@@ -168,7 +168,7 @@ def survey_biosphere(conn, record, body_id, system_id, date):
         return None
     selection = context(record, body_id)[4]
     latest_date = calendar(date)
-    for row in report_rows(conn, body_id, selection):
+    for row in report_rows(conn, body_id, selection, active_only=True):
         if not row["document"]:
             continue
         baseline = json.loads(row["document"]).get("baseline")

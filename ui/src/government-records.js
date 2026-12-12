@@ -36,6 +36,12 @@ function fileActions(file) {
     ${action('export', 'Export', file.id, `aria-label="Export ${e(file.name || type)}"`)}</span>`;
 }
 
+function deleteAttachment(kind, item) {
+  const title = 'Delete filed ' + kind;
+  return `<span class="register-file-actions">${action('remove-' + kind, title, item.id,
+    `aria-label="${title} · ${e(item.title || item.name || 'Untitled')}"`)}</span>`;
+}
+
 function content(entry) {
   const reports = entry.reports || [];
   const art = entry.artwork || [];
@@ -50,9 +56,9 @@ function content(entry) {
     ${reports.length ? `<section class="register-content"><h3>Filed reports</h3>${reports.map(report => `<article class="register-attachment">
       <strong>${e(report.title || 'Report')}</strong>
       <small>${e([report.reportIdentifier, date(report.gameDate)].filter(Boolean).join(' · '))}</small>
-      <div>${(report.files || []).map(fileActions).join('')}</div></article>`).join('')}</section>` : ''}
+      <div>${(report.files || []).map(fileActions).join('')}${entry.recordType === 'event' ? deleteAttachment('report', report) : ''}</div></article>`).join('')}</section>` : ''}
     ${art.length ? `<section class="register-content"><h3>Artwork</h3>${art.map(file => `<article class="register-attachment">
-      <strong>${e(file.title || file.name || 'Artwork')}</strong><div>${fileActions(file)}</div></article>`).join('')}</section>` : ''}
+      <strong>${e(file.title || file.name || 'Artwork')}</strong><div>${fileActions(file)}${deleteAttachment('artwork', file)}</div></article>`).join('')}</section>` : ''}
     <footer class="register-footer">${action('remove', 'Remove from register', entry.id)}</footer>
   </div>`;
 }
@@ -229,13 +235,40 @@ export function createGovernmentRecords({ request, previewFile, saveFile }) {
     }
   }
 
-  async function remove() {
+  function confirmRemoval(name, id) {
+    if (!entry) return;
+    const dialog = find('[data-reg-dialog]');
+    const kind = name === 'remove-report' ? 'report' : name === 'remove-artwork' ? 'artwork' : null;
+    const items = kind === 'report' ? entry.reports : entry.artwork;
+    const target = kind ? items?.find(item => item.id === id) : entry;
+    if (!target || target.id !== id || dialog.open) return;
+    const title = kind ? 'Delete filed ' + kind : 'Remove from register';
+    const description = e([target.title || target.name, target.reportIdentifier, date(target.createdAt)].filter(Boolean).join(' · '));
+    const message = kind === 'report' ? `Delete the filed copy of “${description}” and all its formats? The event, other reports, artwork and original report stay available.` :
+      kind === 'artwork' ? `Delete the filed copy of “${description}”? The original gallery, other filed copies and images embedded in PDFs stay unchanged.` :
+      `Remove the filed copy of “${description}” and its attachments? Original events, reports and artwork stay available.`;
+    const entryId = entry.id;
+    dialog.innerHTML = `<header><h2 id="register-dialog-title">${title}?</h2></header><p>${message}</p>
+      <p role="alert" data-reg-removal-error></p><footer>${action('close', 'Cancel', '', 'autofocus')}${action('confirm', title)}</footer>`;
+    dialog.querySelector('[data-reg-action="confirm"]').addEventListener('click', () => {
+      if (dialog.open && !busy && entry?.id === entryId) void remove(kind ? { kind, id } : null);
+    });
+    dialog.showModal();
+  }
+
+  async function remove(attachment) {
     const id = entry.id, currentKey = key, lifecycle = listSequence;
     busy = true;
     try {
-      await request('removeHistoricalRecord', { entryId: id, confirm: true });
+      await request('removeHistoricalRecord', { entryId: id, confirm: true, ...(attachment ? { attachment } : {}) });
       if (!root || key !== currentKey || lifecycle !== listSequence) return;
       find('[data-reg-dialog]').close();
+      if (attachment) {
+        feedback('Filed ' + attachment.kind + ' deleted.');
+        void select(id);
+        find('[data-reg-action="select"][aria-pressed="true"]')?.focus();
+        return;
+      }
       entries = entries.filter(item => item.id !== id);
       renderList();
       feedback('Record removed from the register.');
@@ -267,11 +300,8 @@ export function createGovernmentRecords({ request, previewFile, saveFile }) {
       case 'select': void select(id); break;
       case 'reload': void load(); break;
       case 'remove':
-        dialog.innerHTML = `<header><h2 id="register-dialog-title">Remove from register?</h2></header><p>Remove the filed copy of “${e(entry.title)}” and its attachments? Original events and reports are kept.</p>
-          <p role="alert" data-reg-removal-error></p><footer>${action('close', 'Cancel')}${action('confirm', 'Remove from register')}</footer>`;
-        dialog.showModal();
-        break;
-      case 'confirm': void remove(); break;
+      case 'remove-report':
+      case 'remove-artwork': confirmRemoval(name, id); break;
       case 'close': dialog.close(); break;
       case 'pdf-prev': if (pdf && pdfPage > 1) void drawPdf(--pdfPage); break;
       case 'pdf-next': if (pdf && pdfPage < pdf.numPages) void drawPdf(++pdfPage); break;

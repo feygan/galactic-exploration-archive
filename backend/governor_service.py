@@ -119,6 +119,14 @@ def appointment_for(record, colony_id):
     return record.get("governorAppointments", {}).get(str(colony_id))
 
 
+def confirm_deletion(request, saved):
+    """Only remove the exact local outcome confirmed in the open panel."""
+    if request.get("confirmDeletion") is not True:
+        raise ArchiveError("deletion_confirmation_required", "Confirm deletion of this Archive entry.")
+    if not saved or saved != request.get("expected"):
+        raise ArchiveError("outcome_changed", "This entry has changed. Reopen the record before deleting it.")
+
+
 def current_person(appointment, people):
     """A reused ID alone is insufficient evidence for continuing a lore reservation."""
     if not appointment:
@@ -483,6 +491,12 @@ def appointment_notes(candidate):
 
 def appoint(record, request):
     view = selection(record, request)
+    if request.get("action") == "deleteAppointment":
+        confirm_deletion(request, view["appointment"])
+        del record["governorAppointments"][str(view["colonyId"])]
+        return selection(record, {"colonyId": view["colonyId"]})
+    if request.get("action") is not None:
+        raise ArchiveError("input_invalid", "Choose a governor appointment action.")
     if view["status"] != "ready":
         raise ArchiveError("appointment_unavailable", view["message"])
     candidate = choose_candidate(view["candidates"], request.get("commanderId"))

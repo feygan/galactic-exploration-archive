@@ -6,14 +6,20 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.27.0**
+**Current release · v2.28.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.27.0/GalacticExplorationArchive-v2.27.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.27.0/GalacticExplorationArchive-v2.27.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.28.0/GalacticExplorationArchive-v2.28.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.28.0/GalacticExplorationArchive-v2.28.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.28.0
+
+Give several settlements a shared history. In **Science → Archaeology**, select a ruin and assign it to a known civilisation, even after recovery is complete. You can return to Aurora's original identification at any time. [Assign ruins](USER-GUIDE.md#assign-ruins-to-a-civilisation)
+
+Delete a single report or image from its list, regenerate a fragment, or clear a world's survey outcome to run a fresh initial survey while keeping the old reports. [Start a fresh survey](USER-GUIDE.md#start-a-fresh-initial-survey)
 
 ## New in v2.27.0
 

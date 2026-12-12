@@ -19,6 +19,7 @@ GROUPS = {
     "bodies": "Planets and other bodies",
     "events": "Events",
     "reports": "Reports",
+    "artwork": "Artwork galleries",
     "history": "Historical records",
     "notes": "Notes",
 }
@@ -220,6 +221,49 @@ def record_report_candidates(conn, record):
             )
 
 
+def gallery_candidates(conn, record, approved_events):
+    """Keep a gallery reachable after the last report or its subject has gone."""
+    import artwork
+
+    campaign = record["campaign"]
+    if dossier.installed(conn):
+        for row in conn.execute("SELECT DISTINCT body_id FROM survey_assets WHERE kind = 'artwork'"):
+            body_id = row["body_id"]
+            visible = campaign["bodies"].get(str(body_id))
+            if not visible or str(visible["systemId"]) not in campaign["systems"]:
+                continue
+            _, body, _, system, selection, _ = dossier.context(record, body_id)
+            names = tuple((safe_json(image["details"]) or {}).get("title") or image["name"]
+                          for image in dossier.asset_rows(conn, body_id, selection) if image["kind"] == "artwork")
+            if names:
+                yield "artwork", Candidate(
+                    f"body:{body_id}", body.get("name") or "Planetary dossier",
+                    title_line("Planetary artwork", system["name"], "Open the Artwork tab"), names,
+                    {"kind": "dossier", "systemId": system["systemId"], "bodyId": body_id},
+                )
+    if not history.table_exists(conn, "record_artwork"):
+        return
+    scope = (campaign["gameId"], record["settings"]["raceId"])
+    rows = conn.execute("""SELECT DISTINCT target_kind, target_id FROM record_artwork
+        WHERE game_id = ? AND race_id = ? AND kind = 'artwork'""", scope)
+    for kind, raw_id in rows:
+        try:
+            target = raw_id if kind in ("event", "fleet", "academy") else int(raw_id)
+            if str(target) != raw_id or (kind == "event" and target not in approved_events):
+                continue
+            identity, detail = artwork.context(conn, record, kind, target)
+        except (ArchiveError, ValueError, TypeError, KeyError):
+            continue
+        names = tuple(image.get("title") or image["name"] for image in artwork.artwork_items(conn, identity))
+        if names:
+            description = kind.replace("-", " ").capitalize() + " artwork"
+            yield "artwork", Candidate(
+                f"{kind}:{raw_id}", detail.get("title") or description,
+                title_line(description, "Archived" if detail.get("currentSnapshot") is False else "", detail.get("systemName")),
+                names, {"kind": "artwork", "targetKind": kind, "targetId": target},
+            )
+
+
 def event_candidates(conn, approved_events):
     for event in approved_events.values():
         category = event.get("typeLabel") or history.CATEGORIES.get(event["kind"], "Event")
@@ -346,7 +390,7 @@ def archive_search(conn, record, request):
     sources = (
         system_and_body_candidates(campaign), survey_candidates(conn, record), stellar_candidates(conn, record),
         record_report_candidates(conn, record), event_candidates(conn, approved_events),
-        milestone_candidates(conn, campaign), note_candidates(conn, record),
+        gallery_candidates(conn, record, approved_events), milestone_candidates(conn, campaign), note_candidates(conn, record),
     )
     for source in sources:
         for group, candidate in source:

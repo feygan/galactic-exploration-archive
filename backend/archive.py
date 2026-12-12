@@ -461,6 +461,15 @@ class Archive:
         self.require_record(record)
         return commander_data.commander(record, request)
 
+    def updateCommanderOrigin(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            commander_origins.update_origin(record, request)
+            detail = commander_data.commander(record, request)
+            self.save_record(conn, revision, record)
+            return detail
+
     def academyProfiles(self, _request):
         _revision, record = self.read_previous()
         self.require_record(record)
@@ -489,13 +498,26 @@ class Archive:
         with self.connect() as conn:
             _revision, record = self.read_record(conn)
             self.require_record(record)
-            campaign = record["campaign"]
-            identity = campaign["identity"]
-            return science_history.science_catalogue(conn, record) | {
-                "gameDate": campaign.get("gameDate"),
-                "civilisation": identity.get("raceTitle") or identity.get("raceName"),
-                "biospheres": dossier.biosphere_catalogue(conn, record),
-            }
+            return self.science_view(conn, record, science_history.science_catalogue(conn, record))
+
+    @staticmethod
+    def science_view(conn, record, catalogue):
+        campaign = record["campaign"]
+        identity = campaign["identity"]
+        return catalogue | {
+            "gameDate": campaign.get("gameDate"),
+            "civilisation": identity.get("raceTitle") or identity.get("raceName"),
+            "biospheres": dossier.biosphere_catalogue(conn, record),
+        }
+
+    def updateScience(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            catalogue = science_history.update_science(conn, record, request)
+            self.refresh_survey_reviews(conn, record)
+            self.save_record(conn, revision, record)
+            return self.science_view(conn, record, catalogue)
 
     def sectors(self, request):
         _revision, record = self.read_previous()
@@ -737,6 +759,14 @@ class Archive:
             _revision, record = self.read_record(conn)
             self.require_record(record)
             return history.historical_map(conn, request.get("snapshotId"))
+
+    def deleteMilestone(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = history.delete_milestone(conn, record, request)
+            self.save_record(conn, revision, record)
+            return result
 
     def createMilestone(self, request):
         with self.connect(write=True) as conn:
@@ -992,6 +1022,21 @@ class Archive:
     def deleteDossier(self, request):
         return self.delete_report_version(request, dossier.delete_report, survey=True)
 
+    @staticmethod
+    def refresh_survey_reviews(conn, record):
+        reviews = dossier.stale_reports(conn, record)
+        record["latestSummary"]["reportsNeedingAttention"] = reviews
+        notifications.resolve_stale(conn, reviews)
+
+    def deleteSurveyOutcome(self, request):
+        with self.connect(write=True) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            manifest = dossier.delete_survey_outcome(conn, record, request)
+            self.refresh_survey_reviews(conn, record)
+            self.save_record(conn, revision, record)
+            return manifest
+
     def renameStellarReport(self, request):
         return self.rename_report_version(request, stellar_reports.rename)
 
@@ -1025,10 +1070,7 @@ class Archive:
             report_id = request["reportId"]
             notifications.dismiss_report(conn, report_id)
             if survey:
-                summary = record["latestSummary"]
-                summary["reportsNeedingAttention"] = [item for item in summary.get("reportsNeedingAttention", [])
-                                                    if item.get("reportId") != report_id]
-                notifications.resolve_stale(conn, dossier.stale_reports(conn, record))
+                self.refresh_survey_reviews(conn, record)
             self.save_record(conn, revision, record)
         purge_asset_previews(self.file.parent, removed_files)
         return manifest | {"removedFileIds": [row["id"] for row in removed_files]}
@@ -1206,6 +1248,7 @@ class Archive:
             self.assert_revision(conn, revision)
             if is_report:
                 dossier.save_report(conn, selection, result)
+                self.refresh_survey_reviews(conn, record)
             else:
                 dossier.install(conn)
                 dossier.save_asset(conn, selection, result)
@@ -1217,7 +1260,6 @@ class Archive:
                 notifications.add(conn, "report-complete", "Planetary dossier ready", saved_report["title"],
                     key=saved_report_id, action={"kind": "dossier", "systemId": record["campaign"]["bodies"][str(selection["bodyId"])]["systemId"],
                     "bodyId": selection["bodyId"], "reportId": saved_report_id, "label": "Open dossier"})
-                notifications.resolve_stale(conn, dossier.stale_reports(conn, record))
             return manifest
 
     def backupList(self, _request):

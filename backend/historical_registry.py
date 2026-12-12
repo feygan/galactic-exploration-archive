@@ -161,14 +161,44 @@ def file(conn, record, directory, request):
     return dossier.asset_manifest(asset) | {"path": str(dossier.export_path(asset, directory))}
 
 
+def remove_attachment(conn, row, attachment):
+    """Remove one filed image or one complete report from a filed event."""
+    summary, detail = json.loads(row["summary"]), json.loads(row["detail"])
+    if not isinstance(attachment, dict) or not isinstance(attachment.get("id"), str) or not attachment["id"]:
+        raise ArchiveError("input_invalid", "Choose a filed report or illustration to remove.")
+    kind = attachment.get("kind")
+    if kind == "artwork":
+        items = detail["artwork"]
+    elif kind == "report" and row["record_type"] == "event":
+        items = detail["reports"]
+    else:
+        raise ArchiveError("input_invalid", "Choose an artwork copy or a report within a filed event.")
+    item = next((candidate for candidate in items if candidate["id"] == attachment["id"]), None)
+    if not item:
+        raise ArchiveError("file_unavailable", "This attachment does not belong to the selected record.")
+    items.remove(item)
+    summary[kind + "Count"] = len(items)
+    conn.execute("UPDATE government_records SET summary = ?, detail = ? WHERE id = ?",
+                 (dossier.encode(summary), dossier.encode(detail), row["id"]))
+    return {file["id"] for file in (item["files"] if kind == "report" else [item])}
+
+
 def remove(conn, record, request):
     if request.get("confirm") is not True:
         raise ArchiveError("confirmation_required", "Confirm removal of the filed copy from Government Records.")
+    if request.keys() - {"entryId", "confirm", "attachment"}:
+        raise ArchiveError("input_invalid", "Choose a filed item or one of its attachments.")
     row = entry_row(conn, record, request.get("entryId"))
     files = conn.execute("SELECT id, suffix, sha256 FROM government_record_files WHERE entry_id = ?", (row["id"],)).fetchall()
-    conn.execute("DELETE FROM government_record_files WHERE entry_id = ?", (row["id"],))
+    if "attachment" in request:
+        ids = remove_attachment(conn, row, request["attachment"])
+        files = [file for file in files if file["id"] in ids]
+        conn.executemany("DELETE FROM government_record_files WHERE entry_id = ? AND id = ?",
+                         [(row["id"], file["id"]) for file in files])
+    else:
+        conn.execute("DELETE FROM government_record_files WHERE entry_id = ?", (row["id"],))
+        conn.execute("DELETE FROM government_records WHERE id = ?", (row["id"],))
     conn.executemany("""DELETE FROM government_file_contents WHERE sha256 = ?
         AND NOT EXISTS (SELECT 1 FROM government_record_files WHERE sha256 = ?)""",
         [(digest, digest) for digest in {item["sha256"] for item in files}])
-    conn.execute("DELETE FROM government_records WHERE id = ?", (row["id"],))
     return files

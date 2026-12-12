@@ -53,6 +53,11 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Review the latest sync](#review-the-latest-sync)
 - [Cartography and Government](#cartography-and-government)
 - [Science](#science)
+  - [Explore a living world](#explore-a-living-world)
+  - [Follow a site through recovery](#follow-a-site-through-recovery)
+  - [Assign ruins to a civilisation](#assign-ruins-to-a-civilisation)
+  - [Delete or regenerate an interpretation](#delete-or-regenerate-an-interpretation)
+  - [Illustrate a discovery](#illustrate-a-discovery)
 - [Galaxy map](#galaxy-map)
   - [Read and navigate the jump network](#read-and-navigate-the-jump-network)
   - [Find and inspect a system or world](#find-and-inspect-a-system-or-world)
@@ -107,6 +112,8 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Write, edit and import reports](#write-edit-and-import-reports)
   - [Generate a report and choose a writing method](#generate-a-report-and-choose-a-writing-method)
   - [Initial planetary surveys and resurveys](#initial-planetary-surveys-and-resurveys)
+  - [Start a fresh initial survey](#start-a-fresh-initial-survey)
+  - [Choose the survey presentation](#choose-the-survey-presentation)
   - [Link an existing survey](#link-an-existing-survey)
   - [System and star reports](#system-and-star-reports)
   - [Fleet reports](#fleet-reports)
@@ -385,6 +392,29 @@ Each newly observed discovery or advance has a one-in-four chance of adding a **
 
 The four subsections of the **Archaeological Report** and the six in the **Xenotechnology Dossier** keep the scientific guidance alongside labelled Archive lore. Optional OpenAI writing can add field journals based on the details already revealed. Older reports retain their original evidence and artwork.
 
+### Assign ruins to a civilisation
+
+Suppose Aurora names three different builders on three worlds, but you want to explore the story of one empire. Keep the first world's attribution. For each of the other two worlds, follow these steps.
+
+1. Open **Science → Archaeology** and select the settlement. You can also select a site where recovery is complete.
+2. Under **Civilisation in GEA**, choose the first world's civilisation and select **Assign**. The list contains civilisations known through sites in this campaign. The original identification remains visible alongside your choice.
+3. Follow **Other sites** to visit the linked settlements. They now share a history and the knowledge uncovered by the most advanced investigation. Each site keeps its own appearance, recovery count, dated events and fragments.
+4. Open **Planetary dossier** and generate a survey or resurvey to publish the new interpretation. Use the current site as your artwork source for the new design. Selecting an earlier report still gives you that edition's appearance.
+
+Your assignment survives Sync. **Restore Aurora** returns this site to the identification in the game. Both actions update the grouping in GEA only. They leave Aurora, previous reports and saved images untouched. A site must have appeared in the Archive at least once for GEA to retain it after recovery.
+
+### Delete or regenerate an interpretation
+
+Open **Archaeology** or **Xenotechnology** and select the site. Use **Regenerate** to replace an interpretation or **Delete** to remove it. Review the scope before confirming.
+
+| Selected item | Effect |
+| --- | --- |
+| Ruin appearance or construct notes | Changes only the selected site. You can regenerate the description after deleting it. |
+| Shared history | Changes the lore for every site attributed to this civilisation. Each site's local evidence remains available. |
+| Recovered fragment | Regeneration replaces that find and keeps its discovery date. Deletion removes it from the live register. Sync cannot bring it back. |
+
+These controls leave the discovery history, Aurora's excavation and activation results, and existing reports intact. Generate another report to read the revised account.
+
 ### Illustrate a discovery
 
 In the planetary dossier, select **Artwork → Prepare artwork**. Choose **Biosphere study** for a saved community, **Archaeological reconstruction** for ruins or **Construct study** for an installation. Select a specific report as the illustration source to keep the appearance and knowledge from that revision. For example, choosing an old dormant-construct report after activation gives you the earlier view. Preparing the prompt works offline. You can import an image or use the configured image service.
@@ -518,6 +548,8 @@ Choose **Select governor** under **Administration** to see qualified active admi
 Use **Sector fit** to weigh the needs of the member colonies, or choose a specific priority. The shortlist weighs applicable bonuses and the region's operations alongside recorded experience, local links and relevant traits. Available administrators are included by default. Turn on **Allow transfers from eligible colonies** to consider serving planetary governors with transferable posts. Existing sector governors, protected planetary governors and academy commandants are excluded from transfers.
 
 Choose an appointment method, then select **Simulate appointment** or pick a candidate and use **Record selected appointment**. The Archive keeps the outcome and story alongside Aurora's recorded officeholder. To make the assignment in the game, select the candidate in Aurora, then save and sync.
+
+To clear the simulated governor of a sector or colony, open **Select governor** and choose **Delete appointment**. This leaves Aurora's officeholder and earlier reports untouched.
 
 ### Create sector reports and artwork
 
@@ -690,6 +722,8 @@ The first Sync after updating fills in origins for existing personnel. Later syn
 
 The Archive keeps the chosen homeworld across syncs. It waits for a suitable inhabited colony when the synced evidence offers none. The short biography uses the available graduation, posting and trait information. A recorded local posting carries more weight in governor selection than an invented homeworld connection. A trait relevant to the work can add up to five points to a score out of 100. Personal details can inform the story. The background and appointment scores work without an API key.
 
+Under **Origins and backstory**, use **Delete origin** to clear the generated homeworld and biography, or **Regenerate origin** to create a new account. The Archive chooses another eligible inhabited world when possible. Deletion persists across Sync. Aurora's personnel record, your saved reports and artwork stay as they were.
+
 Open a commander's **Traits** card to see each recorded trait and its **Archive lore** vignette. The text imagines a personal habit, preference or way of working and uses the commander's service and background where available. The vignette is fictional and generated locally when you open the card.
 
 ### Create personnel reports and portraits
@@ -711,6 +745,8 @@ Save in Aurora and select **Sync** after updating the Archive. Open **Commanders
 
 The naming and selection tools run offline. The academy type, name and simulated appointment live in the Archive. To apply an appointment in the game, assign the selected person in Aurora and then save and sync to see the new Aurora commandant on the card.
 
+Use **Delete academy name** to clear the local name or **Delete appointment** to remove the simulated commandant. You can then generate another name or run the appointment again.
+
 Choose **Academy reports** for the dossier, with offline and hosted writing, manual editing, imports and exports. **Academy artwork** opens the gallery. You can import images and prepare prompts without an API key. Generating an image within the app uses OpenAI.
 
 ## Government Records
@@ -721,6 +757,7 @@ Open **Government → Government Records**, below **Commanders** in the default 
 - **Keep one report.** Open its viewer, select the revision you want and choose **File in Government Records**. You can do this with an existing report or a later revision. The filing preserves the selected edition.
 - **Read it later.** Search the register or filter it to events or reports. Select an entry to read the recorded details and open or export its preserved files. A retired commander's record is available here even after their card leaves the active roster.
 - **Remove a filing.** Select the entry, choose **Remove from register** and confirm. This removes the register's copy. The original event, report and gallery files are kept wherever they still exist.
+- **Remove a single attachment.** Use **Delete filed artwork** or, within a filed event, **Delete filed report**. Other attachments and the originals stay in place.
 
 For example, file an academy commandant's medical retirement from **Events** to keep the log entry and its existing report together. If you write a new version of the report later, file that revision from the report viewer to keep it as well.
 
@@ -792,6 +829,20 @@ The planetary dossier has two tabs. **Survey reports** contains the reports and 
 - **Initial survey** opens with the scientific question that best fits the body's recorded data. It explains how the evidence shapes that question and proposes observations that could test it. For example, an eccentric gas giant's survey might calculate how much the host star's illumination changes over the orbit and recommend taking spectra at different orbital phases. The report includes an ecological baseline and can discuss known archaeological sites or constructs when the save provides the details.
 - **Resurvey** compares usable measurements with an earlier survey and explains the most consequential changes for habitability or fieldwork. It can recommend repeating an earlier observation to check whether the result still holds. The earlier native-life assessment remains the ecological baseline. **Report type** offers the appropriate option based on whether a usable baseline exists.
 - **Survey data has changed** lists the reasons an earlier dossier may need review. The Archive checks recorded names, host-star type or luminosity, terrain, temperature, atmosphere, hydrosphere, survey and mineral records, archaeology, and the player civilisation's colony or terraforming records. Check the listed changes, then choose **Generate resurvey** to make a new revision. The earlier report remains in **Report history**.
+
+### Start a fresh initial survey
+
+Open the world's **Planetary dossier → Survey reports**. For a world listed in the **Biosphere field guide**, you can also clear its assessment directly from the guide.
+
+| What you want | What to select |
+| --- | --- |
+| Keep all reports and roll a fresh biosphere assessment | **Delete survey outcome**, then confirm. This clears the active assessment and removes the world from the field guide. |
+| Delete the report that established the current assessment as well | Find the edition marked **Survey outcome source** and choose **Delete report**. Confirm **Delete report and outcome**. |
+| Discard just one other report | Use the bin beside that edition or open it and select **Delete report**. The current assessment stays in use. |
+
+After clearing the outcome, select **Generate initial survey** in the dossier. The new assessment can give a similar result because the world still has the same physical conditions. Later resurveys follow this new assessment. Editions marked **Previous survey outcome** stay readable without restoring the previous result, even after Sync.
+
+### Choose the survey presentation
 
 The **Survey Record** groups the underlying readings by topic, such as physical properties, the atmosphere, and the stellar and orbital environment. **Survey Archive** identifies the location and the in-game date when available. Use these fields to compare revisions. The account interprets the recorded evidence and identifies proposed fieldwork. The native-biosphere assessment is part of the campaign's roleplay. See [Science](#science) to follow a food web, excavation or construct across surveys.
 
@@ -883,7 +934,7 @@ If the preview is unavailable, try **Open externally** or export a copy. In-game
 - To find an earlier revision from its subject, select it in **Report history**. The **Current** label marks the newest available revision. The headers show the report identifier, classification, or other metadata when the revision contains those fields.
 - To find a report across the Archive, open **Search** or press **Ctrl+K**, then use the **Reports** filter. Search by title, subject, report identifier, or a term from searchable report text. Open a result to go directly to that revision.
 - To change the displayed title, select the revision, choose **Rename report**, enter a title of up to 160 characters, and choose **Save name**. This updates the title in the Archive and the suggested filenames for new exports. The original generated PDF and JSON stay as saved, including their printed title.
-- To remove one revision, choose **Delete report**, review the selected title, and confirm. This removes that report and its associated files from the Archive. If the current revision is deleted, the next remaining revision becomes current. The subject, its gallery artwork, and separate copies you exported remain available.
+- To remove one revision, use the bin beside it or choose **Delete report**, review the selected title, and confirm. This removes that report and its associated files. Initial surveys, resurveys, imported files and manually written reports all have this option. For the edition marked **Survey outcome source**, read [Start a fresh initial survey](#start-a-fresh-initial-survey) before confirming. Other reports, gallery artwork, Government Records copies and exported files remain available.
 
 ### Report presentation and numbering
 
@@ -974,6 +1025,7 @@ In a star gallery, **Use in star report** opens the generation form with that im
 - **Rename artwork** opens a name field for the selected gallery image. Enter a name and click **Save name**. The name identifies the gallery entry and is used as the suggested name for future image exports.
 - **Reuse prompt** loads the selected image's saved generation prompt and supported settings when available. You can edit the prompt or try different size and quality settings before generating another image.
 - **Delete artwork** asks for confirmation before permanently removing the selected image from that gallery. The image is then unavailable for new reports. Report PDFs that already contain it keep their embedded image, and separate copies you have exported stay available.
+- Use the bin beside an image to delete it directly. For a shared ship design, **Delete class standard artwork** removes the shared picture used by that class. Review the affected class before confirming.
 
 ## Events
 
@@ -1058,6 +1110,8 @@ The Archive starts capturing maps with your first successful import or sync. Rep
 3. Use **Saved map** to select the snapshot to attach. The latest snapshot is selected initially. The milestone takes its in-game date from the chosen snapshot.
 4. Choose **Save milestone** to add the entry with a map preview and **View saved map** link, or **Cancel** to leave the form.
 
+To remove one of your own entries, choose **Delete milestone** and confirm. The saved map and the discovery records imported from Aurora remain available.
+
 ## Search
 
 Open **Search** in the sidebar or press **Ctrl+K** in the app. Type a name, report identifier, phrase or words from a note, then press **Enter** or choose **Search**. Search covers the imported archive for your selected campaign.
@@ -1070,6 +1124,7 @@ Open **Search** in the sidebar or press **Ctrl+K** in the app. Type a name, repo
 | **Planets and other bodies** | Known body names, types and host system names. Opens System Explorer with the matching body selected. |
 | **Events** | Event titles, categories, dates, known locations and summaries. Opens the record in Events. |
 | **Reports** | Planetary dossiers, event reports, system reports and star reports, including their saved revisions. Searches titles, identifiers, classifications and available report text. Opens the matching revision. |
+| **Artwork galleries** | Search by subject or image name to reach the gallery. Planetary results open the body's dossier. |
 | **Historical records** | Journal entries, discoveries and player milestones. Opens the matching record or milestone. |
 | **Notes** | Saved system, body and event notes. Opens the relevant note editor. |
 

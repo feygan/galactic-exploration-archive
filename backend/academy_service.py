@@ -4,7 +4,7 @@ from datetime import date
 from math import isfinite
 import random
 
-from governor_service import reserved_governor_ids, reserved_sector_ids
+from governor_service import confirm_deletion, reserved_governor_ids, reserved_sector_ids
 from source import ArchiveError
 
 
@@ -236,6 +236,12 @@ def update(record, request):
     if not academy or not snapshot["available"]:
         raise ArchiveError("academy_unavailable", "Sync the campaign and select a colony with an academy.")
     action = request.get("action")
+    if action in ("deleteName", "deleteAppointment"):
+        field = "name" if action == "deleteName" else "appointment"
+        stored = record["settings"].get("academyProfiles", {}).get(key, {})
+        confirm_deletion(request, stored.get(field))
+        del stored[field]
+        return {"profile": profile_for(record, academy)}, True
     if action not in ("save", "name", "appoint"):
         raise ArchiveError("input_invalid", "Choose how to update this academy.")
     prior = profile_for(record, academy)
@@ -250,5 +256,9 @@ def update(record, request):
             return {"profile": prior, "candidateCount": 0}, False
         profile["appointment"] = appointment
     if profile != prior:
-        record["settings"].setdefault("academyProfiles", {})[key] = profile
+        stored = profile.copy()
+        if stored["name"] == (academy.get("auroraName") or f"{academy['colonyName']} Academy"):
+            # A new appointment must not pin the current default as a name override.
+            del stored["name"]
+        record["settings"].setdefault("academyProfiles", {})[key] = stored
     return result, profile != prior

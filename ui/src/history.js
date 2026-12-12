@@ -14,6 +14,7 @@ const origins = {
   manual: 'Player milestone',
 };
 const e = escapeText;
+const playerMilestone = record => record.kind === 'milestone' && record.provenance === 'manual';
 const option = ({ id, label }, selected) => `<option value="${e(id)}" ${String(id) === String(selected) ? 'selected' : ''}>${e(label)}</option>`;
 const action = (name, label, id = '', classes = 'button-secondary') => `<button type="button" class="button ${classes}" data-history-action="${e(name)}" data-history-id="${e(id)}">${e(label)}</button>`;
 
@@ -93,12 +94,14 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
       (eventRecord?.reportCount ? action('report', 'Open report', eventRecord.id) : '') :
       action('event', 'Event record', record.id, 'button-text') + (record.reportCount ? action('report', 'Open report', record.id) : '');
     const file = activeTab !== 'milestones' || eventRecord ? action('file', 'File in Government Records', record.id) : '';
+    const remove = activeTab === 'milestones' && playerMilestone(record) && !create ?
+      action('delete', 'Delete milestone', record.id, 'button-text') : '';
     return `<article class="history-entry ${selected === record.id ? 'history-selected' : ''}" ${selected === record.id ? 'tabindex="-1"' : ''}>
       <div class="history-meta">${date}${location}${category ? `<span>${e(category)}</span>` : ''}</div>
       <h3>${e(record.title)}</h3><p>${e(record.description ?? record.summary)}</p>
       <div class="history-meta">${e(provenance)}${record.journalReason === 'saved' ? '<span>Pinned to journal</span>' : ''}</div>
       ${activeTab === 'milestones' && record.snapshotId ? `<div class="history-map-preview history-map-preview-inline" data-history-preview="${e(record.snapshotId)}"><span>Saved map preview</span></div>` : ''}
-      ${system || links ? `<div class="history-actions">${system}${links}${file}</div>` : ''}
+      ${system || links || remove ? `<div class="history-actions">${system}${links}${file}${remove}</div>` : ''}
     </article>`;
   }
 
@@ -118,6 +121,7 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
       ${action('map', 'View saved map', snapshot.id)}
     </article>`).join('');
     return `<section class="history-snapshots">
+      <dialog data-history-delete aria-labelledby="history-delete-title"></dialog>
       <div class="history-heading"><h2>Saved galaxy maps</h2>${model.latestSnapshotId ? action('add', 'Add milestone') : ''}</div>
       ${form}
       ${map ? `<div class="history-heading">
@@ -207,6 +211,36 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
     }, moveFocus);
   }
 
+  function deleteMilestone(id, confirm) {
+    const record = model.items.find(item => item.id === id && playerMilestone(item));
+    const dialog = root.querySelector('[data-history-delete]');
+    if (!record || !dialog || activeTab !== 'milestones' || create) return;
+    if (!confirm) {
+      dialog.dataset.milestone = id;
+      dialog.innerHTML = `<header class="dialog-header"><h2 id="history-delete-title">Delete milestone?</h2></header>
+        <div class="dialog-content"><p>Permanently delete “${e(record.title)}”? The saved map and all discoveries will stay in the archive.</p></div>
+        <footer class="dialog-actions">
+          <button type="button" class="button" data-history-action="keep" autofocus>Cancel</button>
+          ${action('confirm-delete', 'Delete milestone', id, 'dossier-button dossier-delete')}
+        </footer>`;
+      dialog.showModal();
+      return;
+    }
+    if (!dialog.open || dialog.dataset.milestone !== id) return;
+    dialog.close();
+    void perform(async () => {
+      await request('deleteMilestone', { milestoneId: id, confirmDeletion: true });
+      const result = await request('history', { ...filter, pagination: { tab: activeTab, page } });
+      return () => {
+        model = result;
+        page = result.pagination.page;
+        if (selected === id) selected = null;
+        feedback = 'Milestone deleted.';
+        onChanged?.();
+      };
+    }, '[data-history-heading]');
+  }
+
   function click(event) {
     const button = event.target.closest('[data-history-action]');
     if (!button || busy) return;
@@ -227,6 +261,9 @@ export function createHistoryView({ request, onOpenSystem, onOpenEvent, onOpenEv
       case 'report': onOpenEventReport?.(id); break;
       case 'add': create = true; render(); root.querySelector('[name="title"]').focus(); break;
       case 'cancel': create = false; render(); break;
+      case 'delete': deleteMilestone(id, false); break;
+      case 'keep': root.querySelector('[data-history-delete]')?.close(); break;
+      case 'confirm-delete': deleteMilestone(id, true); break;
       case 'close': map = null; render(); break;
       case 'map': void perform(async () => {
         const result = await loadSnapshot(id);

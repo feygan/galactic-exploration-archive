@@ -59,6 +59,12 @@ function labelReport(report) {
   return reports[report.kind] || 'Survey report';
 }
 
+function entryDelete(kind, id, title) {
+  const label = escape('Delete ' + kind + ' “' + title + '”');
+  return '<button type="button" class="dossier-entry-delete" data-dossier-action="delete-' + kind +
+    '" data-dossier-entry="' + escape(id) + '" aria-label="' + label + '" title="' + label + '">' + icon('trash') + '</button>';
+}
+
 function mainFile(report) {
   return report?.files?.find(file => file.mimeType === 'application/pdf') || report?.files?.[0] || null;
 }
@@ -116,7 +122,7 @@ function statusMarkup(record) {
     const reasons = (record.staleReasons || []).map(reason =>
       '<li>' + escape(typeof reason === 'string' ? reason : reason?.message || reason?.label || reason?.field) + '</li>').join('');
     return '<aside class="dossier-alert"><strong>Survey data has changed</strong>' +
-      (reasons ? '<ul>' + reasons + '</ul>' : '<p>Generate a resurvey to capture the latest visible evidence.</p>') + '</aside>';
+      (reasons ? '<ul>' + reasons + '</ul>' : '<p>Generate a new survey to capture the latest visible evidence.</p>') + '</aside>';
   }
   return '';
 }
@@ -134,12 +140,25 @@ function reportList(record, activeId) {
     '<header><h3 id="dossier-history-title">Report history</h3></header>' +
     '<div class="dossier-history-items">' +
     record.reports.map(report =>
+      '<div class="dossier-entry">' +
       '<button type="button" class="dossier-history-item" data-dossier-report="' + escape(report.id) + '" aria-pressed="' + (activeId === report.id) + '">' +
-        '<span class="dossier-history-icon">' + icon('file') + '</span><span class="dossier-history-text"><strong>' + escape(report.title || labelReport(report)) + '</strong>' +
-        '<small>' + escape([labelReport(report), isoDate(report.gameDate, true) || isoDate(report.createdAt)].filter(Boolean).join(' · ')) + '</small></span>' +
-        (report.id === record.latestReportId ? '<span class="dossier-history-state">Current</span>' : '') +
-      '</button>').join('') +
+        '<span class="dossier-history-text"><strong>' + escape(report.title || labelReport(report)) + '</strong>' +
+        '<small>' + escape([labelReport(report), isoDate(report.gameDate, true) || isoDate(report.createdAt)].filter(Boolean).join(' · ')) + '</small>' +
+        (report.baselineSource ? '<small class="dossier-source">Survey outcome source</small>' :
+          report.baselineRetired ? '<small>Previous survey outcome</small>' : '') +
+        (report.id === record.latestReportId ? '<span class="dossier-history-state">Latest report</span>' : '') +
+        '</span></button>' + entryDelete('report', report.id, report.title || labelReport(report)) + '</div>').join('') +
     '</div></aside>';
+}
+
+function outcomeMarkup(record) {
+  if (!record.baselineAvailable || !record.baselineReportId) return '';
+  const source = record.reports.find(report => report.id === record.baselineReportId);
+  const label = source?.title || (source && labelReport(source));
+  return '<section class="dossier-outcome" aria-label="Current survey outcome"><div>' +
+    '<h3>Survey outcome' + (label ? ' · ' + escape(label) : '') + '</h3>' +
+    '<p class="dossier-muted">Resurveys keep this biosphere assessment. Delete the outcome to start a fresh initial survey and keep your reports.</p>' +
+    '</div>' + command('delete-outcome', 'Delete survey outcome', 'trash', 'dossier-delete') + '</section>';
 }
 
 function documentMarkup(report, activeFile) {
@@ -149,8 +168,9 @@ function documentMarkup(report, activeFile) {
     report.reportThemeLabel, report.reportStyleLabel]
     .filter(Boolean).join(' · ');
   return '<section class="dossier-document" aria-label="Report viewer">' +
-    '<header class="dossier-document-header"><div class="dossier-document-heading">' + icon('file', 19) +
+    '<header class="dossier-document-header"><div class="dossier-report-title"><div class="dossier-document-heading">' + icon('file', 19) +
       '<div><h3>' + escape(report.title || labelReport(report)) + '</h3><p>' + escape(metadata) + '</p></div></div>' +
+      command('delete-report', 'Delete report', 'trash', 'dossier-delete') + '</div>' +
       '<div class="dossier-document-actions">' +
         ((report.files || []).length > 1 ? '<select data-dossier-file aria-label="Report format">' + fileOptions + '</select>' : '') +
         command('export', actionFile, 'download', '', activeFile ? '' : ' disabled') +
@@ -158,7 +178,6 @@ function documentMarkup(report, activeFile) {
         command('edit-report', 'Edit report', 'rename') +
         command('file-report', 'File in Government Records', 'file') +
         command('rename-report', 'Rename report', 'rename', 'dossier-quiet') +
-        command('delete-report', 'Delete report', 'trash', 'dossier-quiet') +
       '</div></header>' +
     '<div class="dossier-document-controls" data-dossier-pdf-controls hidden>' +
       '<div class="dossier-document-navigation">' + tool('previous-page', 'Previous page', 'previous') +
@@ -194,9 +213,11 @@ function terraformingArtworkLabel(item) {
 function artworkList(record, activeId) {
   if (!record.artwork.length) return '<p class="dossier-muted">No artwork is linked to this body.</p>';
   return '<div class="dossier-artwork-list">' + record.artwork.map(item =>
+    '<div class="dossier-entry">' +
     '<button type="button" data-dossier-artwork="' + escape(item.id) + '" aria-pressed="' + (item.id === activeId) + '">' +
-      icon('image') + '<span><strong>' + escape(item.title ?? item.name) + '</strong><small>' +
-      escape(terraformingArtworkLabel(item) || item.model || isoDate(item.createdAt) || 'Artwork') + '</small></span></button>').join('') + '</div>';
+      '<span><strong>' + escape(item.title ?? item.name) + '</strong><small>' +
+      escape(terraformingArtworkLabel(item) || item.model || isoDate(item.createdAt) || 'Artwork') + '</small></span></button>' +
+      entryDelete('artwork', item.id, item.title ?? item.name) + '</div>').join('') + '</div>';
 }
 
 function artworkMarkup(record, item, draft, sourceReportId) {
@@ -230,7 +251,7 @@ function artworkMarkup(record, item, draft, sourceReportId) {
         '<div class="dossier-artwork-actions">' + command('export-artwork', 'Export image', 'download') +
           command('external-artwork', 'Open externally', 'external') +
           command('rename-artwork', 'Rename artwork', 'rename') +
-          command('delete-artwork', 'Delete artwork', 'trash', 'dossier-quiet') +
+          command('delete-artwork', 'Delete artwork', 'trash', 'dossier-delete') +
           (item.prompt && !terraforming ? command('reuse-prompt', 'Reuse prompt', 'spark') : '') + '</div></div>' : '') +
     '</section>' +
     '<aside class="dossier-artwork-side"><header><h3>Linked artwork</h3>' + command('import-artwork', 'Import', 'upload') + '</header>' +
@@ -414,6 +435,7 @@ export function createDossierView({
         command('import-manual-report', 'Import report', 'upload') +
         command('import-report', 'Link archived survey', 'upload', 'dossier-quiet') +
         command('generate-report', generateLabel, 'spark', 'dossier-primary', unavailable) + '</div></div>' +
+      outcomeMarkup(record) +
       (report ? '<div class="dossier-report-grid">' + documentMarkup(report, activeFile()) + reportList(record, selectedReportId) + '</div>' :
         '<section class="dossier-empty"><span>' + icon('book', 29) + '</span><h3>No survey report linked</h3>' +
         '<p>' + (unavailable ? 'Write or import a report here. Sync to generate one when survey evidence is available.' :
@@ -760,33 +782,59 @@ export function createDossierView({
     });
   }
 
-  function confirmReportDelete() {
-    const report = activeReport();
-    if (!report) return;
+  function confirmReportDelete(id = selectedReportId) {
+    const report = record.reports.find(entry => entry.id === id);
+    if (!report || find('[data-dossier-dialog]')?.open) return;
     const candidate = scopeVersion;
-    const details = [report.reportIdentifier, isoDate(report.createdAt)].filter(Boolean).join(' · ');
-    showDialog('Delete this report?', '<form data-dossier-delete-form class="dossier-dialog-form">' +
+    const created = Date.parse(report.createdAt);
+    const details = [record.bodyName, labelReport(report), report.reportIdentifier, isoDate(report.gameDate, true),
+      Number.isFinite(created) ? 'Saved ' + new Date(created).toLocaleString('en-GB') : '']
+      .filter(Boolean).join(' · ');
+    const source = report.baselineSource || report.id === record.baselineReportId;
+    showDialog(source ? 'Delete report and survey outcome?' : 'Delete this report?', '<form data-dossier-delete-form class="dossier-dialog-form">' +
       '<p><strong>' + escape(report.title || labelReport(report)) + '</strong>' +
       (details ? '<br>' + escape(details) : '') + '</p>' +
-      '<p>This permanently removes the selected report and its files from the archive.</p>' +
+      '<p>Permanently delete this report and its files? Other reports and gallery artwork stay saved, including any copies filed in Government Records.</p>' +
+      (source ? '<p class="dossier-alert">This report sets the current biosphere assessment. Deleting it also clears the survey outcome. ' +
+        'You can then generate a fresh initial survey.</p>' : '') +
       '<footer class="dossier-dialog-actions">' + command('cancel-dialog', 'Cancel', '', '', ' autofocus') +
-      '<button type="submit" class="dossier-button">' + icon('trash') + '<span>Delete report</span></button></footer></form>');
+      '<button type="submit" class="dossier-button dossier-delete">' + icon('trash') +
+      '<span>' + (source ? 'Delete report and outcome' : 'Delete report') + '</span></button></footer></form>');
     find('[data-dossier-delete-form]')?.addEventListener('submit', event => {
       event.preventDefault();
       event.stopPropagation();
-      if (!find('[data-dossier-dialog]')?.open || operation || !scopesMatch(candidate) || activeReport()?.id !== report.id) return;
+      if (!find('[data-dossier-dialog]')?.open || operation || !scopesMatch(candidate) || !record.reports.includes(report)) return;
       closeDialog();
-      void mutate('deleteDossier', { reportId: report.id, confirmDeletion: true }, 'Deleting report.', 'Report deleted.');
+      void mutate('deleteDossier', { reportId: report.id, confirmDeletion: true }, 'Deleting report.',
+        source ? 'Report and survey outcome deleted. You can generate a fresh initial survey.' : 'Report deleted.');
     });
   }
 
+  function confirmOutcomeDelete() {
+    const reportId = record.baselineReportId;
+    if (!record.baselineAvailable || !reportId || find('[data-dossier-dialog]')?.open) return;
+    const candidate = scopeVersion;
+    showDialog('Delete survey outcome?', '<form data-dossier-outcome-form class="dossier-dialog-form">' +
+      '<p>Clear the current biosphere assessment for <strong>' + escape(record.bodyName) + '</strong>? This also removes any entry for this world from the field guide.</p>' +
+      '<p>All reports and artwork stay in the Archive. A fresh initial survey will establish a new assessment for future comparisons.</p>' +
+      '<footer class="dossier-dialog-actions">' + command('cancel-dialog', 'Cancel', '', '', ' autofocus') +
+      '<button type="submit" class="dossier-button dossier-delete">' + icon('trash') + '<span>Delete survey outcome</span></button></footer></form>');
+    find('[data-dossier-outcome-form]')?.addEventListener('submit', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!find('[data-dossier-dialog]')?.open || operation || !scopesMatch(candidate) || reportId !== record.baselineReportId) return;
+      closeDialog();
+      void mutate('deleteSurveyOutcome', { reportId, confirmDeletion: true }, 'Clearing survey outcome.',
+        'Survey outcome deleted. Generate an initial survey for a new assessment.');
+    });
+  }
 
-  function manageArtwork(deleting) {
-    const item = activeArtwork();
+  function manageArtwork(deleting, id = selectedArtworkId) {
+    const item = record.artwork.find(entry => entry.id === id);
     if (!item) return;
     const candidate = scopeVersion;
     showArtworkManagementDialog(find('[data-dossier-dialog]'), item, deleting, title => {
-      if (!scopesMatch(candidate) || operation || activeArtwork()?.id !== item.id) return;
+      if (!scopesMatch(candidate) || operation || !record.artwork.includes(item)) return;
       const method = deleting ? 'deleteArtwork' : 'renameArtwork';
       const data = deleting ? { confirm: true } : { title };
       void runAction(deleting ? 'Deleting artwork.' : 'Renaming artwork.', async () => {
@@ -820,10 +868,16 @@ export function createDossierView({
     await runAction(status, async () => {
       const data = await request(method, { bodyId: scope.bodyId, ...payload });
       if (!scopesMatch(candidate)) return;
-      if (method === 'generateDossier') reportDraft = undefined;
+      const deleting = method === 'deleteDossier' || method === 'deleteSurveyOutcome';
+      const outcomeCleared = deleting && record.baselineAvailable && !data.baselineAvailable;
+      if (method === 'generateDossier' || outcomeCleared) reportDraft = undefined;
       const artwork = method === 'importArtwork' || method === 'generateArtwork';
-      adopt(data, !artwork, artwork);
+      adopt(data, !artwork && !deleting, artwork);
       draw();
+      if (outcomeCleared && record.canGenerate && !record.needsSync) {
+        find('[data-dossier-action="generate-report"]')?.focus();
+        return;
+      }
       const focus = artwork ? '[data-dossier-artwork][aria-pressed="true"]' : '[data-dossier-report][aria-pressed="true"]';
       (find(focus) || find('[data-dossier-action="import-report"]'))?.focus();
     }, success);
@@ -893,7 +947,7 @@ export function createDossierView({
       case 'generate-report':
         if (record.canGenerate && !record.needsSync) {
           const { reportTheme, reportStyle } = activeReport() ?? {};
-          showDialog(record.reports.length ? 'Generate report revision' : 'Generate survey report',
+          showDialog(record.baselineAvailable ? 'Generate resurvey' : 'Generate initial survey',
             generationMarkup(record, reportDraft ?? { reportTheme, reportStyle }));
         }
         break;
@@ -912,7 +966,10 @@ export function createDossierView({
         startReportEditor(true);
         break;
       case 'delete-report':
-        confirmReportDelete();
+        confirmReportDelete(button.dataset.dossierEntry);
+        break;
+      case 'delete-outcome':
+        confirmOutcomeDelete();
         break;
       case 'import-report':
         void chooseFile('report');
@@ -939,7 +996,7 @@ export function createDossierView({
         manageArtwork(false);
         break;
       case 'delete-artwork':
-        manageArtwork(true);
+        manageArtwork(true, button.dataset.dossierEntry);
         break;
       case 'print':
         void printReport();

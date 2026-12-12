@@ -62,6 +62,7 @@ function thumbnail(item, index, attributes = '') {
   return `<button type="button" class="sci-entry" data-sci-index="${index}" ${attributes}>
     <span class="sci-line"><strong>${e(location(item))}</strong><small>${e(stage(item))}</small></span>
     <span>${e([item.systemName, summary(item)].filter(Boolean).join(' · '))}</span>
+    ${item.assigned ? '<small class="sci-assigned">Assigned in GEA</small>' : ''}
     ${item.fragments?.length ? `<small>${icon('reports', 13)} ${item.fragments.length} recovered fragment${item.fragments.length === 1 ? '' : 's'}</small>` : ''}
   </button>`;
 }
@@ -121,11 +122,65 @@ function fieldGuide(item) {
     </section>`;
 }
 
-function siteRecord(site, items) {
+function assignment(site, civilisations, sites) {
+  const original = site.auroraCivilisation || 'Unidentified';
+  const choices = civilisations.filter(c => c.civilisationKey !== site.auroraCivilisationKey);
+  if (!choices.length && !site.assigned) {
+    return '<p class="field-note">When Aurora identifies another civilisation, you can assign these ruins to it in GEA.</p>';
+  }
+  const options = choices.map(c => {
+    const level = c.civilisationTechLevel != null ? ` · TL ${c.civilisationTechLevel}` : '';
+    const sameName = civilisations.some(other => other !== c && other.civilisation === c.civilisation);
+    const origin = sameName && sites.find(other => other.auroraCivilisationKey === c.civilisationKey);
+    const suffix = sameName ? ` · ${origin ? location(origin) + ' · ' + origin.systemName : c.civilisationKey.slice(0, 6)}` : '';
+    const label = `${c.civilisation}${level} · ${c.siteCount} site${c.siteCount === 1 ? '' : 's'}${suffix}`;
+    return `<option value="${e(c.civilisationKey)}" ${c.civilisationKey === site.civilisationKey ? 'selected' : ''}>${e(label)}</option>`;
+  });
+  return `<section class="sci-assignment">
+    <div class="sci-line">
+      <h3>Civilisation in GEA</h3>
+      ${site.assigned ? '<small class="sci-assigned">Assigned in GEA</small>' : ''}
+    </div>
+    <p class="field-note">Aurora records <strong>${e(original)}${site.auroraCivilisationTechLevel != null ? ` · TL ${e(site.auroraCivilisationTechLevel)}` : ''}</strong></p>
+    <div class="sci-actions">
+      <label class="form-field">
+        <select aria-label="Civilisation in GEA" data-sci-civilisation>
+          ${site.assigned ? '' : `<option value="" selected>Use Aurora · ${e(original)}</option>`}
+          ${options.join('')}
+        </select>
+      </label>
+      <button type="button" class="button" data-sci-assign disabled>Assign</button>
+      ${site.assigned ? '<button type="button" class="button button-text" data-sci-restore>Restore Aurora</button>' : ''}
+    </div>
+    <p class="field-note">Sites assigned to the same civilisation share its history. Your choice survives Sync. Aurora and saved reports stay unchanged.</p>
+  </section>`;
+}
+
+function loreTools(target, name, deleted, fragmentIndex = '') {
+  const button = (action, title) => `<button type="button" class="button button-text${action === 'delete' ? ' sci-delete' : ''}"
+    aria-label="${title} ${e(name)}" data-sci-edit="${action}${target}" data-sci-fragment="${fragmentIndex}">${title}</button>`;
+  return `<div class="sci-actions sci-tools">
+    ${button('regenerate', 'Regenerate')}
+    ${deleted ? '' : button('delete', 'Delete')}
+  </div>`;
+}
+
+function notes(target, title, fields, deleted, editable) {
+  if (!fields.length && !deleted) return '';
+  return `<section class="sci-notes" data-sci-block="${target}" tabindex="-1">
+    <h3>${e(title)} <small>Archive lore</small></h3>
+    ${deleted ? '<p class="field-note">This entry was deleted. Select Regenerate for a new interpretation.</p>' :
+      fields.map(([label, value]) => `<p><strong>${label}</strong> ${e(value)}</p>`).join('')}
+    ${editable ? loreTools(target, title, deleted) : ''}
+  </section>`;
+}
+
+function siteRecord(site, items, data) {
   const ruin = site.kind === 'ruin';
+  const editable = site.siteKey && !data.syncRequired;
   const absent = site.present === false && site.stage !== 'completed';
   const fields = [['First recorded', date(site.firstSeen)], ['Last progress', date(site.lastProgress)]];
-  if (ruin) fields.push(['Site', site.description], ['Civilisation', site.civilisation || 'Unidentified'],
+  if (ruin) fields.push(['Site', site.description], [site.assigned ? 'GEA civilisation' : 'Civilisation', site.civilisation || 'Unidentified'],
     ['Technological era', site.civilisationTechLevel], ['Remaining sites', site.remainingRecoverySites]);
   else if (site.stage === 'active') fields.push(['Research field', site.researchField || 'Unrecorded'],
     ['Research bonus', Number.isFinite(site.researchBonusPercent) ? `${site.researchBonusPercent}%` : 'Unrecorded']);
@@ -133,24 +188,28 @@ function siteRecord(site, items) {
     if (candidate === site || builders(candidate) !== builders(site)) return '';
     return `<button type="button" class="button" data-sci-related="${i}">${e(location(candidate))} · ${e(candidate.systemName)} ${icon('arrow', 14)}</button>`;
   }).join('') : '';
-  const lore = [['Site appearance', site.appearance], ...Object.entries(notesFor(site)).map(([key, label]) => [label, site.lore?.[key]])]
+  const lore = Object.entries(notesFor(site)).map(([key, label]) => [label, site.lore?.[key]])
     .filter(([, value]) => value);
   return `${absent ? '<p class="sci-caution">Absent from the current record. The last known evidence is preserved below.</p>' : ''}
     ${facts(fields)}
+    ${ruin && editable ? assignment(site, data.civilisations || [], items) : ''}
     ${!ruin && site.stage !== 'active' ? '<p class="field-note">Research details remain sealed until Aurora confirms activation.</p>' : ''}
-    ${site.timeline?.length ? `<section><h3>Discovery history</h3><ol class="sci-log">
+    ${site.timeline?.length ? `<section><h3>Discovery history${site.assigned ? ' <small>Aurora</small>' : ''}</h3><ol class="sci-log">
       ${site.timeline.map(item => `<li><time>${date(item.date)}</time><span>${e(item.text)}</span></li>`).join('')}
     </ol></section>` : ''}
     ${related ? `<section><h3>Other sites of ${e(site.civilisation)}</h3><div class="sci-actions">${related}</div></section>` : ''}
-    ${lore.length ? `<section class="sci-notes"><h3>${ruin ? 'Archaeological interpretation' : 'Expedition notes'} <small>Archive lore</small></h3>
-      ${lore.map(([label, value]) => `<p><strong>${label}</strong> ${e(value)}</p>`).join('')}</section>` : ''}
-    ${site.fragments?.length ? `<section><h3>Recovered fragments <small>Archive lore</small></h3>
-      ${site.fragments.map(item => `<article class="sci-fragment">
+    ${notes('SiteLore', ruin ? 'Archaeological interpretation' : 'Expedition notes',
+      ruin ? (site.appearance ? [['Site appearance', site.appearance]] : []) : lore, site.siteLoreDeleted, editable)}
+    ${ruin && site.civilisationKey ? notes('CivilisationLore', `${site.civilisation} · Shared history`,
+      lore, site.civilisationLoreDeleted, editable) : ''}
+    ${site.fragments?.length ? `<section data-sci-block="Fragment" tabindex="-1"><h3>Recovered fragments <small>Archive lore</small></h3>
+      ${site.fragments.map((item, i) => `<article class="sci-fragment" data-sci-entry="${i}" tabindex="-1">
         <small>${date(item.date)}</small><h4>${e(item.title)}</h4><p>${e(item.text)}</p>
+        ${editable && item.fragmentId ? loreTools('Fragment', item.title, false, i) : ''}
       </article>`).join('')}</section>` : ''}`;
 }
 
-function detail(page, item, items) {
+function detail(page, item, items, data) {
   return `<header>
     <div class="sci-line"><small>${e(item.systemName)}</small><span class="sci-stage">${e(stage(item))}</span></div>
     <h2 tabindex="-1">${e(location(item))}</h2>
@@ -158,14 +217,15 @@ function detail(page, item, items) {
     <div class="sci-actions">
       <button type="button" class="button" data-sci-dossier>${icon('reports', 16)}Planetary dossier</button>
       <button type="button" class="button button-text" data-sci-system>${icon('system', 16)}System Explorer</button>
+      ${page === 'science' && item.baselineReportId ? '<button type="button" class="button sci-delete" data-sci-edit="deleteSurveyOutcome">Delete survey outcome</button>' : ''}
     </div>
   </header>
-  ${page === 'science' ? fieldGuide(item) : siteRecord(item, items)}`;
+  ${page === 'science' ? fieldGuide(item) : siteRecord(item, items, data)}`;
 }
 
 function searchText(item) {
   return [location(item), item.systemName, summary(item), stage(item), item.habitat, item.naturalHistory,
-    item.description, item.appearance, item.civilisationTechLevel,
+    item.description, item.appearance, item.civilisationTechLevel, item.auroraCivilisation,
     item.stage === 'active' ? item.researchField : '', date(latest(item)),
     ...Object.keys(notesFor(item)).map(key => item.lore?.[key]),
     ...(item.timeline || []).map(t => t.text), ...(item.fragments || []).map(f => `${f.title} ${f.text}`),
@@ -199,9 +259,43 @@ function register(page, items, state) {
 
 const fresh = () => ({ query: '', filter: '', selected: null, offset: 0 });
 
+function editChoice(site, action, fragmentIndex) {
+  if (action === 'deleteSurveyOutcome') {
+    return {
+      operation: action, input: { bodyId: site.bodyId, reportId: site.baselineReportId, confirmDeletion: true },
+      deleting: true, verb: 'Delete', name: 'survey outcome',
+      scope: `Clear the current biosphere assessment for ${location(site)} in ${site.systemName}? This removes the world from the field guide. A fresh initial survey in its planetary dossier will set a new assessment for future comparisons.`,
+    };
+  }
+  const input = { siteKey: site.siteKey, action, confirmDeletion: true };
+  const deleting = action.startsWith('delete');
+  const verb = deleting ? 'Delete' : 'Regenerate';
+  const world = location(site);
+  const target = action.slice(verb.length);
+  let name, scope, focus = `[data-sci-block="${target}"]`;
+  if (target === 'Fragment') {
+    const fragment = site.fragments[fragmentIndex];
+    input.fragmentId = fragment.fragmentId;
+    name = 'fragment';
+    scope = deleting
+      ? `Permanently remove “${fragment.title}” from ${world}? Sync cannot recover it. Regenerate instead if you want a different fragment.`
+      : `Replace “${fragment.title}” on ${world} with a new fragment for the same discovery?`;
+    if (!deleting) focus = `[data-sci-entry="${fragmentIndex}"]`;
+  } else if (target === 'CivilisationLore') {
+    input.civilisationKey = site.civilisationKey;
+    name = 'shared history';
+    scope = `${verb} the shared history of ${site.civilisation} across all its sites? Site descriptions and fragments stay intact.`;
+  } else {
+    name = site.kind === 'ruin' ? 'site appearance' : 'construct notes';
+    scope = `${verb} the ${name} for ${site.kind === 'construct' ? summary(site) + ' on ' : ''}${world}? This affects only this site. Discovery history and fragments stay intact.`;
+    if (site.kind === 'construct') scope += ' This includes the expedition designation and physical description.';
+  }
+  return { input, deleting, verb, name, scope, focus };
+}
+
 export function createScienceView({ request, onOpenSection, onOpenDossier, onOpenSystem }) {
   let root, page, key, campaign, data, state, items, index, current, listeners;
-  let version = 0;
+  let version = 0, saving = false, pending = null, cleared = null;
   const memory = new Map();
   const find = selector => root?.querySelector(selector);
 
@@ -224,18 +318,29 @@ export function createScienceView({ request, onOpenSection, onOpenDossier, onOpe
       </div>` : '');
     const reader = find('[data-sci-detail]');
     reader.hidden = !current;
-    reader.innerHTML = current ? detail(page, current, items) : '';
+    reader.innerHTML = current ? detail(page, current, items, data) : '';
     if (focus && current) reader.querySelector('h2').focus();
   }
 
-  function draw() {
+  function draw(result, keepSelection = false) {
+    data = { ...result };
+    for (const { key } of Object.values(registers)) data[key] = [...(result[key] || [])].sort(chronological);
     items = data[registers[page].key];
+    index = items.map((item, i) => ({ i, item, text: searchText(item) }));
+    if (keepSelection) {
+      const updated = index.find(entry => identity(entry.item) === state.selected);
+      if (updated && !updated.text.includes(state.query.trim().toLocaleLowerCase())) state.query = '';
+      if (updated && stage(updated.item) !== state.filter) state.filter = '';
+    }
     const note = data.syncRequired
       ? '<p class="sci-caution" role="status">Save in Aurora and select Sync to start tracking scientific discoveries for this campaign.</p>' : '';
     root.innerHTML = `<div class="group-overview group-overview-science sci-${page}">
-      ${note}${page === 'science' ? headline(data) : ''}${register(page, items, state)}
+      ${note}${page === 'science' ? headline(data) : ''}
+      ${cleared ? `<section class="widget sci-line"><p role="status">Survey outcome deleted for ${e(location(cleared))}. You can generate a fresh initial survey.</p>
+        <button type="button" class="button" data-sci-cleared>Open planetary dossier</button></section>` : ''}
+      ${register(page, items, state)}
+      <dialog data-sci-dialog aria-labelledby="sci-confirm-title"></dialog>
     </div>`;
-    index = items.map((item, i) => ({ i, item, text: searchText(item) }));
     if (items.length) showPage();
   }
 
@@ -245,19 +350,65 @@ export function createScienceView({ request, onOpenSection, onOpenDossier, onOpe
     try {
       const result = await request('science', {});
       if (token !== version) return;
-      data = { ...result };
-      for (const { key } of Object.values(registers)) data[key] = [...(result[key] || [])].sort(chronological);
-      draw();
+      draw(result);
+      if (cleared) find('[data-sci-cleared]')?.focus();
     } catch (error) {
       if (token !== version) return;
       const message = error?.message?.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
       root.innerHTML = `<section class="widget sci-blank" role="alert">
+        ${cleared ? '<p>The survey outcome was deleted. The field guide could not refresh.</p>' : ''}
         <p>${e(message || 'The Archive could not read the science records.')}</p>
         <button type="button" class="button" data-sci-retry>Try again</button></section>`;
     }
   }
 
+  function confirmEdit(action, fragmentIndex) {
+    pending = editChoice(current, action, fragmentIndex);
+    const { name, scope, verb, deleting } = pending;
+    const dialog = find('[data-sci-dialog]');
+    dialog.innerHTML = `<header class="dialog-header"><h2 id="sci-confirm-title">${verb} ${name}?</h2></header>
+      <div class="dialog-content"><p>${e(scope)}</p><p>Aurora, saved reports and artwork stay unchanged.</p></div>
+      <footer class="dialog-actions">
+        <button type="button" class="button" data-sci-cancel autofocus>Cancel</button>
+        <button type="button" class="button ${deleting ? 'sci-delete' : 'button-primary'}" data-sci-confirm>${verb} ${name}</button>
+      </footer>`;
+    dialog.showModal();
+  }
+
+  async function update({ input, focus, operation = 'updateScience' }) {
+    const token = version;
+    const register = find('.sci-register');
+    register.inert = saving = true;
+    try {
+      const result = await request(operation, input);
+      if (token !== version) return;
+      if (operation === 'deleteSurveyOutcome') {
+        cleared = { bodyId: input.bodyId, systemId: current.systemId, bodyName: current.bodyName };
+        saving = false;
+        return load();
+      }
+      draw(result, true);
+      (find(focus) || find('.sci-reader h2'))?.focus();
+    } catch (error) {
+      if (token !== version) return;
+      register.inert = false;
+      const message = error?.message?.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
+      const dialog = find('[data-sci-dialog]');
+      dialog.innerHTML = `<header class="dialog-header"><h2 id="sci-confirm-title">Could not save changes</h2></header>
+        <div class="dialog-content" role="alert">${e(message || 'Try again after Sync.')}</div>
+        <footer class="dialog-actions"><button type="button" class="button" data-sci-cancel autofocus>Close</button></footer>`;
+      dialog.showModal();
+    } finally {
+      if (token === version) saving = false;
+    }
+  }
+
   function applyFilter(event) {
+    if (event.target.matches('[data-sci-civilisation]')) {
+      const apply = find('[data-sci-assign]');
+      apply.disabled = event.target.value === (current.assigned ? current.civilisationKey : '');
+      return;
+    }
     if (event.target.matches('[data-sci-search]')) state.query = event.target.value;
     else if (event.target.matches('[data-sci-filter]')) state.filter = event.target.value;
     else return;
@@ -268,9 +419,24 @@ export function createScienceView({ request, onOpenSection, onOpenDossier, onOpe
 
   function click(event) {
     const button = event.target.closest('button');
-    if (!button) return;
+    if (!button || saving) return;
     const d = button.dataset;
+    if (d.sciAssign != null || d.sciRestore != null) {
+      const civilisationKey = d.sciRestore != null ? '' : find('[data-sci-civilisation]').value;
+      return update({ input: { siteKey: current.siteKey, action: 'assign', civilisationKey }, focus: '[data-sci-civilisation]' });
+    }
+    if (d.sciEdit) return confirmEdit(d.sciEdit, d.sciFragment);
+    if (d.sciCancel != null || d.sciConfirm != null) {
+      const dialog = find('[data-sci-dialog]');
+      if (!dialog.open) return;
+      const choice = pending;
+      pending = null;
+      dialog.close();
+      if (choice && d.sciConfirm != null) return update(choice);
+      return;
+    }
     if (d.sciRetry != null) return void load();
+    if (d.sciCleared != null && cleared) return onOpenDossier(cleared.systemId, cleared.bodyId, null);
     if (d.groupPage) return onOpenSection(d.groupPage);
     if (d.sciDossier != null) return onOpenDossier(current.systemId, current.bodyId, current.reportId ?? null);
     if (d.sciSystem != null) return onOpenSystem(current.systemId, current.bodyId);
@@ -300,6 +466,9 @@ export function createScienceView({ request, onOpenSection, onOpenDossier, onOpe
   function unmount() {
     listeners?.abort();
     version++;
+    saving = false;
+    pending = null;
+    cleared = null;
     root = key = data = items = index = current = null;
   }
 

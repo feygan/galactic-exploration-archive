@@ -1,6 +1,6 @@
 """Persistent fictional archaeology, keyed to the evidence released by Sync.
 
-Only sync_science creates the master. Reports and plates consume the small,
+Only science_history edits the master. Reports and plates consume the small,
 stage-limited records returned by body_science. Nothing in this module asks
 Aurora for data or makes a discovery roll.
 """
@@ -288,8 +288,18 @@ ACTIVATION_FINDS = (
 )
 
 
+def fragment_stage(item, kind):
+    """Infer the original pool for finds written before their stage was saved."""
+    pair = (item["title"], item["text"])
+    if kind == "construct":
+        return "active" if pair in ACTIVATION_FINDS else "dormant"
+    if pair in FAREWELLS:
+        return "completed"
+    return "identified" if pair in TEXTS else "discovered"
+
+
 def fragment(seed, kind, stage, seen=()):
-    """Only the history writer calls this, after a successful one-off draw."""
+    """Write a find from a successful draw, or replace an existing find."""
     if kind == "construct":
         pool = ACTIVATION_FINDS if stage == "active" else EXCAVATION_FINDS
     elif stage == "completed":
@@ -310,12 +320,17 @@ def fragment(seed, kind, stage, seen=()):
                                     "a repair more elaborate than the piece itself", "a row of marks too fine to read unaided",
                                     "a second, much older pattern under the first"))
         title = "Small finds register"
-        text = f"Item {len(seen) + 1}. A {material} {shape} with {sign}."
+        number = len(seen) + 1
+        text = f"Item {number}. A {material} {shape} with {sign}."
+        while text in seen:
+            number += 1
+            text = f"Item {number}. A {material} {shape} with {sign}."
     return {"title": title, "text": text}
 
 
 def _lore(*parts):
-    return "Archive lore · " + " ".join(part for part in parts if part)
+    text = " ".join(part for part in parts if part)
+    return "Archive lore · " + text if text else ""
 
 
 def _fragments(site):
@@ -325,7 +340,7 @@ def _fragments(site):
 
 
 def _ruin_notes(site):
-    appearance = site["appearance"]
+    appearance = site.get("appearance", "")
     # The saved appearance, not the seed or the current size of the catalogue,
     # determines the matching hypotheses in subsequent editions.
     daily, reach, decline = next((s[1:] for s in STUDIES if appearance.startswith(s[0])), ("", "", ""))
@@ -338,7 +353,8 @@ def _ruin_notes(site):
         account = " ".join(lore[key] for key in keys if lore.get(key))
         if not account:
             return _lore(question)
-        return _lore(question).rstrip() + f"\n{site['civilisation']} · {heading}\n{account}"
+        history = f"{site['civilisation']} · {heading}\n{account}"
+        return _lore(question + "\n" + history) if question else _lore(history)
 
     connection = ""
     if others and lore:
@@ -393,11 +409,15 @@ def _research(construct):
 
 def construct_response(site):
     """The register can show the same event as the published dossier."""
-    return f"{_activation(site['lore'])} {_research(site)}".strip() if site["stage"] == "active" else ""
+    if site["stage"] != "active" or not site.get("lore"):
+        return ""
+    return f"{_activation(site['lore'])} {_research(site)}".strip()
 
 
 def _construct_notes(site, construct, observations):
-    lore = site["lore"]
+    lore = site.get("lore")
+    if not lore:
+        return {"3. Excavation Notes": list(_fragments(site))}
     active = site["stage"] == "active" and (
         construct.get("active") is True or construct.get("active") is None and construct.get("status") == "active"
     )
@@ -429,7 +449,7 @@ def _append_notes(section, notes):
     for text in section["paragraphs"]:
         if text in notes:
             paragraphs.extend(pending)
-            pending = notes[text]
+            pending = [line for line in notes[text] if line]
         paragraphs.append(text)
     section["paragraphs"] = paragraphs + pending
 
@@ -461,16 +481,19 @@ def art_direction(science_context, kind=None, construct_id=None):
         for site in science_context.get("ruins", []):
             if not site.get("present") and site.get("stage") != "completed":
                 continue
-            if site["stage"] == "completed":
-                details.append("Reconstruct the site as it appeared before recovery.")
-            details.append(site["appearance"])
+            if site.get("appearance"):
+                if site["stage"] == "completed":
+                    details.append("Reconstruct the site as it appeared before recovery.")
+                details.append(site["appearance"])
             if site.get("civilisation") and site["stage"] != "discovered":
                 details.append(site.get("lore", {}).get("motif", ""))
     if kind in (None, "construct", "xenotechnology"):
         for site in science_context.get("constructs", []):
             if not site.get("present") or (construct_id is not None and site["constructId"] != construct_id):
                 continue
-            lore = site["lore"]
+            lore = site.get("lore")
+            if not lore:
+                continue
             details.append(lore["form"])
             if site["stage"] == "active":
                 details.append(_activation(lore))

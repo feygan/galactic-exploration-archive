@@ -103,12 +103,17 @@ function postings(profile) {
 
 function origins(profile) {
   const origin = profile.origin;
+  const editable = profile.status === 'active' && (origin?.source === 'archive-lore' || profile.originDeleted);
   return facts([
-    ['Homeworld · Archive lore', origin?.world ?? 'Unavailable'],
+    ['Homeworld · Archive lore', origin?.world ?? (profile.originDeleted ? 'Deleted' : 'Unavailable')],
     ['Graduation world', profile.graduationWorld ?? 'Unavailable'],
     ['Academy', profile.education],
     ['Aurora origin record', profile.homeworld === profile.graduationWorld ? '' : profile.homeworld],
-  ]) + (origin?.biography ? '<p class="commander-muted">' + escape(origin.biography) + '</p>' : '');
+  ]) + (origin?.biography ? '<p class="commander-muted">' + escape(origin.biography) + '</p>' : '')
+    + (editable ? '<div class="commander-actions">'
+      + button('regenerate-origin', 'Regenerate origin', 'refresh')
+      + (origin ? button('delete-origin', 'Delete origin', 'close', '', 'button-text') : '')
+      + '</div><dialog data-origin-dialog aria-labelledby="origin-title"></dialog>' : '');
 }
 
 function traits(profile) {
@@ -300,6 +305,47 @@ export function createCommandersView({
     else void load(revealCommander);
   }
 
+  function confirmOrigin(action) {
+    const dialog = detail.querySelector('[data-origin-dialog]');
+    if (!dialog || dialog.open || profile?.commanderId !== selected) return;
+    const token = profileSequence;
+    const commanderId = selected;
+    const deleting = action === 'delete';
+    const label = deleting ? 'Delete origin' : 'Regenerate origin';
+    const description = deleting
+      ? 'Remove the generated homeworld and backstory. They will stay deleted through Sync until you regenerate them.'
+      : 'Write a new backstory and choose a different eligible inhabited world if one is available.';
+    dialog.innerHTML = '<header class="dialog-header"><h2 id="origin-title">' + label + '?</h2></header>'
+      + '<div class="dialog-content"><p><strong>' + escape(profile.name) + '</strong></p><p>' + description + '</p>'
+      + '<p>Aurora, service records, saved reports and artwork stay unchanged.</p><p hidden role="alert"></p></div>'
+      + '<footer class="dialog-actions"><button type="button" class="button" autofocus>Cancel</button>'
+      + '<button type="button" class="button" data-origin-confirm>' + label + '</button></footer>';
+    const cancel = dialog.querySelector('[autofocus]');
+    const submit = dialog.querySelector('[data-origin-confirm]');
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+    submit.onclick = async () => {
+      if (!dialog.open || submit.disabled || token !== profileSequence) return;
+      cancel.disabled = submit.disabled = true;
+      try {
+        const result = await request('updateCommanderOrigin', { commanderId, action, confirmDeletion: true });
+        if (token !== profileSequence) return;
+        dialog.close();
+        profile = result.commander;
+        detail.innerHTML = commanderCard(result);
+        detail.querySelector('[data-commanders-action="regenerate-origin"]')?.focus();
+      } catch (error) {
+        if (token !== profileSequence) return;
+        const alert = dialog.querySelector('[role="alert"]');
+        alert.textContent = error?.message || 'Could not save this origin.';
+        alert.hidden = false;
+        cancel.disabled = submit.disabled = false;
+        cancel.focus();
+      }
+    };
+    dialog.showModal();
+  }
+
   function click(event) {
     const next = event.target.closest('[data-commanders-section]')?.dataset.commandersSection;
     if (next) {
@@ -316,6 +362,8 @@ export function createCommandersView({
       case 'retry-directory': void load(); break;
       case 'report': onOpenReport?.(selected); break;
       case 'artwork': onOpenArtwork?.('commander', selected); break;
+      case 'regenerate-origin': confirmOrigin('regenerate'); break;
+      case 'delete-origin': confirmOrigin('delete'); break;
       case 'posting': {
         const link = postings(profile)[Number(control.dataset.linkIndex)];
         if (link) onOpenPosting?.(link);

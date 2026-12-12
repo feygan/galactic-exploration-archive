@@ -581,6 +581,18 @@ def create_milestone(conn, record, request):
     """, (uuid4().hex, title.strip(), description.strip(), snapshot["gameDate"], utc_now(), snapshot_id, system_id, system_name))
 
 
+def delete_milestone(conn, record, request):
+    """Player notes have a dedicated table. Neither maps nor discoveries live there."""
+    if request.get("confirmDeletion") is not True:
+        raise ArchiveError("deletion_confirmation_required", "Confirm deletion of the player milestone.")
+    key = request.get("milestoneId")
+    if (not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{32}", key)
+            or not table_exists(conn, "historical_milestones")
+            or conn.execute("DELETE FROM historical_milestones WHERE id = ?", (key,)).rowcount != 1):
+        raise ArchiveError("selection_invalid", "Select an existing player milestone.")
+    return {"removed": True}
+
+
 def journal_records(events):
     for event in events:
         if event["journal"]:

@@ -3,8 +3,9 @@
 from datetime import date
 from hashlib import sha256
 from math import log1p
+from secrets import choice, token_hex
 
-from source import finite_number
+from source import ArchiveError, finite_number
 
 
 UPBRINGING = {
@@ -96,7 +97,7 @@ def possible_origins(campaign, colonies, observations, person):
         yield colony, (1 + log1p(colony["populationMillions"])) * factor, chronology
 
 
-def choose_origin(campaign, candidates, person):
+def choose_origin(campaign, candidates, person, *, salt=""):
     choices = list(candidates)
     if not choices:
         return None
@@ -104,7 +105,7 @@ def choose_origin(campaign, candidates, person):
         campaign.get("gameId"), campaign.get("identity", {}).get("raceId"), person["commanderId"],
         person["name"], person["branch"], person.get("educationColonyId"),
     ))
-    draw = int.from_bytes(sha256(seed.encode("utf-8")).digest()[:8], "big") / (1 << 64)
+    draw = int.from_bytes(sha256((seed + salt).encode("utf-8")).digest()[:8], "big") / (1 << 64)
     draw *= sum(weight for _, weight, _ in choices)
     for colony, weight, chronology in choices:
         draw -= weight
@@ -149,10 +150,16 @@ def same_person(profile, person, prior):
     )
 
 
-def biography(person, home):
+def biography(person, home, variant=0):
     childhood = home["chronology"] == "inhabited-in-childhood"
     name, world = person["name"], home["world"]
-    lines = [f"{name} grew up on {world}." if childhood else f"{name} calls {world} home."]
+    opening = f"{name} grew up on {world}." if childhood else f"{name} calls {world} home."
+    lines = [(
+        opening,
+        f"When asked about home, {name} remembers the view from the last bend in the road on {world}.",
+        f"A battered street map of {world} has followed {name} from posting to posting.",
+        f"{name} keeps the clocks at home set to local time on {world}.",
+    )[variant]]
     if childhood and (detail := home.get("upbringing")):
         lines.append(detail)
     world, school = person.get("graduationWorld"), person.get("education")
@@ -172,6 +179,52 @@ def biography(person, home):
     return " ".join(lines)
 
 
+def _world_key(body_id):
+    return sha256(str(body_id).encode()).hexdigest()
+
+
+def update_origin(record, request):
+    """Change one active commander's local background, leaving the service record intact."""
+    if request.get("confirmDeletion") is not True:
+        raise ArchiveError("deletion_confirmation_required", "Confirm the change to this commander's origin.")
+    action = request.get("action")
+    if action not in ("delete", "regenerate"):
+        raise ArchiveError("input_invalid", "Choose Delete origin or Regenerate origin.")
+    commander_id = request.get("commanderId")
+    campaign = record["campaign"]
+    key = str(commander_id)
+    person = campaign.get("commanderDirectory", {}).get("records", {}).get(key)
+    lore = record.get("commanderOrigins", {})
+    profile = lore.get("people", {}).get(key)
+    if (type(commander_id) is not int or not 0 < commander_id <= 2**53 - 1 or not person
+            or person.get("status") != "active" or not profile or not same_person(profile, person, None)):
+        raise ArchiveError("selection_invalid", "Choose an active commander with an Archive origin.")
+
+    current = profile.get("home")
+    if current and current.get("source") != "archive-lore":
+        raise ArchiveError("selection_invalid", "Only Archive origins can be changed.")
+    previous = _world_key(current["bodyId"]) if current else profile.get("deletedOrigin")
+    if action == "delete":
+        if not current:
+            raise ArchiveError("selection_invalid", "This commander's origin is no longer available.")
+        profile["deletedOrigin"] = previous
+        profile.pop("home")
+        person.pop("origin", None)
+        person["originDeleted"] = True
+        return
+
+    candidates = list(possible_origins(campaign, inhabited_colonies(campaign), lore["inhabited"], person))
+    alternatives = [candidate for candidate in candidates if _world_key(candidate[0]["bodyId"]) != previous]
+    home = choose_origin(campaign, alternatives or candidates, person, salt=token_hex(16))
+    if not home:
+        raise ArchiveError("selection_invalid", "No inhabited world fits this commander's service history.")
+    variant = choice([option for option in (1, 2, 3) if option != profile.get("variant")])
+    profile.pop("deletedOrigin", None)
+    profile.update(home=home, variant=variant)
+    person.pop("originDeleted", None)
+    person["origin"] = home | {"biography": biography(person, home, variant)}
+
+
 def synchronise(record, campaign, previous=None):
     """Carry origins across Sync and backfill newly imported personnel."""
     people = campaign.get("commanderDirectory", {}).get("records", {})
@@ -186,13 +239,18 @@ def synchronise(record, campaign, previous=None):
     for key, person in people.items():
         profile = lore["people"].get(key)
         if profile and same_person(profile, person, previous_people.get(key)):
-            home = profile["home"]
             profile["identity"].update({field: value for field, value in identity(person).items() if value is not None})
+            if profile.get("deletedOrigin"):
+                person.pop("origin", None)
+                person["originDeleted"] = True
+                continue
+            home = profile["home"]
         else:
             home = choose_origin(campaign, possible_origins(campaign, sites, lore["inhabited"], person), person)
             if not home:
                 if profile:
                     lore["people"].pop(key)
                 continue
-            lore["people"][key] = {"identity": identity(person), "home": home}
-        person["origin"] = home | {"biography": biography(person, home)}
+            profile = lore["people"][key] = {"identity": identity(person), "home": home}
+        person.pop("originDeleted", None)
+        person["origin"] = home | {"biography": biography(person, home, profile.get("variant", 0))}

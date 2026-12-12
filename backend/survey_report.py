@@ -212,6 +212,21 @@ def visible_ruins(body):
         return {key: value for key, value in body["ruins"].items() if key != "civilisationId"}
 
 
+def apply_attribution(observations, site):
+    """Apply the player's local attribution to this edition, leaving the synced body untouched."""
+    if not site.get("assigned") or not site.get("civilisation"):
+        return
+    observations["archiveAttribution"] = site["civilisation"]
+    if observations.get("ruins"):
+        ruin = dict(observations["ruins"])
+        for key in ("civilisation", "knownCivilisation", "civilisationTechLevel", "techLevel"):
+            ruin.pop(key, None)
+        ruin["civilisation"] = site["civilisation"]
+        if site.get("civilisationTechLevel") is not None:
+            ruin["civilisationTechLevel"] = site["civilisationTechLevel"]
+        observations["ruins"] = ruin
+
+
 def section(title, kind, *paragraphs):
     return {"title": title, "kind": kind, "paragraphs": [p for p in paragraphs if p]}
 
@@ -309,7 +324,13 @@ def changes_since(previous, current):
             result.append(f"Remaining archaeological recovery sites changed from {before:,} to {after:,}.")
         if new.get("description") != old.get("description"):
             result.append(f"The ruin classification is now {new.get('description') or 'unconfirmed'}.")
-    if new:
+    attribution = current.get("archiveAttribution")
+    if attribution != previous.get("archiveAttribution"):
+        if attribution:
+            result.append(f"The Archive now attributes this site to {attribution}.")
+        else:
+            result.append("The Archive has returned to the original identification of this site.")
+    elif new and not attribution:
         old = old if isinstance(old, dict) else {}
         if new.get("civilisation") and old.get("civilisation") != new["civilisation"]:
             result.append(f"The builders are now identified as {new['civilisation']}.")
@@ -512,7 +533,9 @@ def archaeology_section(observations, previous_observations, mode):
         tier = TECHNOLOGY[tier - 1]
     tier = clean_text(tier)
     current = f"The archive records the site as {ruin['description']}."
-    if civilisation:
+    if observations.get("archiveAttribution"):
+        current += f" The Archive attributes this settlement to {civilisation}."
+    elif civilisation:
         current += f" The known civilisation is {civilisation}."
     if count is not None:
         current += f" Remaining recovery sites recorded   {count:,}."
@@ -590,6 +613,7 @@ def prepare_survey(*, campaign, body, star, system, mode="initial", previous=Non
     observations = observations_for(body, star, system, campaign.get("colonies"), companions)
     sites = (science_context or {}).get("ruins") or []
     site = sites[0] if sites else {}
+    apply_attribution(observations, site)
     if site.get("stage") == "completed" and not observations["ruins"]:
         observations["recoveryCompleted"] = True
     host = clean_text(star.get("name")) or "Host star unrecorded"
