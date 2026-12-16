@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.29.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.30.0 interface.
 
 ## Contents
 
@@ -61,6 +61,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Illustrate a discovery](#illustrate-a-discovery)
 - [Xenology](#xenology)
   - [Read a dossier](#read-a-dossier)
+  - [Assess an unidentified contact](#assess-an-unidentified-contact)
   - [Correct a classification](#correct-a-classification)
   - [Build a shared history](#build-a-shared-history)
   - [Create Xenology reports and artwork](#create-xenology-reports-and-artwork)
@@ -442,6 +443,31 @@ Save in Aurora and run **Sync** in the Archive. Open **Xenology → Overview** t
 Open **Intelligence** for what your civilisation has learnt. The contents depend on the save and the subject. Look for contact and communication details, diplomatic standing, agreements, sightings, observed colonies, classes and ships, and known physiology. Follow **Relationships** to the species itself. Knowing a portrait does not imply that your scientists have established its biology. Open **History** to trace observations and changes to the dossier.
 
 The reader uses the records available in Aurora 3.3.1. Unknowns can remain blank, estimates are labelled and older information can become outdated. A proposed feature in the Aurora 3.4 notes is insufficient evidence for a contact, casualty figure or battle location.
+
+### Assess an unidentified contact
+
+Save in Aurora, run **Sync** and open **Xenology**. Select a contact and look under **Intelligence → Intelligence assessment**. The main classification remains at the top of the dossier. The assessment gives you the best current explanation and tells you where the evidence falls short. To review suggestions across the register, choose **Tentative identifications** in the filter.
+
+| Assessment | How to read it |
+| --- | --- |
+| **Unidentified** | No distinctive clue, or the leading explanations are tied. Look under **Other possibilities** for competing candidates. |
+| **Suspected** | One distinctive clue suggests a type. Contradictory evidence can also bring a stronger assessment back to this level. |
+| **Probable** | A separate observation supports the proposed identity. |
+| **Highly probable** | Several independent observations agree, with strong support beyond a name. The identification is still provisional. |
+| **Confirmed** | The revealed contact or species record establishes the classification. A lost colony needs a rediscovery record that matches a single settlement. |
+| **Player confirmed** | You chose a classification when creating an entry or reviewing one. GEA keeps your decision on Sync. |
+
+For example, a class designated *Hive Ship* can suggest Star Swarm. More ships with similar names add no extra weight. If Aurora also records communication as impossible, the assessment can rise to **Probable**. An independent observation of a living hull can raise it to **Highly probable**. At this point *Aliens #17* is still filed under **Unidentified**. You can keep investigating without changing any of its links.
+
+GEA looks for signs of Precursors, Star Swarm, Invaders, Rakhas, Aether Raiders and Ancients. It can compare a class group, observed signature and fastest recorded speed with other classes your civilisation has identified. It uses a match only when the comparable identified records agree. A ship may have changed hands. The readings alone cannot confirm its origin.
+
+A contact's reported actions, known technology, ground observations, settlement figures, sightings across different systems and nearby surveyed ruins or constructs can contribute. GEA checks for explicit descriptions in the visible game log that name a single contact. It can miss unfamiliar wording. Your diplomatic stance cannot establish who attacked first. Sharing a system with a ruin does not establish who built it. GEA also avoids guessing an ordinary civilisation's NPR starting level from current ships or colonies.
+
+**To accept a suggestion**, select **Review as** followed by the suggested identity. Inspect **Preview changes** before you confirm. You can choose a different identity through **Edit classification**. [Correct a classification](#correct-a-classification) explains what happens to links and how to restore Aurora's identification.
+
+**To keep the evidence on file**, open **Reports & artwork** and choose **Intelligence assessment**. Save an edition now and another after the next discovery. Each edition retains the judgement made at the time. **History** records changes in confidence or proposed identity. Repeating Sync with the same observations adds no extra confidence.
+
+Assessment works locally without an API key. Generated lore, your notes and earlier assessments carry no weight in future identifications. Choosing OpenAI to write a report is a separate action.
 
 ### Correct a classification
 

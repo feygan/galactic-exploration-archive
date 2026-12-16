@@ -208,6 +208,15 @@ button.xe-photo:hover { border-color: var(--xe-ink); }
 .xe-facts .xe-amber { color: var(--amber); }
 .xe-facts .xe-actions { gap: 4px; }
 .xe-facts .button { font-size: 12px; min-height: 27px; color: var(--xe-ink); padding: 2px 5px; }
+.xe-assessment { border-color: var(--xe-rim); }
+.xe-assessment .xe-tag { margin-left: 6px; font-size: 13px; font-weight: 560; }
+.xe-assessment ul { margin: 0; padding-inline-start: 16px; }
+.xe-assessment li + li { margin-top: 4px; }
+.xe-assessment .xe-line { border-top: 1px solid var(--line-soft); padding: 8px 13px; }
+.xe-assessment .xe-line small { flex: 1 1 15rem; }
+.xe-assessment .button { font-size: 13px; min-height: 33px; }
+.xe-tentative { border-left: 3px solid var(--amber); }
+.xe-tentative .xe-tag { color: #ffcd8e; background: #30282a; border-color: #775947; }
 .xe-pair { justify-content: flex-start; padding-block: 3px; border-bottom: 1px solid var(--line); }
 .xe-pair .button:first-child { text-align: left; color: var(--xe-ink); }
 .xe-pair .button:last-child { margin-left: auto; }

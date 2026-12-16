@@ -9,6 +9,7 @@ from collections import defaultdict
 import re
 
 from source import clean_text, finite_number, game_day
+from xeno_assessment import activity
 
 
 SPECIAL = {1: "precursor", 2: "swarm", 3: "invader", 4: "rakhas", 5: "raider", 6: "ancient"}
@@ -518,6 +519,8 @@ class _Observer:
             for alias in set(pattern.findall(text.casefold())):
                 if len(names[alias]) == 1:
                     _event(names[alias][0], event.get("gameDate"), text)
+        if pattern:
+            self._activities(names, pattern)
         # A new-race event has no reliable foreign key. Never guess between
         # several simultaneous contacts or use the latest sighting as the first.
         for when, systems in locations.items():
@@ -525,6 +528,30 @@ class _Observer:
                 sid = next(iter(systems))
                 _fact(first_seen[when][0], "Identity and contact", "First contact system", self.systems[sid],
                       "Suspected", systemId=sid)
+
+    def _activities(self, names, pattern):
+        # Some ordinary event summaries omit the participants. Read only
+        # eligible player log lines, retain just a dated, attributed action.
+        activities = {}
+        possible = re.compile(r"\b(?:aether|tomb|bio[- ]?energy|raided|attacked|opened fire|fired on|boarded)\b", re.I)
+        fields = "SMOnly Time SystemID EventType MessageText"
+        for row in self._rows("FCT_GameLog", "RaceID", fields,
+                              condition="x.SMOnly=0 AND x.EventType>=0 AND length(x.MessageText) BETWEEN 1 AND 800"):
+            text = clean_text(row["MessageText"])
+            if (row["SystemID"] and row["SystemID"] not in self.systems) or not possible.search(text):
+                continue
+            day = self._day(row["Time"])
+            if not day:
+                continue
+            aliases = set(pattern.findall(text.casefold()))
+            if len(aliases) != 1:
+                continue
+            alias = next(iter(aliases))
+            if len(names[alias]) == 1 and (action := activity(text, alias)):
+                key = (names[alias][0]["id"], action)
+                activities[key] = max(day, activities.get(key, ""))
+        for (key, action), day in sorted(activities.items()):
+            _fact(self.entries[key], "Encounter evidence", action, day)
 
     def read(self):
         self._races()

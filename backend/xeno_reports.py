@@ -170,10 +170,15 @@ def _read(conn, record, scope, entry, request):
 
 def _snapshot(entry):
     # Keep the player-facing evidence and lore, never image data or file paths.
-    return {key: entry[key] for key in (
-        "id", "kind", "name", "classification", "classificationLabel", "automatic", "assigned", "customLabel",
+    evidence = {key: entry[key] for key in (
+        "id", "kind", "name", "classification", "classificationLabel", "automatic", "assigned", "manual", "customLabel",
         "sections", "timeline", "lore", "stale", "version", "related",
     ) if key in entry}
+    if assessment := entry.get("assessment"):
+        evidence["assessment"] = {key: assessment[key] for key in (
+            "status", "candidate", "label", "reasons", "limits", "alternatives",
+        ) if key in assessment}
+    return evidence
 
 
 def _prepare_report(conn, record, scope, entry, operation, request):

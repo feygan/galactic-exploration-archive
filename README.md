@@ -6,14 +6,20 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.29.0**
+**Current release · v2.30.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.29.0/GalacticExplorationArchive-v2.29.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.29.0/GalacticExplorationArchive-v2.29.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.30.0/GalacticExplorationArchive-v2.30.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.30.0/GalacticExplorationArchive-v2.30.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.30.0
+
+What do you actually know about **Aliens #17**? Open **Xenology → Intelligence** for a proposed identity, the observations behind it and any competing explanations. Use **Tentative identifications** to find leads. Review a suggestion before changing its classification, or leave it open and watch the assessment develop on Sync.
+
+Save an **Intelligence assessment** report to preserve the judgement your analysts made that day. The assessment runs locally, even with hosted generation switched off. [Assess an unidentified contact](USER-GUIDE.md#assess-an-unidentified-contact)
 
 ## New in v2.29.0
 

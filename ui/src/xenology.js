@@ -17,6 +17,8 @@ const pageSize = 8;
 const fresh = () => ({ group: 'overview', query: '', filter: '', offset: 0, selected: null, panel: 'intelligence' });
 const reviews = entry => Object.values(entry.lore || {}).filter(lore => lore.review).length;
 const needsReview = entry => Boolean(entry.conflict || reviews(entry));
+const tentative = entry => ['Suspected', 'Probable', 'Highly probable'].includes(entry.assessment?.status);
+const estimate = entry => [entry.assessment.status, entry.assessment.label].filter(Boolean).join(' · ');
 const type = (entry, data) => entry.classificationLabel || data.classes[entry.classification] || 'Unidentified';
 const groupFor = (entry, data) => entry.kind === 'species' ? 'species' :
   entry.kind === 'ruin' ? 'lost' : data.groups[entry.classification] || 'unidentified';
@@ -32,8 +34,14 @@ function date(value) {
 }
 
 // Index only visible descriptions. Internal IDs, file names and image data never participate in search.
+function assessmentText({ assessment }) {
+  if (!assessment?.status) return '';
+  return normalise([assessment.status, assessment.label, assessment.reasons,
+    assessment.limits, assessment.alternatives].flat().join(' '));
+}
+
 function searchText(entry, data) {
-  return normalise([label(entry, data), entry.conflict,
+  return normalise([label(entry, data), entry.conflict, assessmentText(entry),
     ...entry.sections.flatMap(({ title, rows }) => [title, ...rows.map(row => [row.label, row.value].join(' '))]),
     ...entry.timeline.map(row => row.text),
     ...Object.entries(entry.lore).map(([topic, lore]) => [topic, lore.text].join(' ')),
@@ -85,9 +93,10 @@ function shell(data, state) {
     <div class="xe-split">
       <section class="xe-directory" aria-label="Find a dossier">
         <label class="form-field"><span>Search ${groups[state.group][0].toLowerCase()}</span>
-          <input type="search" data-xe-query value="${e(state.query)}" placeholder="Name, evidence or lore"></label>
+          <input type="search" data-xe-query value="${e(state.query)}" placeholder="Search dossier contents"></label>
         <label class="form-field"><select aria-label="Filter entries" data-xe-filter>
-          ${[['', 'All entries'], ['review', 'Needs review'], ['assigned', 'Reclassified'], ['manual', 'Player entries'],
+          ${[['', 'All entries'], ['tentative', 'Tentative identifications'], ['review', 'Needs review'],
+            ['assigned', 'Reclassified'], ['manual', 'Player entries'],
             ...Object.entries(data.classes).filter(([key]) => entries.some(entry => entry.classification === key))]
             .map(([key, title]) => `<option value="${e(key)}" ${key === state.filter ? 'selected' : ''}>${e(title)}</option>`).join('')}
         </select></label>
@@ -101,11 +110,14 @@ function shell(data, state) {
 }
 
 function thumbnail(entry, data, selected) {
+  const status = entry.assessment?.status;
   return `<button type="button" class="xe-record" data-xe-act="select" data-xe-value="${e(entry.id)}"
     aria-pressed="${selected}">${portrait(entry, data, true)}
     <span><strong>${e(entry.name)}</strong><small>${e(type(entry, data))}</small>
+    ${tentative(entry) ? `<small class="xe-amber">${e(estimate(entry))}</small>` :
+      status && status !== 'Unidentified' ? `<small class="xe-aqua">${e(status)}</small>` : ''}
     ${needsReview(entry) ? '<small class="xe-amber">Needs review</small>' :
-      entry.assigned ? '<small class="xe-aqua">Reclassified</small>' :
+      entry.assigned && !status ? '<small class="xe-aqua">Reclassified</small>' :
         entry.stale ? '<small>Last known record</small>' : ''}</span>
     ${icon('chevron', 14)}
   </button>`;
@@ -145,10 +157,28 @@ function locationButtons(row) {
   </div>`;
 }
 
-function intelligence(entry, query) {
+function assessmentPanel(entry, data, needle) {
+  const assessment = entry.assessment;
+  if (!assessment?.status) return '';
+  const { candidate, reasons = [], limits = [], alternatives = [] } = assessment;
+  const provisional = tentative(entry);
+  const open = provisional || assessment.status === 'Unidentified' || (needle && assessmentText(entry).includes(needle));
+  const review = provisional && candidate && candidate !== entry.classification && Object.hasOwn(data.classes, candidate);
+  const row = (title, items) => !items.length ? '' : `<div><dt>${title}</dt><dd>${items.length === 1 ?
+    e(items[0]) : `<ul>${items.map(item => `<li>${e(item)}</li>`).join('')}</ul>`}</dd></div>`;
+  return `<details class="xe-facts xe-assessment${provisional ? ' xe-tentative' : ''}" ${open ? 'open' : ''}>
+    <summary>Intelligence assessment <span class="xe-tag">${e(estimate(entry))}</span></summary>
+    <dl>${row('Evidence', reasons)}${row('Limitations', limits)}${row('Other possibilities', alternatives)}</dl>
+    ${provisional ? `<div class="xe-line"><small>This assessment leaves the classification and links unchanged.</small>
+      ${review ? button('classify', 'Review as ' + data.classes[candidate], candidate, 'button-text', 'sliders') : ''}</div>` : ''}
+  </details>`;
+}
+
+function intelligence(entry, data, query) {
   const needle = normalise(query);
   const sections = entry.sections.filter(section => section.rows?.length);
   return `<div class="xe-stack">
+    ${assessmentPanel(entry, data, needle)}
     ${sections.length ? sections.map(({ title, rows }, index) => {
       const matched = needle && (normalise(title).includes(needle) ||
         rows.some(row => normalise(row.label + ' ' + row.value).includes(needle)));
@@ -161,7 +191,7 @@ function intelligence(entry, query) {
       </details>`;
     }).join('') : `<p class="field-note">${entry.manual ?
       'You created this dossier in GEA. Link existing records in Relationships or write a history in Lore.' :
-      'No intelligence is available yet. Save in Aurora and select Sync after further contact.'}</p>`}
+      'Save in Aurora and select Sync after further contact to update this dossier.'}</p>`}
     ${entry.kind === 'ruin' ? `<div class="xe-actions">${button('archaeology', 'Archaeology register', '', '', 'archaeology')}</div>` : ''}
     ${entry.links.length ? button('panel', `Explore relationships · ${entry.links.length}`, 'links', 'button-text', 'connection') : ''}
   </div>`;
@@ -220,8 +250,8 @@ function lore(entry, data) {
   </div>`;
 }
 
-function classificationFields(data, entry) {
-  const selected = entry?.classification || 'unknown';
+function classificationFields(data, entry, proposed) {
+  const selected = proposed || entry?.classification || 'unknown';
   return `<label class="form-field"><span>Classification in GEA</span>
     <select data-xe-class>${Object.entries(data.classes).map(([key, title]) =>
       `<option value="${e(key)}" ${key === selected ? 'selected' : ''}>${e(title)}</option>`).join('')}</select></label>
@@ -259,7 +289,7 @@ export function createXenologyView(deps) {
     }
     const panel = state.panel;
     const content = {
-      intelligence: () => intelligence(current, state.query), links: () => relationships(current, byId),
+      intelligence: () => intelligence(current, data, state.query), links: () => relationships(current, byId),
       lore: () => lore(current, data), history: () => history(current, count),
       reports: () => '<div data-xe-reports></div>',
     }[panel]();
@@ -276,6 +306,7 @@ export function createXenologyView(deps) {
     const rows = index.filter(({ entry, group, text }) => {
       if (state.group !== 'overview' && state.group !== group) return false;
       if (query && !text.includes(query)) return false;
+      if (state.filter === 'tentative') return tentative(entry);
       if (state.filter === 'review') return needsReview(entry);
       if (state.filter === 'assigned' || state.filter === 'manual') return entry[state.filter];
       return !state.filter || state.filter === entry.classification;
@@ -345,7 +376,7 @@ export function createXenologyView(deps) {
     const name = e(current.name);
     if (action === 'classify') {
       return dialog('Edit classification', `<p>${name} · ${e(type(current, data))}</p>` +
-        classificationFields(data, current) + '<p>Your classification takes priority after Sync. Review changes to the dossier and its relationships before saving.</p>',
+        classificationFields(data, current, value) + '<p>Your classification takes priority after Sync. Review changes to the dossier and its relationships before saving.</p>',
       (current.assigned ? button('restore', current.manual ? 'Restore original' : 'Restore Aurora') : '') +
         button('preview', 'Preview changes', '', 'button-primary'));
     }

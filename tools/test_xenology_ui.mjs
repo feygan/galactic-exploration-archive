@@ -22,6 +22,15 @@ const data = {
   groups: { minor: 'civilisations', species: 'species', swarm: 'special', custom: 'special' },
   providers: { openai: { available: true, textModel: 'test-model' } },
 };
+const contact = {
+  name: 'Aliens #17', id: 'race:17', kind: 'race', classification: 'unknown', automatic: 'unknown',
+  classificationLabel: 'Unidentified contact', version: 'original',
+  assessment: {
+    status: 'Highly probable', candidate: 'swarm', label: 'Star Swarm',
+    reasons: ['Translation is impossible.', 'Several classes use hive names.'],
+    limits: ['No known species.'], alternatives: ['Invaders'],
+  },
+};
 
 function fixture(catalogue = data, update = () => data) {
   const calls = [];
@@ -106,6 +115,95 @@ test('Xenology search covers all pages and is scoped to the selected campaign', 
   assert.equal(ui.slot('count').textContent, '1–8 of 14');
   await ui.mount({ entryId: 's11' });
   assert.match(ui.slot('detail').innerHTML, /Creature 11/);
+});
+
+test('An assessment keeps a contact in its register until the player previews and confirms the proposed identity', async () => {
+  const catalogue = { ...data, entries: [contact], classes: { ...data.classes, unknown: 'Unidentified contact' } };
+  const changed = { ...contact, assigned: true, classification: 'swarm', classificationLabel: 'Star Swarm',
+    version: 'assigned', assessment: { status: 'Player confirmed', candidate: 'swarm', label: 'Star Swarm',
+      reasons: ['You selected this classification.'] } };
+  const ui = fixture(catalogue, input => {
+    if (input.action === 'preview') return { token: 'reviewed', summary: ['Unidentified contact → Star Swarm'] };
+    if (input.action === 'assign') return { ...catalogue, entries: [changed] };
+    return catalogue;
+  });
+  await ui.mount();
+  ui.click('group', 'special');
+  assert.equal(ui.slot('count').textContent, 'No results');
+  ui.click('group', 'unidentified');
+  ui.change('filter', 'tentative');
+  const detail = ui.slot('detail');
+  const box = ui.slot('dialog');
+  assert.match(ui.slot('list').innerHTML, /Unidentified contact[\s\S]*Highly probable · Star Swarm/);
+  assert.match(detail.innerHTML, /Intelligence assessment[\s\S]*Highly probable · Star Swarm/);
+  assert.match(detail.innerHTML, /Evidence[\s\S]*impossible[\s\S]*hive names/);
+  assert.match(detail.innerHTML, /Limitations[\s\S]*No known species/);
+  assert.match(detail.innerHTML, /Other possibilities[\s\S]*Invaders/);
+  assert.match(detail.innerHTML, /data-xe-act="classify" data-xe-value="swarm"[^>]*>[\s\S]*Review as Star Swarm/);
+  ui.click('classify');
+  assert.match(box.innerHTML, /value="unknown" selected/);
+  ui.click('close');
+  ui.click('classify', 'swarm');
+  assert.match(box.innerHTML, /value="swarm" selected/);
+  assert.deepEqual(ui.calls, []);
+  ui.change('class', 'swarm');
+  await ui.click('preview');
+  assert.equal(ui.calls[0][1].action, 'preview');
+  assert.match(detail.innerHTML, /Highly probable/);
+  await ui.click('confirm');
+  assert.deepEqual(ui.calls[1][1], { action: 'assign', entryId: contact.id, version: 'original',
+    classification: 'swarm', customLabel: '', token: 'reviewed' });
+  assert.match(detail.innerHTML, /Player confirmed · Star Swarm/);
+  assert.doesNotMatch(detail.innerHTML, /Review as|Highly probable/);
+  ui.click('classify');
+  await ui.click('restore');
+  await ui.click('confirm');
+  assert.equal(ui.calls.at(-1)[1].action, 'restore');
+  assert.match(detail.innerHTML, /Highly probable · Star Swarm/);
+});
+
+test('The tentative filter covers all three grades and search includes visible assessment fields only', async () => {
+  const statuses = ['Unidentified', 'Suspected', 'Probable', 'Highly probable', 'Confirmed', 'Player confirmed'];
+  const entries = statuses.map((status, i) => ({
+    ...contact, id: 'race:' + (100 + i), name: 'Contact ' + i,
+    assessment: i === 0 ? { status, label: '', alternatives: ['Precursors', 'Ancients'] } :
+      { ...contact.assessment, status, candidate: 'internal-code' },
+  }));
+  const ui = fixture({ ...data, entries: [...entries, subject, species] });
+  await ui.mount();
+  assert.match(ui.root.innerHTML, /Tentative identifications/);
+  ui.change('filter', 'tentative');
+  assert.equal(ui.slot('count').textContent, '1–3 of 3');
+  assert.match(ui.slot('list').innerHTML, /Suspected[\s\S]*Probable[\s\S]*Highly probable/);
+  assert.doesNotMatch(ui.slot('detail').innerHTML, /Review as/);
+  for (const query of ['hive names', 'known species', 'Invaders', 'Star Swarm']) {
+    ui.change('query', query);
+    assert.equal(ui.slot('count').textContent, '1–3 of 3');
+  }
+  ui.change('query', 'internal-code');
+  assert.equal(ui.slot('count').textContent, 'No results');
+  ui.change('query', 'HIGHLY PROBABLE');
+  assert.equal(ui.slot('count').textContent, '1–1 of 1');
+  ui.click('clear');
+  ui.change('query', 'Ancients');
+  assert.equal(ui.slot('count').textContent, '1–1 of 1');
+  assert.match(ui.slot('detail').innerHTML, /Unidentified<\/span>[\s\S]*Precursors[\s\S]*Ancients/);
+  ui.change('query', 'player confirmed');
+  assert.equal(ui.slot('count').textContent, '1–1 of 1');
+  ui.change('query', 'Boreal');
+  assert.doesNotMatch(ui.slot('detail').innerHTML, /Intelligence assessment/);
+});
+
+test('Names and evidence in assessments are escaped while older contacts still open without an assessment', async () => {
+  const entry = { ...contact, assessment: { ...contact.assessment, label: '<script>',
+    reasons: ['<img>', 'A & B'], limits: ['<svg>'], alternatives: ['<i>'] } };
+  const ui = fixture({ ...data, entries: [entry, subject] });
+  await ui.mount();
+  const detail = ui.slot('detail');
+  assert.match(detail.innerHTML, /&lt;script&gt;[\s\S]*&lt;img&gt;[\s\S]*A &amp; B[\s\S]*&lt;svg&gt;[\s\S]*&lt;i&gt;/);
+  assert.doesNotMatch(detail.innerHTML + ui.slot('list').innerHTML, /<script>|<img>|<svg>|<i>/);
+  ui.click('select', subject.id);
+  assert.doesNotMatch(detail.innerHTML, /Intelligence assessment/);
 });
 
 test('Reclassification requires a current preview, cancellation is harmless and restore uses the same safeguards', async () => {

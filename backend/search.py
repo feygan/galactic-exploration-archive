@@ -234,6 +234,9 @@ def xenology_candidates(conn, record):
         lines.extend(row["text"] for row in item["timeline"])
         lines.extend(t for chapter, lore in item["lore"].items() for t in (chapter, lore["text"]))
         lines.extend(visible[i]["name"] for i in item["links"])
+        if assessment := item.get("assessment"):
+            lines.extend((assessment["status"], assessment["label"], *assessment["alternatives"],
+                          *assessment["reasons"], *assessment["limits"]))
         yield "xenology", Candidate(key, item["name"], item["classificationLabel"], tuple(lines),
                                     {"kind": "xenology", "entryId": key})
     if history.table_exists(conn, "xeno_reports"):

@@ -1,15 +1,18 @@
 """Exercise the desktop worker methods with a synthetic archive and no hosted traffic."""
 import json
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from PIL import Image
+from pypdf import PdfReader
 
 from archive import Archive
 from source import ArchiveError
 from test_archive import make_game_file
+import xeno_reports
 
 
 class XenologyReportsTest(unittest.TestCase):
@@ -65,6 +68,40 @@ class XenologyReportsTest(unittest.TestCase):
         self.assertEqual(original, json.loads(self.payload(report, "json")))
         self.app.sync({})
         self.assertTrue(self.app.xenoReports(self.key)["reports"][-1]["review"])
+
+    def test_report_freezes_the_assessment_at_issue_even_after_confirmation(self):
+        self.key = self.create("Aliens #17", "unknown")
+        with self.app.connect() as conn:
+            entry = xeno_reports._entry(conn, self.app.read_record(conn)[1], self.key)
+        assessment = {
+            "status": "Highly probable", "candidate": "swarm", "label": "Star Swarm",
+            "reasons": ["Three sightings in the Calyx system."], "limits": ["No direct exchange."],
+            "alternatives": [],
+        }
+        request = self.key | {"reportType": "Intelligence assessment", "provider": "local"}
+        with patch.object(xeno_reports, "_entry", return_value=entry | {
+            "assessment": assessment | {"privateNote": "HIDDEN FIELD"},
+        }):
+            first = self.app.saveXenoReport(request)["reports"][0]
+        saved = json.loads(self.payload(first, "json"))
+        self.assertEqual(assessment, saved["evidence"]["assessment"])
+        self.assertEqual("unknown", saved["evidence"]["classification"])
+        pdf = self.payload(first, "pdf")
+        text = " ".join(" ".join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages).split())
+        for wording in ("Highly probable", "Star Swarm", "Calyx system", "No direct exchange"):
+            self.assertIn(wording, text)
+        changed = entry | {"version": "new-version", "assessment": assessment | {"status": "Confirmed"}}
+        with patch.object(xeno_reports, "_entry", return_value=changed):
+            newer = self.app.saveXenoReport(request | {"confirmRegeneration": True})["reports"]
+            self.assertTrue(newer[-1]["review"])
+            current = json.loads(self.payload(newer[0], "json"))
+            self.assertEqual("Confirmed", current["evidence"]["assessment"]["status"])
+            draft = self.app.xenoReports(self.key | {"action": "draft", "reportId": first["id"]})["draft"]
+            revision = self.app.saveXenoReport(self.key | draft | {
+                "action": "manual", "sourceReportId": first["id"],
+            })["reports"][0]
+            self.assertEqual(saved["evidence"], json.loads(self.payload(revision, "json"))["evidence"])
+            self.assertEqual(pdf, self.payload(first, "pdf"))
 
     def test_scoped_artwork_and_independent_filed_copy(self):
         other = self.create("Other contact", "swarm")

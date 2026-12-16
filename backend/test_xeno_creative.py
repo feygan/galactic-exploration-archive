@@ -146,6 +146,53 @@ class TestXenologyWriting(unittest.TestCase):
         self.assertTrue(facts["archiveLore"])
         self.assertLessEqual(len(desk.art_prompt(RECORD, entry, desk.art_types(entry)[0], "a" * 500)), 4000)
 
+    def test_identity_assessment_is_never_an_observation(self):
+        entry = contact("unknown")
+        entry.update(assigned=False, name="Aliens #17", assessment={
+            "status": "Probable", "candidate": "HIDDEN CODE", "label": "Star Swarm",
+            "reasons": ["Two independently recorded encounters."], "limits": ["Communication remains impossible."],
+            "alternatives": ["Precursors"], "debug": "HIDDEN INPUT",
+        })
+        entry["timeline"].append({"kind": "assessment", "date": "2234-12-02", "text": "HIDDEN OLD GUESS"})
+        self.assertIn(desk.INTEL, desk.report_types(entry))
+        self.assertNotIn("Hive ecology study", desk.report_types(entry))
+        local = desk.generate_report(RECORD, entry, desk.INTEL, "local")
+        identity = next(s for s in local["sections"] if s["title"] == "Identity assessment")
+        self.assertEqual(identity["kind"], "interpretation")
+        self.assertIn("Probable · Star Swarm", identity["text"])
+        for field in ("reasons", "limits", "alternatives"):
+            self.assertIn(entry["assessment"][field][0], identity["text"])
+        prompt = desk.report_prompt(RECORD, entry, desk.INTEL)
+        facts = json.loads(prompt.split("\n\n")[-1])
+        self.assertEqual(facts["classification"], "Unknown")
+        self.assertEqual(facts["assessment"]["label"], "Star Swarm")
+        self.assertNotIn("Star Swarm", str(facts["observations"]))
+        self.assertNotIn("HIDDEN", prompt + str(local))
+        with patch.object(desk, "_hosted", return_value="First account.") as hosted:
+            report = desk.generate_report(RECORD, entry, desk.INTEL, "openai")
+            self.assertEqual(hosted.call_args.args[1], facts)
+            self.assertIn("provisional", hosted.call_args.args[2])
+            self.assertIn(identity, report["sections"])
+            desk.generate_lore(RECORD, entry, desk.topics(entry)[0], "openai")
+            self.assertNotIn("assessment", hosted.call_args.args[1])
+        self.assertNotIn("Star Swarm", desk.art_prompt(RECORD, entry, desk.art_types(entry)[0]))
+
+    def test_identity_status_is_preserved_even_when_unresolved_or_historical(self):
+        for status in ("Unidentified", "Suspected", "Probable", "Highly probable", "Confirmed", "Player confirmed"):
+            entry = contact("unknown")
+            entry.update(assigned=status == "Player confirmed", assessment={
+                "status": status, "label": "" if status == "Unidentified" else "Star Swarm",
+            })
+            report = desk.generate_report(RECORD, entry, desk.INTEL, "local")
+            text = next(s["text"] for s in report["sections"] if s["title"] == "Identity assessment")
+            self.assertTrue(text.startswith(status))
+            if status == "Unidentified":
+                self.assertNotIn("Star Swarm", str(report))
+            if status in ("Suspected", "Probable", "Highly probable"):
+                self.assertIn("provisional", str(report))
+            entry["stale"] = True
+            self.assertIn("last available record", str(desk.generate_report(RECORD, entry, desk.INTEL, "local")))
+
     def test_linked_biology_separate_and_archaeology_labelled(self):
         entry = contact()
         entry["related"][0]["biology"] = [

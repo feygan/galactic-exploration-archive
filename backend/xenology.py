@@ -15,6 +15,7 @@ from uuid import uuid4
 import dossier
 import notifications
 import science_history
+import xeno_assessment
 from source import ArchiveError
 
 
@@ -100,9 +101,11 @@ def observe(source, campaign):
     campaign["xenology"] = items
 
 
-def _log(register, key, date, text):
+def _log(register, key, date, text, *, assessment=False):
     events = register["history"].setdefault(key, [])
     event = {"date": date, "text": text}
+    if assessment:
+        event["kind"] = "assessment"
     if not events or events[-1] != event:
         events.append(event)
 
@@ -133,12 +136,28 @@ def _record_changes(register, key, old, new, date):
     history.extend(i for i in old.get("timeline", []) if (i["date"], i["text"]) not in existing)
 
 
+def _judgement(result):
+    if not result:
+        return ""
+    label = result["label"] or " or ".join(result["alternatives"])
+    return result["status"] + (f" · {label}" if label else "")
+
+
+def _assess(source, profile, surroundings, *, manual=False, stale=False):
+    return xeno_assessment.assess(source, CLASSES, surroundings,
+                                  assigned=profile.get("classification"),
+                                  custom=profile.get("customLabel") or source.get("customLabel"),
+                                  manual=manual, stale=stale)
+
+
 def synchronise(conn, record, previous=None):
     register = _load(conn, record)
     campaign = record["campaign"]
     date = campaign["gameDate"]
     current = campaign.get("xenology", {})
     former = (previous or {}).get("xenology", {})
+    surroundings = xeno_assessment.context(campaign)
+    before = xeno_assessment.context(previous) if previous else surroundings
     for key in former.keys() - current.keys():
         register["retired"][key] = former[key]
         _log(register, key, date, "Absent from this intelligence update. Last known details retained.")
@@ -147,9 +166,16 @@ def synchronise(conn, record, previous=None):
         if old:
             _log(register, key, date, "Contact record restored.")
         old = former.get(key, old)
+        profile = register["profiles"].get(key, {})
+        if item["kind"] == "race":
+            xeno_assessment.remember(item, old, campaign)
+            prior = _judgement(_assess(old, profile, before)) if old else ""
+            now = _judgement(_assess(item, profile, surroundings))
+            if prior != now and (prior or now != "Unidentified"):
+                change = f"{prior} → {now}" if prior else now
+                _log(register, key, date, "Intelligence assessment · " + change, assessment=True)
         if old and old != item:
             _record_changes(register, key, old, item, date)
-        profile = register["profiles"].get(key, {})
         if _conflict(profile, item["classification"]):
             notifications.add(conn, "xenology", "Check Xenology classification",
                               f"Aurora now identifies {item['name']} as {CLASSES[item['classification']]}. "
@@ -248,6 +274,7 @@ def _entries(conn, record, register):
     baseline = {**register["retired"], **record["campaign"].get("xenology", {}), **register["manual"]}
     baseline.update((s["id"], s) for s in _ruin_records(conn, record))
     entries = {}
+    surroundings = xeno_assessment.context(record["campaign"])
     for key, source in baseline.items():
         profile = register["profiles"].get(key, {})
         natural = source["classification"]
@@ -261,6 +288,10 @@ def _entries(conn, record, register):
             "timeline": sorted(source.get("timeline", []) + register["history"].get(key, []),
                                key=lambda item: item["date"], reverse=True),
         }
+        entry.pop("sightedIn", None)
+        if entry["kind"] == "race":
+            entry["assessment"] = _assess(source, profile, surroundings,
+                                          manual=entry["manual"], stale=entry["stale"])
         if _conflict(profile, natural):
             entry["conflict"] = f"Aurora now indicates {CLASSES[natural]}. Your assignment remains in use."
         if code in SPECIAL:
@@ -292,9 +323,15 @@ def _entries(conn, record, register):
             entry["lore"][name]["review"] = lore["basis"] != entry["basis"] or name not in entry["topics"]
     linked = {k: _digest(_related(e)) for k, e in entries.items()}
     for entry in entries.values():
-        entry["version"] = _digest([_scope(record), entry["basis"], entry["assigned"], entry["automatic"],
-                                     entry["sections"], entry["timeline"], entry["lore"], entry["stale"],
-                                     [linked[i] for i in entry["links"]]])
+        state = [_scope(record), entry["basis"], entry["assigned"], entry["automatic"],
+                 entry["sections"], entry["timeline"], entry["lore"], entry["stale"],
+                 [linked[i] for i in entry["links"]]]
+        # Preserve old report and art review state on upgrade when all we
+        # have done is label an already known (or still unknown) identity.
+        assessment = entry.get("assessment", {})
+        if assessment.get("alternatives") or assessment.get("status") in ("Suspected", "Probable", "Highly probable"):
+            state.append(assessment)
+        entry["version"] = _digest(state)
     return entries
 
 
@@ -384,6 +421,8 @@ def _reclassify(conn, record, register, entries, entry, request):
     artwork = sum(value[1] for value in counts.values())
     reviews = sum(l["review"] for i in impacted for l in updated[i]["lore"].values())
     summary = [f"{entry['classificationLabel']} → {revised['classificationLabel']}"]
+    if entry.get("assessment") != revised.get("assessment"):
+        summary.append("Intelligence assessment · " + _judgement(revised["assessment"]))
     summary += ["Remove link · " + entries[i]["name"] for i in removed]
     summary += ["Add link · " + entries[i]["name"] for i in added]
     old = {s["title"] for s in entry["sections"]}
@@ -400,6 +439,10 @@ def _reclassify(conn, record, register, entries, entry, request):
         raise ArchiveError("archive_conflict", "Review the current relationship changes before confirming.")
     text = "Original classification restored" if restore else "Reclassified in GEA"
     _log(register, key, record["campaign"]["gameDate"], f"{text} · {revised['classificationLabel']}.")
+    if entry.get("assessment") != revised.get("assessment"):
+        _log(register, key, record["campaign"]["gameDate"],
+             f"Intelligence assessment · {_judgement(entry['assessment'])} → {_judgement(revised['assessment'])}",
+             assessment=True)
     return None
 
 

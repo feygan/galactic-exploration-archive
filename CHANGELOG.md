@@ -1,5 +1,14 @@
 # Changelog
 
+## [v2.30.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.30.0)
+
+- See how confident GEA is about a contact's identity, from the first suspicion to confirmation by Aurora or the player. Read the evidence, limitations and other possible identities in Xenology.
+- Compare observed class characteristics with identified contacts. Review sightings across systems, known technology, communications, settlement patterns, archaeological context and actions in the player log.
+- Filter for tentative identifications. Preview the effects of accepting one, or leave the contact and its relationships unchanged.
+- Follow changes in History and preserve the current judgement in an Intelligence assessment report. Earlier editions keep their original contents.
+
+[Assess an unidentified contact](https://github.com/feygan/galactic-exploration-archive/blob/v2.30.0/USER-GUIDE.md#assess-an-unidentified-contact)
+
 ## [v2.29.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.29.0)
 
 - Browse **Xenology** dossiers for civilisations, known species, special entities, unidentified contacts and lost civilisations. Sync brings in intelligence available to your civilisation.
