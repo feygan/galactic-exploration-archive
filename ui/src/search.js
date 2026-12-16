@@ -7,6 +7,7 @@ const labels = new Map([
   ['events', 'events'],
   ['reports', 'reports'],
   ['artwork', 'image'],
+  ['xenology', 'xenology'],
   ['history', 'history'],
   ['notes', 'reports'],
 ]);

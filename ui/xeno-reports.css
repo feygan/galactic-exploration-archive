@@ -1,0 +1,30 @@
+.xr.dossier-page { gap: 12px; display: grid; min-width: 0; color: #dceaf5; }
+.xr [hidden] { display: none !important; }
+.xr-actions, .xr-item header, .xr [data-xr-pages] { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.xr-actions button { white-space: normal; }
+.xr-tabs { border-bottom: 1px solid #2d485f; padding-bottom: 10px; }
+.xr-item, .xr-empty {
+  display: grid; gap: 11px; padding: 15px; background: #0c1724; border: 1px solid #29445a;
+  border-radius: 9px; overflow-wrap: anywhere; min-width: 0;
+}
+.xr .xr-item header { justify-content: space-between; }
+.xr .xr-item h4 { margin: 0 0 4px; font-size: 15px; }
+.xr small, .xr p, .xr summary { color: #b9cddf; margin: 0; font-size: 12px; line-height: 1.55; }
+.xr .xr-review { color: #f2c387; font-size: 12px; }
+.xr .xr-picture { border: 0; padding: 0; background: transparent; cursor: zoom-in; }
+.xr .xr-picture img { width: 100%; object-fit: contain; max-height: 420px; }
+.xr details p { white-space: pre-wrap; margin-top: 6px; overflow-wrap: anywhere; }
+.xr summary { cursor: pointer; }
+.xr label { display: grid; gap: 6px; min-width: 0; color: #bcd0e3; font-size: 12px; }
+.xr :is(input, select, textarea) { min-width: 0; max-width: 100%; width: 100%; font-size: 13px; }
+.xr textarea { resize: vertical; line-height: 1.5; }
+.xr .xr-pair { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); }
+.xr [role="alert"] { color: #ffbbb4; }
+.xr [data-xr-feedback], .xr [data-xr-problem] { padding: 7px; background: #15293a; }
+.xr .dossier-dialog { max-height: 87vh; overflow: auto; }
+.xr .dossier-dialog h3 { overflow-wrap: anywhere; min-width: 0; }
+.xr .dossier-dialog:has([data-xr-preview]) { width: min(94vw, 965px); }
+.xr [data-xr-preview] { overflow: auto; max-height: 62vh; background: #080f18; text-align: center; }
+.xr [data-xr-preview] img { max-width: 100%; max-height: 60vh; }
+.xr [data-xr-preview] canvas { width: 100%; display: block; }
+.xr [data-xr-pages] { font-size: 12px; margin-right: auto; }

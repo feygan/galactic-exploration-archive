@@ -71,7 +71,10 @@ def source_manifest(conn, record, request, kind):
     if kind == "survey":
         manifest = dossier.read_dossier(conn, record, request.get("bodyId"))
         return manifest, manifest["bodyName"], "survey"
-    if kind == "stellar":
+    if kind == "xeno":
+        import xeno_reports
+        module = xeno_reports
+    elif kind == "stellar":
         module = stellar_reports
     elif isinstance(kind, str) and kind in subject_authoring.SUBJECTS:
         module = subject_authoring.SUBJECTS[kind][0]

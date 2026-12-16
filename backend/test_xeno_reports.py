@@ -1,0 +1,134 @@
+"""Exercise the desktop worker methods with a synthetic archive and no hosted traffic."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+from archive import Archive
+from source import ArchiveError
+from test_archive import make_game_file
+
+
+class XenologyReportsTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.source = self.root / "sample.db"
+        make_game_file(self.source)
+        self.app = Archive(self.root / "records")
+        self.app.setup({"databasePath": str(self.source), "gameId": 8, "raceId": 123})
+        self.key = self.create("Rill Confederacy", "major")
+        self.snapshot = self.app.xenoReports(self.key)
+        self.report = self.key | {"reportType": self.snapshot["reportTypes"][0], "provider": "local"}
+        self.picture = self.root / "sample.png"
+        Image.new("RGB", (48, 32), "blue").save(self.picture)
+
+    def create(self, name, code):
+        result = self.app.updateXenology({"action": "create", "name": name, "classification": code})
+        return {"entryId": result["entryId"]}
+
+    @staticmethod
+    def asset_id(report, kind):
+        return next(item["id"] for item in report["files"] if item["kind"] == kind)
+
+    def payload(self, report, kind):
+        result = self.app.xenoFile(self.key | {"fileId": self.asset_id(report, kind)})
+        return Path(result["path"]).read_bytes()
+
+    def test_editions_export_freeze_edit_and_review(self):
+        result = self.app.saveXenoReport(self.report)
+        report = result["reports"][0]
+        self.assertTrue(self.payload(report, "pdf").startswith(b"%PDF-"))
+        original = json.loads(self.payload(report, "json"))
+        self.assertEqual("Rill Confederacy", original["evidence"]["name"])
+        self.assertEqual("GEA-0001", report["reportIdentifier"])
+        self.assertFalse(report["review"])
+        with self.assertRaises(ArchiveError):
+            self.app.saveXenoReport(self.report)
+        self.app.updateXenology(self.key | {"action": "rename", "name": "Red Choir", "version": result["version"]})
+        with self.assertRaisesRegex(ArchiveError, "changed"):
+            self.app.saveXenoReport(self.report | {"version": result["version"], "confirmRegeneration": True})
+        draft = self.app.xenoReports(self.key | {"action": "draft", "reportId": report["id"]})["draft"]
+        second = self.app.saveXenoReport(self.key | draft | {
+            "action": "manual", "sourceReportId": report["id"], "title": "Unconfirmed origins",
+        })["reports"][0]
+        self.assertEqual("GEA-0002", second["reportIdentifier"])
+        self.assertTrue(second["review"])
+        self.assertEqual(original["evidence"], json.loads(self.payload(second, "json"))["evidence"])
+        third = self.app.importXenoReport(self.key | {"filePath": self.app.xenoFile(
+            self.key | {"fileId": self.asset_id(second, "json")})["path"]})["reports"][0]
+        self.assertEqual("imported", third["provider"])
+        self.assertFalse(third["review"])
+        self.assertEqual("Red Choir", json.loads(self.payload(third, "json"))["evidence"]["name"])
+        self.assertEqual(original, json.loads(self.payload(report, "json")))
+        self.app.sync({})
+        self.assertTrue(self.app.xenoReports(self.key)["reports"][-1]["review"])
+
+    def test_scoped_artwork_and_independent_filed_copy(self):
+        other = self.create("Other contact", "swarm")
+        picture = self.app.importXenoArtwork(self.key | {"filePath": str(self.picture)})["artwork"][0]
+        art = self.key | {"fileId": picture["id"]}
+        report = self.app.saveXenoReport(self.report | {"artworkId": picture["id"]})["reports"][0]
+        report_key = self.key | {"reportId": report["id"]}
+        for operation, request in [
+            (self.app.xenoFile, other | {"fileId": self.asset_id(report, "pdf")}),
+            (self.app.xenoFile, art | other),
+            (self.app.deleteXenoArtwork, art | other | {"confirm": True}),
+            (self.app.saveXenoReport, report_key | other | {"action": "rename", "title": "Wrong"}),
+            (self.app.deleteXenoReport, report_key),
+            (self.app.deleteXenoArtwork, art),
+            (self.app.keepHistoricalRecord, report_key | other | {"reportKind": "xeno"}),
+        ]:
+            with self.assertRaises(ArchiveError):
+                operation(request)
+        self.app.saveXenoArtwork(art | {"action": "rename", "title": "Water temple"})
+        self.app.saveXenoReport(report_key | {"action": "rename", "title": "Across the flood"})
+        filed = self.app.keepHistoricalRecord(report_key | {"reportKind": "xeno"})["entry"]
+        self.assertTrue(self.app.keepHistoricalRecord(report_key | {"reportKind": "xeno"})["alreadyFiled"])
+        self.assertEqual("Across the flood", filed["title"])
+        self.assertEqual(1, filed["artworkCount"])
+        preview = Path(self.app.xenoFile(art)["path"])
+        self.assertEqual(self.picture.read_bytes(), preview.read_bytes())
+        self.app.deleteXenoArtwork(art | {"confirm": True})
+        self.assertFalse(preview.exists())
+        pdf = self.payload(report, "pdf")
+        files = self.app.deleteXenoReport(report_key | {"confirmDeletion": True})["removedFileIds"]
+        self.assertEqual(len(files), 2)
+        with self.assertRaises(ArchiveError):
+            self.payload(report, "pdf")
+        entry = self.app.historicalArchive({"entryId": filed["id"]})["entry"]
+        self.assertEqual("Water temple.png", entry["artwork"][0]["name"])
+        stored = self.app.historicalArchiveFile({"entryId": filed["id"],
+                                                 "fileId": self.asset_id(entry["reports"][0], "pdf")})
+        self.assertEqual(pdf, Path(stored["path"]).read_bytes())
+
+    def test_prepared_prompts_frozen_references_and_hosted_generation(self):
+        prompt = self.app.xenoReports(self.report | {"action": "reportPrompt"})["prompt"]
+        self.assertIn("Rill Confederacy", prompt)
+        report = self.app.saveXenoReport(self.report)["reports"][0]
+        ref = self.app.importXenoArtwork(self.key | {"filePath": str(self.picture)})["artwork"][0]
+        data = self.key | {"sourceReportId": report["id"], "artType": self.snapshot["artTypes"][0]}
+        self.app.updateXenology(self.key | {"action": "rename", "name": "Relabelled", "version": self.snapshot["version"]})
+        art_prompt = self.app.xenoReports(data | {"action": "artPrompt"})["prompt"]
+        self.assertIn("Rill Confederacy", art_prompt)
+        self.assertNotIn("Relabelled", art_prompt)
+        raw = self.picture.read_bytes()
+        with patch("dossier.provider_model", return_value="test-model"), patch("ai_provider.generate_artwork",
+                return_value={"model": "test-model", "provider": "openai", "image_bytes": raw}) as hosted:
+            result = self.app.saveXenoArtwork(data | {"referenceId": ref["id"], "confirmRegeneration": True})
+        self.assertEqual([(raw, "image/png")], hosted.call_args.kwargs["references"])
+        self.assertTrue(result["artwork"][0]["review"])
+        self.assertEqual(report["id"], result["artwork"][0]["settings"]["sourceReportId"])
+        illustrated = self.app.saveXenoReport(self.key | {"action": "illustrate", "sourceReportId": report["id"],
+            "artworkId": ref["id"], "confirmRegeneration": True})["reports"][0]
+        self.assertTrue(illustrated["review"])
+        self.assertEqual(ref["id"], illustrated["artworkId"])
+
+    def test_import_operations_cannot_be_bypassed_and_stale_links_fail(self):
+        with self.assertRaises(ArchiveError):
+            self.app.saveXenoReport(self.key | {"action": "import", "filePath": str(self.picture)})
+        with self.assertRaises(ArchiveError):
+            self.app.saveXenoReport(self.report | {"artworkId": "a" * 32})
+        self.assertFalse(self.app.xenoReports(self.key)["reports"])

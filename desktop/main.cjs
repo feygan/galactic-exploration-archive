@@ -12,6 +12,7 @@ const UI_ENTRY = path.join(UI_ROOT, "index.html");
 const UI_URL = "archive://desktop/index.html";
 const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing/overview";
 const WORKER = path.join(ROOT, "backend", "main.py");
+const modelSession = require("./model-session.cjs")();
 const OPERATIONS = new Set([
   "state", "probe", "setup", "sync", "settings",
   "galaxy", "system", "naval", "shipDetail", "mapSettings", "route", "dossier", "dossierPrompt",
@@ -22,6 +23,7 @@ const OPERATIONS = new Set([
   "sectors", "sector", "sectorGovernorSelection", "appointSectorGovernor",
   "groupOverview", "science", "historicalArchive", "keepHistoricalRecord", "removeHistoricalRecord",
   "updateScience", "deleteSurveyOutcome", "deleteMilestone", "updateCommanderOrigin",
+  "xenology", "updateXenology", "generateXenoLore",
   "commanders", "commander", "shipClasses", "shipClass", "setShipClassStandard", "setShipClassRemoved",
   "generateDossier", "importDossier", "importArtwork", "generateArtwork",
   "reportEditor", "saveManualReport", "importManualReport",
@@ -35,25 +37,31 @@ const OPERATIONS = new Set([
   "commanderReport", "generateCommanderReport", "deleteCommanderReport", "renameCommanderReport",
   "academyReport", "generateAcademyReport", "deleteAcademyReport", "renameAcademyReport",
   "sectorReport", "generateSectorReport", "deleteSectorReport", "renameSectorReport",
+  "xenoReports", "saveXenoReport", "saveXenoArtwork", "importXenoReport", "importXenoArtwork",
+  "deleteXenoReport", "deleteXenoArtwork",
   "search", "eventNote", "notifications", "notificationAction",
   "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork",
-  "apiCreditBalance", "saveApiCreditBalance",
+  "apiCreditBalance", "saveApiCreditBalance", "refreshModels",
   "renameDossier", "renameEventReport", "renameStellarReport",
   "renameArtwork", "deleteArtwork", "renameRecordArtwork", "deleteRecordArtwork",
   "backupList", "backupCreate", "backupInspect", "backupRestore"
 ]);
 const LONG_OPERATIONS = new Set([
+  "generateXenoLore",
   "generateDossier", "generateArtwork", "generateEventReport", "generateStellarReport", "generateFleetReport",
   "generateShipReport", "generateColonyReport", "generateShipClassReport", "generateCommanderReport", "suggestColonyType", "generateRecordArtwork",
   "saveManualReport", "importManualReport", "createTerraformingReport", "generateAcademyReport", "generateSectorReport",
+  "saveXenoReport", "saveXenoArtwork", "importXenoReport", "importXenoArtwork",
   "backupCreate", "backupInspect", "backupRestore", "backupExport"
 ]);
 const ARTIFACT_DELETIONS = new Set([
+  "deleteXenoReport", "deleteXenoArtwork",
   "removeHistoricalRecord",
   "deleteEventReport", "deleteDossier", "deleteStellarReport", "deleteFleetReport", "deleteShipReport",
   "deleteColonyReport", "deleteShipClassReport", "deleteCommanderReport", "deleteAcademyReport", "deleteSectorReport", "deleteArtwork", "deleteRecordArtwork",
 ]);
 const IMPORT_OPERATIONS = new Map([
+  ["importXenoReport", "manual-report"], ["importXenoArtwork", "artwork"],
   ["importDossier", "report"], ["importManualReport", "manual-report"],
   ["importArtwork", "artwork"], ["importRecordArtwork", "artwork"]
 ]);
@@ -191,7 +199,7 @@ function runWorker(operation, payload, dataDirectory) {
     const python = choosePython();
     const args = [
       ...python.args, "-E", "-s", "-B", "-X", "utf8",
-      WORKER, operation, "--data-dir", dataDirectory
+      WORKER, operation, "--data-dir", dataDirectory, ...modelSession.workerArgs()
     ];
     const child = execFile(
       python.command,
@@ -205,7 +213,7 @@ function runWorker(operation, payload, dataDirectory) {
         try {
           const response = JSON.parse(stdout);
           if (typeof response?.ok !== "boolean") throw new Error("Invalid response");
-          resolve(response);
+          resolve(modelSession.receive(operation, response));
         } catch {
           const message = error?.killed
             ? "The operation took too long. Try again."
@@ -268,7 +276,13 @@ async function artifact(dataDirectory, query) {
     throw new Error("Choose a file belonging to this archive record.");
   }
   let operation, scope;
-  if (Object.hasOwn(query, "entryId")) {
+  if (Object.hasOwn(query, "xenoId")) {
+    if (typeof query.xenoId !== "string" || !query.xenoId || query.xenoId.length > 512) {
+      throw new Error("Choose a file in this Xenology dossier.");
+    }
+    operation = "xenoFile";
+    scope = { entryId: query.xenoId };
+  } else if (Object.hasOwn(query, "entryId")) {
     if (typeof query.entryId !== "string" || !/^[0-9a-f]{32}$/.test(query.entryId)) {
       throw new Error("Choose a filed item from Government Records.");
     }
@@ -464,7 +478,7 @@ function registerIpc(dataDirectory) {
 
   ipcMain.handle("archive:request", async (event, operation, payload) => {
     checkSender(event);
-    const requestLimit = operation === "saveManualReport" || operation === "dismissEvents"
+    const requestLimit = operation === "saveManualReport" || operation === "saveXenoReport" || operation === "dismissEvents"
       ? 4 * 1024 * 1024 : 64000;
     if (
       !OPERATIONS.has(operation) ||

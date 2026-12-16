@@ -200,6 +200,7 @@ function siteRecord(site, items, data) {
     ${related ? `<section><h3>Other sites of ${e(site.civilisation)}</h3><div class="sci-actions">${related}</div></section>` : ''}
     ${notes('SiteLore', ruin ? 'Archaeological interpretation' : 'Expedition notes',
       ruin ? (site.appearance ? [['Site appearance', site.appearance]] : []) : lore, site.siteLoreDeleted, editable)}
+    ${ruin && site.civilisationKey ? '<button type="button" class="button" data-sci-xeno>Open civilisation in Xenology</button>' : ''}
     ${ruin && site.civilisationKey ? notes('CivilisationLore', `${site.civilisation} · Shared history`,
       lore, site.civilisationLoreDeleted, editable) : ''}
     ${site.fragments?.length ? `<section data-sci-block="Fragment" tabindex="-1"><h3>Recovered fragments <small>Archive lore</small></h3>
@@ -293,7 +294,7 @@ function editChoice(site, action, fragmentIndex) {
   return { input, deleting, verb, name, scope, focus };
 }
 
-export function createScienceView({ request, onOpenSection, onOpenDossier, onOpenSystem }) {
+export function createScienceView({ request, onOpenItem, onOpenSection, onOpenDossier, onOpenSystem }) {
   let root, page, key, campaign, data, state, items, index, current, listeners;
   let version = 0, saving = false, pending = null, cleared = null;
   const memory = new Map();
@@ -439,6 +440,7 @@ export function createScienceView({ request, onOpenSection, onOpenDossier, onOpe
     if (d.sciCleared != null && cleared) return onOpenDossier(cleared.systemId, cleared.bodyId, null);
     if (d.groupPage) return onOpenSection(d.groupPage);
     if (d.sciDossier != null) return onOpenDossier(current.systemId, current.bodyId, current.reportId ?? null);
+    if (d.sciXeno != null && current.civilisationKey) return onOpenItem({ kind: 'xenology', entryId: 'ruin:' + current.civilisationKey });
     if (d.sciSystem != null) return onOpenSystem(current.systemId, current.bodyId);
     if (d.sciPage) {
       const item = data[registers[d.sciPage].key][Number(d.sciIndex)];

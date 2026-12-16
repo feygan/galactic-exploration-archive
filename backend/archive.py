@@ -9,6 +9,7 @@ import sqlite3
 
 import academy_reports
 import academy_service
+import api_models
 import artwork
 import backup
 import branding
@@ -41,13 +42,14 @@ import ship_reports
 import stellar_reports
 import subject_authoring
 import terraforming
+import xenology
 from exploration import galaxy, map_settings, needs_sync, system_detail, update_map_settings
 from source import ArchiveError, open_snapshot
 
 
 WIDGET_IDS = ("exploration", "survey", "discoveries", "events", "suggestions", "reports", "notifications")
 NAVIGATION_IDS = ("dashboard", "map", "system", "sectors", "colonies", "terraforming",
-                  "archaeology", "xenotechnology", "naval", "ship-class",
+                  "archaeology", "xenotechnology", "xenology", "naval", "ship-class",
                   "commanders", "government-records", "events", "history", "search", "notifications", "settings")
 NAVIGATION_GROUPS = {"cartography": "Cartography", "government": "Government", "science": "Science"}
 EMPTY_STATE = {
@@ -369,6 +371,7 @@ class Archive:
             "configured": True,
             "settings": record["settings"] | {
                 "dossier": dossier.public_preferences(record["settings"]),
+                "modelChoices": api_models.catalogue(),
                 "branding": branding.public_settings(record),
                 "backups": backup.preferences(record["settings"].get("backups")),
                 "events": {"hideUnassignedPersonnel": False} | record["settings"].get("events", {}),
@@ -493,6 +496,68 @@ class Archive:
         _revision, record = self.read_previous()
         self.require_record(record)
         return group_overviews.overview(record, request)
+
+    def xenology(self, _request):
+        with self.connect() as conn:
+            _, record = self.read_record(conn)
+            self.require_record(record)
+            return xenology.catalogue(conn, record)
+
+    def updateXenology(self, request):
+        preview = request.get("action") == "preview"
+        with self.connect(write=not preview) as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            result = xenology.update(conn, record, request)
+            if not preview:
+                self.save_record(conn, revision, record)
+            return result
+
+    def generateXenoLore(self, request):
+        # Avoid holding a database lock while making a hosted request.
+        with self.connect() as conn:
+            revision, record = self.read_record(conn)
+            self.require_record(record)
+            entry, topic, provider = xenology.prepare_lore(conn, record, request)
+        import xeno_creative
+        text = xeno_creative.generate_lore(record, entry, topic, provider)
+        with self.connect(write=True) as conn:
+            self.assert_revision(conn, revision)
+            result = xenology.update(conn, record, request | {"action": "saveLore", "text": text}, provider=provider)
+            self.save_record(conn, revision, record)
+            return result
+
+    def xenoReports(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "xenoReports", request)
+
+    def saveXenoReport(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "saveXenoReport", request)
+
+    def saveXenoArtwork(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "saveXenoArtwork", request)
+
+    def importXenoReport(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "importXenoReport", request)
+
+    def importXenoArtwork(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "importXenoArtwork", request)
+
+    def deleteXenoReport(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "deleteXenoReport", request)
+
+    def deleteXenoArtwork(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "deleteXenoArtwork", request)
+
+    def xenoFile(self, request):
+        import xeno_reports
+        return xeno_reports.handle(self, "xenoFile", request)
 
     def science(self, _request):
         with self.connect() as conn:
@@ -686,6 +751,23 @@ class Archive:
             _revision, record = self.read_record(conn)
             self.require_record(record)
             return notifications.change(conn, request, record["latestSummary"]["syncedAt"])
+
+    def refreshModels(self, _request):
+        from ai_provider import AIProviderError, list_models
+
+        try:
+            return api_models.catalogue(list_models())
+        except AIProviderError as exc:
+            raise ArchiveError(exc.code, str(exc)) from None
+
+    def record_model_notices(self, notices):
+        if not notices or not self.file.exists():
+            return
+        with self.connect(write=True) as conn:
+            for title, message, severity in notices:
+                notifications.add(conn, "model-update", title, message, key=title + message,
+                                  severity=severity, action={"kind": "settings", "focus": "ai",
+                                                             "label": "Review AI models"})
 
     def record_failure(self, operation, message):
         if not self.file.exists():
@@ -1303,6 +1385,7 @@ class Archive:
         with open_snapshot(request.get("databasePath")) as source:
             path = str(source.path)
             campaign = source.read_campaign(game_id, race_id)
+            xenology.observe(source, campaign)
         initial_branding = branding.validate_branding(request.get("branding", {}), branding.brand_defaults(campaign["identity"]))
         settings = {
             "databasePath": path, "gameId": game_id, "raceId": race_id,
@@ -1323,6 +1406,7 @@ class Archive:
             stamp = utc_now()
             new_events = history.synchronise(conn, record, None, approved_events, stamp)
             science_history.sync_science(conn, record)
+            xenology.synchronise(conn, record)
             record["latestSummary"] = comparisons(None, campaign, new_events, stamp)
             notifications.sync_alerts(conn, record["latestSummary"], settings["notifications"])
             self.save_record(conn, None, record)
@@ -1348,6 +1432,7 @@ class Archive:
         settings = record["settings"]
         with open_snapshot(settings["databasePath"]) as source:
             campaign = source.read_campaign(settings["gameId"], settings["raceId"])
+            xenology.observe(source, campaign)
         self.same_campaign(record, campaign, campaign["systems"])
         approved_events = campaign.pop("events")
         previous = record["campaign"]
@@ -1370,6 +1455,7 @@ class Archive:
             record["latestSummary"] = comparisons(previous, campaign, new_events, stamp)
             record["latestSummary"]["reportsNeedingAttention"] = dossier.stale_reports(conn, record)
             notifications.sync_alerts(conn, record["latestSummary"], settings.get("notifications", {}))
+            xenology.synchronise(conn, record, previous)
             self.save_record(conn, revision, record)
             return self.public_state(conn, record)
 

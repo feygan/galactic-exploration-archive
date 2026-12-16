@@ -13,6 +13,7 @@ if vendor.is_dir():
     sys.path.insert(0, str(vendor))
 
 from api_credits import CreditLedger, observe
+from api_models import ModelChecks
 from archive import Archive, encode
 from source import ArchiveError
 
@@ -22,6 +23,8 @@ OPERATIONS = (
     "colonies", "colony", "setColonyType", "suggestColonyType", "setColonyRemoved",
     "groupOverview", "science", "historicalArchive", "historicalArchiveFile", "keepHistoricalRecord", "removeHistoricalRecord",
     "updateScience", "deleteSurveyOutcome", "deleteMilestone", "updateCommanderOrigin",
+    "xenology", "updateXenology", "generateXenoLore", "xenoReports", "saveXenoReport", "saveXenoArtwork",
+    "importXenoReport", "importXenoArtwork", "deleteXenoReport", "deleteXenoArtwork", "xenoFile",
     "terraforming", "calculateTerraforming", "createTerraformingReport",
     "academyProfiles", "updateAcademy",
     "governorSelection", "appointGovernor",
@@ -44,10 +47,11 @@ OPERATIONS = (
     "recordArtwork", "recordArtworkPrompt", "importRecordArtwork", "generateRecordArtwork", "recordArtworkFile",
     "renameRecordArtwork", "deleteRecordArtwork",
     "backupList", "backupCreate", "backupInspect", "backupRestore", "backupExport",
-    "apiCreditBalance", "saveApiCreditBalance",
+    "apiCreditBalance", "saveApiCreditBalance", "refreshModels",
 )
 
 ALERT_OPERATIONS = {"sync", "settings", "generateDossier", "generateEventReport", "generateStellarReport",
+                    "generateXenoLore", "saveXenoReport", "saveXenoArtwork",
                     "generateFleetReport", "generateShipReport", "generateColonyReport", "suggestColonyType",
                     "generateShipClassReport", "generateCommanderReport", "generateArtwork", "generateRecordArtwork",
                     "createTerraformingReport", "generateAcademyReport", "generateSectorReport"}
@@ -101,7 +105,9 @@ def run():
     parser = argparse.ArgumentParser()
     parser.add_argument("operation", choices=OPERATIONS)
     parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--check-model", action="append", choices=("text", "image"), default=[])
     args = parser.parse_args()
+    checks = ModelChecks(args.check_model)
     archive = None
     try:
         request = read_request()
@@ -112,7 +118,7 @@ def run():
             result = ledger.save(request)
         else:
             archive = Archive(args.data_dir)
-            with observe(ledger):
+            with observe(ledger), checks.active():
                 result = getattr(archive, args.operation)(request)
         response = {"ok": True, "result": result}
     except ArchiveError as exc:
@@ -126,6 +132,14 @@ def run():
         }
     if not response["ok"]:
         record_failure(archive, args.operation, response["error"])
+    if checks.checked:
+        response["modelChecks"] = {"checked": checks.checked, "menu": checks.menu}
+        # Also return the flags after a failed generation. Alert storage is
+        # independent of the generation transaction and cannot undo its result.
+        try:
+            archive.record_model_notices(checks.notices)
+        except (ArchiveError, OSError, sqlite3.Error, ValueError):
+            pass
     sys.stdout.buffer.write((encode(response) + "\n").encode("utf-8"))
 
 

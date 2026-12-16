@@ -4,6 +4,7 @@ import { createGalaxyView } from './galaxy.js';
 import { createGovernmentRecords } from './government-records.js';
 import { createGroupOverviewView } from './group-overviews.js';
 import { createScienceView } from './science.js';
+import { createXenologyView } from './xenology.js';
 import { createSystemView } from './system.js';
 import { createNavalView } from './naval.js';
 import { createColoniesView } from './colonies.js';
@@ -32,12 +33,14 @@ let mountedSystemKey = null;
 let creditReadSequence = 0;
 let draggedNavigationId = null;
 const generationOperations = new Set([
+  'generateXenoLore', 'saveXenoReport', 'saveXenoArtwork',
   'generateDossier', 'generateEventReport', 'generateFleetReport', 'generateShipReport', 'generateStellarReport',
   'generateArtwork', 'generateRecordArtwork',
   'generateColonyReport', 'suggestColonyType', 'generateCommanderReport', 'generateShipClassReport',
   'createTerraformingReport', 'generateAcademyReport', 'generateSectorReport',
 ]);
 const alertOperations = new Set([
+  'updateXenology', 'importXenoReport', 'importXenoArtwork', 'deleteXenoReport', 'deleteXenoArtwork',
   'updateScience', 'deleteSurveyOutcome',
   ...generationOperations, 'importDossier', 'deleteDossier', 'deleteEventReport', 'deleteFleetReport', 'deleteShipReport', 'deleteStellarReport',
   'deleteColonyReport', 'deleteCommanderReport', 'deleteShipClassReport', 'deleteAcademyReport', 'deleteSectorReport', 'saveManualReport', 'importManualReport',
@@ -184,8 +187,9 @@ const reportFiles = {
 };
 const galaxy = createGalaxyView({ request, onOpenSystem: openSystem });
 const groupOverview = createGroupOverviewView({ request, onOpenSection: navigate, onOpenItem: openArchiveItem });
-const science = createScienceView({ request, onOpenSection: navigate, onOpenDossier: openDossier, onOpenSystem: openSystem });
+const science = createScienceView({ request, onOpenItem: openArchiveItem, onOpenSection: navigate, onOpenDossier: openDossier, onOpenSystem: openSystem });
 const dossierBackLabels = {
+  xenology: 'Back to Xenology',
   terraforming: 'Back to terraforming', science: 'Back to Science',
   archaeology: 'Back to Archaeology', xenotechnology: 'Back to Xenotechnology',
 };
@@ -278,11 +282,13 @@ const artwork = createArtworkView({
 const archiveSearch = createSearchView({ request, onNavigate: openArchiveItem });
 const notifications = createNotificationsView({ request, onNavigate: openArchiveItem, onChanged: updateNotificationBadge });
 const governmentRecords = createGovernmentRecords({ request, ...reportFiles });
+const xenology = createXenologyView({ request, ...reportFiles, onOpenSection: navigate, onOpenDossier: openDossier, onOpenSystem: openSystem });
 const archiveViews = {
   'government-records-view': governmentRecords,
   'galaxy-view': galaxy, 'dossier-view': dossier, 'events-view': events,
   'cartography-view': groupOverview, 'government-view': groupOverview,
   'science-view': science, 'archaeology-view': science, 'xenotechnology-view': science,
+  'xenology-view': xenology,
   'naval-view': naval, 'fleet-report-view': fleetReport, 'ship-view': ship, 'ship-report-view': shipReport,
   'ship-class-view': shipClasses, 'ship-class-report-view': shipClassReport,
   'commanders-view': commanders, 'commander-report-view': commanderReport, 'academy-report-view': academyReport,
@@ -299,6 +305,7 @@ function navigate(page) {
   view.branding = null;
   view.databasePath = null;
   view.dossierPreferences = null;
+  view.modelStatus = '';
   clearFeedback();
   render({ focusHeading: true });
 }
@@ -613,9 +620,17 @@ function openArchiveItem(item) {
     case 'stellar-report': openStellarReport(item.systemId, item.starId, item.reportId); break;
     case 'dossier': openDossier(item.systemId, item.bodyId, item.reportId); break;
     case 'artwork': openArtwork(item.targetKind, item.targetId); break;
+    case 'xenology':
+      view.xenoEntryId = item.entryId;
+      view.xenoReportId = item.reportId;
+      navigate('xenology');
+      break;
     case 'history-event': openHistory(item.eventId); break;
     case 'milestone': openHistory(null, item.milestoneId); break;
-    case 'settings': navigate('settings'); break;
+    case 'settings':
+      navigate('settings');
+      if (item.focus === 'ai') root.querySelector('#settings-ai')?.scrollIntoView({ block: 'start' });
+      break;
     case 'sync-summary': openDialog('summary'); break;
   }
 }
@@ -658,7 +673,7 @@ function renderExploration(previousMount) {
       civilisation: state.settings.branding?.name || state.identity?.raceTitle || state.identity?.raceName,
       revision, group: view.page, systemId: view.systemId, bodyId: view.bodyId, starId: view.starId,
       campaignKey: ['naval', 'colonies', 'commanders', 'ship-class', 'terraforming', 'sectors', 'cartography', 'government', 'government-records',
-        'science', 'archaeology', 'xenotechnology'].includes(view.page)
+        'science', 'archaeology', 'xenotechnology', 'xenology'].includes(view.page)
         ? JSON.stringify([state.settings.gameId, state.settings.raceId]) : undefined,
       showCivilianShipping: state.settings.naval?.showCivilianShipping === true,
       showEmptyColonies: state.settings.colonies?.showEmptyColonies === true,
@@ -679,7 +694,8 @@ function renderExploration(previousMount) {
       revealColony: view.revealColony,
       sectorId: view.sectorId,
       revealSector: view.revealSector,
-      reportId: reportIds[view.page],
+      entryId: view.xenoEntryId,
+      reportId: view.page === 'xenology' ? view.xenoReportId : reportIds[view.page],
       draftArtworkId: draftArtworkIds[view.page],
       milestoneId: view.milestoneId,
       focusSystemId: view.focusMapSystemId,
@@ -693,6 +709,7 @@ function renderExploration(previousMount) {
       focusNote: view.focusNote,
     });
     if (view.page === 'map') view.focusMapSystemId = null;
+    if (view.page === 'xenology') view.xenoEntryId = view.xenoReportId = null;
     if (view.page === 'events') view.focusNote = false;
     if (view.page === 'event-report') view.eventReportArtworkId = null;
     if (view.page === 'stellar-report') view.stellarReportArtworkId = null;
@@ -939,6 +956,34 @@ async function saveSettings(payload, message) {
   } finally {
     view.busy = '';
     render();
+  }
+}
+
+function modelPreferences(values) {
+  return {
+    useOpenAI: values.has('useOpenAI'),
+    textModel: String(values.get('textModel') ?? '').trim(),
+    imageModel: String(values.get('imageModel') ?? '').trim(),
+  };
+}
+
+async function refreshModels(form) {
+  view.dossierPreferences = modelPreferences(new FormData(form));
+  view.modelStatus = '';
+  view.busy = 'models';
+  clearFeedback();
+  render();
+  root.querySelector('#settings-ai')?.scrollIntoView({ block: 'nearest' });
+  try {
+    const models = await request('refreshModels');
+    state.settings.modelChoices = models;
+    view.modelStatus = `OpenAI listed ${models.text.length} recognised text and ${models.image.length} image models. Your selections are unchanged.`;
+  } catch (error) {
+    view.modelStatus = exceptionMessage(error);
+  } finally {
+    view.busy = '';
+    render();
+    root.querySelector('[data-action="refresh-models"]')?.focus();
   }
 }
 
@@ -1269,6 +1314,10 @@ root.addEventListener('change', event => {
       view.raceId = Number(control.value);
       view.branding = null;
       break;
+    case 'model-choice':
+      view.dossierPreferences = modelPreferences(new FormData(control.form));
+      root.querySelector(`#${control.name}-detail`).textContent = control.selectedOptions[0]?.dataset.modelDetail || '';
+      break;
     case 'motion':
       void saveSettings({ appearance: { reduceMotion: control.checked } }, 'Appearance saved.');
       break;
@@ -1310,11 +1359,8 @@ root.addEventListener('submit', event => {
       void saveSettings({ databasePath: String(values.get('databasePath')).trim() }, 'Database location saved. Select Sync when you want to import it.');
       break;
     case 'save-dossier-settings':
-      view.dossierPreferences = {
-        useOpenAI: values.has('useOpenAI'),
-        textModel: String(values.get('textModel') ?? '').trim(),
-        imageModel: String(values.get('imageModel') ?? '').trim(),
-      };
+      view.dossierPreferences = modelPreferences(values);
+      view.modelStatus = '';
       void saveSettings({ dossier: view.dossierPreferences }, 'Dossier and artwork settings saved.');
       break;
     case 'save-api-credits':
@@ -1363,6 +1409,9 @@ root.addEventListener('click', event => {
     case 'browse-setup':
     case 'browse-settings':
       void chooseDatabase();
+      break;
+    case 'refresh-models':
+      void refreshModels(control.form);
       break;
     case 'open-api-billing':
       void window.archive.openApiBilling().catch(error => {

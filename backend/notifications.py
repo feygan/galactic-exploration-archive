@@ -8,7 +8,9 @@ from source import ArchiveError
 
 
 TYPE_LABELS = {
+    "model-update": "AI model checks",
     "report-complete": "Report completions",
+    "xenology": "Xenology classifications",
     "stale-report": "Survey review alerts",
     "sync-warning": "Sync warnings",
     "database-error": "Database errors",

@@ -6,14 +6,20 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.28.0**
+**Current release · v2.29.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.28.0/GalacticExplorationArchive-v2.28.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.28.0/GalacticExplorationArchive-v2.28.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.29.0/GalacticExplorationArchive-v2.29.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.29.0/GalacticExplorationArchive-v2.29.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.29.0
+
+Run **Sync**, then open **Xenology**. Follow a contact from its first sighting to a full dossier. Connect civilisations with their species, explore lost societies, and build up a history through reports, illustrations and editable lore. If you recognise a Star Swarm that Aurora still calls an NPR, preview the link changes before you reclassify it. [Explore Xenology](USER-GUIDE.md#xenology)
+
+Choose narrative and image models from separate dropdowns in **Settings → AI and artwork**. Each time you run the Archive, the first OpenAI text request and the first OpenAI image request check for newer versions in their respective series. You decide whether to switch. [Choose models](USER-GUIDE.md#ai-and-artwork)
 
 ## New in v2.28.0
 

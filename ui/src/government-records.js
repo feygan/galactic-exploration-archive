@@ -64,7 +64,8 @@ function content(entry) {
 }
 
 function row(entry, selected) {
-  const type = entry.recordType === 'event' ? 'Event' : label(entry.sourceKind) + ' report';
+  const type = entry.recordType === 'event' ? 'Event' :
+    (entry.sourceKind === 'xeno' ? 'Xenology' : label(entry.sourceKind)) + ' report';
   return `<li><button type="button" class="register-row" data-reg-action="select" data-reg-id="${e(entry.id)}" aria-pressed="${entry.id === selected}">
     <small>${e(type)}<time>${e(date(entry.gameDate))}</time></small><strong>${e(entry.title)}</strong>
     ${entry.subject && entry.subject !== entry.title ? `<span>${e(entry.subject)}</span>` : ''}</button></li>`;

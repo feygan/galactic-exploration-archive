@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.29.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.29.0)
+
+- Browse **Xenology** dossiers for civilisations, known species, special entities, unidentified contacts and lost civilisations. Sync brings in intelligence available to your civilisation.
+- Add an entry or override a classification. Preview changes to relationships, restore the original identification and review new evidence without rewriting earlier reports.
+- Write or generate persistent lore, from anatomy and language to hive behaviour and machine memory. Make illustrated reports, save revisions, export PDFs and file copies in Government Records.
+- Open related records from Search and Archaeology. Check relationships from either end of a link.
+- Choose separate narrative and image models from dropdowns. Check for newer versions, known retirements and estimated rates at the first hosted use of each kind per session. Existing selections stay in place until you change them.
+
+[Xenology](https://github.com/feygan/galactic-exploration-archive/blob/v2.29.0/USER-GUIDE.md#xenology) · [AI and artwork](https://github.com/feygan/galactic-exploration-archive/blob/v2.29.0/USER-GUIDE.md#ai-and-artwork)
+
 ## [v2.28.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.28.0)
 
 - Assign ruins to any known civilisation in the Archaeology register. Linked settlements share discoveries and lore. Your choice survives Sync and you can restore Aurora's identification.

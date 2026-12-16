@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.22.1 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.29.0 interface.
 
 ## Contents
 
@@ -10,6 +10,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Dashboard and navigation](#dashboard-and-navigation)
 - [Cartography and Government](#cartography-and-government)
 - [Science](#science)
+- [Xenology](#xenology)
 - [Galaxy map](#galaxy-map)
 - [Route planner](#route-planner)
 - [System Explorer](#system-explorer)
@@ -58,6 +59,11 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Assign ruins to a civilisation](#assign-ruins-to-a-civilisation)
   - [Delete or regenerate an interpretation](#delete-or-regenerate-an-interpretation)
   - [Illustrate a discovery](#illustrate-a-discovery)
+- [Xenology](#xenology)
+  - [Read a dossier](#read-a-dossier)
+  - [Correct a classification](#correct-a-classification)
+  - [Build a shared history](#build-a-shared-history)
+  - [Create Xenology reports and artwork](#create-xenology-reports-and-artwork)
 - [Galaxy map](#galaxy-map)
   - [Read and navigate the jump network](#read-and-navigate-the-jump-network)
   - [Find and inspect a system or world](#find-and-inspect-a-system-or-world)
@@ -418,6 +424,47 @@ These controls leave the discovery history, Aurora's excavation and activation r
 ### Illustrate a discovery
 
 In the planetary dossier, select **Artwork → Prepare artwork**. Choose **Biosphere study** for a saved community, **Archaeological reconstruction** for ruins or **Construct study** for an installation. Select a specific report as the illustration source to keep the appearance and knowledge from that revision. For example, choosing an old dormant-construct report after activation gives you the earlier view. Preparing the prompt works offline. You can import an image or use the configured image service.
+
+## Xenology
+
+Save in Aurora and run **Sync** in the Archive. Open **Xenology → Overview** to see the records available to your selected civilisation. Search by name or a detail in a dossier, or use **Needs review**, **Reclassified** or **Player entries** to narrow the list. You can also open dossiers through the main Search.
+
+| Register | What belongs here |
+| --- | --- |
+| **Civilisations** | Non-player races (NPRs), other player civilisations and lost colonies. Where there is evidence, the Archive distinguishes pre-industrial, industrial, minor Trans-Newtonian and major Trans-Newtonian NPRs. The level can remain unknown. |
+| **Species** | Biological records, including known genetically derived species and shared populations. One species can be associated with several civilisations. |
+| **Special entities** | Precursors, Star Swarm, Invaders, Rakhas, Aether Raiders and Ancients. You can also use a custom classification or record an unknown special entity. |
+| **Lost civilisations** | The civilisations behind your archaeological discoveries. Open a record from **Science → Archaeology** with **Open civilisation in Xenology**. [Assign ruins](#assign-ruins-to-a-civilisation) in Archaeology to give several sites a common history. |
+| **Unidentified** | Contacts whose identity has yet to be established. Use **New entry** to record a lead yourself. Player entries stay in the Archive. |
+
+### Read a dossier
+
+Open **Intelligence** for what your civilisation has learnt. The contents depend on the save and the subject. Look for contact and communication details, diplomatic standing, agreements, sightings, observed colonies, classes and ships, and known physiology. Follow **Relationships** to the species itself. Knowing a portrait does not imply that your scientists have established its biology. Open **History** to trace observations and changes to the dossier.
+
+The reader uses the records available in Aurora 3.3.1. Unknowns can remain blank, estimates are labelled and older information can become outdated. A proposed feature in the Aurora 3.4 notes is insufficient evidence for a contact, casualty figure or battle location.
+
+### Correct a classification
+
+Suppose the register lists an NPR and you have identified it as Star Swarm.
+
+1. Open its dossier, select **Edit classification** and choose **Star Swarm**.
+2. Select **Preview changes**. Check the proposed links, the records that may need review and the identity of the contact.
+3. Select **Confirm reclassification**. The contact moves to **Special entities**. An incompatible automatic species link disappears from both dossiers. Earlier diplomatic records stay available as historical evidence. The lore and report choices now reflect the Swarm.
+4. Review **Relationships** and **Lore**. Use **Link** or **Unlink** to make an explicit decision about a relationship. These decisions survive Sync. **Check relationships** lets you check the register again.
+
+The Archive rebuilds automatic links when the classification changes. It keeps your manual links and exclusions. If new evidence conflicts with your choice, check Notifications and the dossier. The override stays in force until you change it. To reverse it, open **Edit classification** and use **Restore Aurora** or **Restore original** for a player entry. Review the preview and confirm. None of these actions writes to Aurora.
+
+### Build a shared history
+
+In **Lore**, choose a subject and select **Write**, **Generate locally** or, when enabled, **Generate with OpenAI**. Record the details you want future work to remember. For example, establish how a species perceives sound before writing about a diplomatic incident involving one of its civilisations. There are topics for language, beliefs, government, architecture and everyday life. A Swarm has its own subjects, including hive consciousness, castes, feeding and migration.
+
+Each piece is saved independently. **Edit**, regenerate or delete just that piece. When a change of identity or links puts a piece in doubt, it is marked for review. Check it before reusing it. An earlier report stays as written, so you can keep the first and possibly mistaken account of a contact.
+
+### Create Xenology reports and artwork
+
+Open **Reports & artwork** on the dossier. Choose a format appropriate to the subject, such as a first contact report, a linguistic analysis, a diplomatic assessment or a hive ecology study. Generate locally, use OpenAI if configured, or take the prompt elsewhere and bring the result back. Add a portrait, anatomical plate, cityscape or other illustration from the available choices. You can import your own art or supply a reference image for supported generation.
+
+Use **View PDF**, **Export PDF** or **Export JSON** to read or take a copy. **Edit as revision** preserves the previous edition. **File in Government Records** files a separate copy. Use **Rename** or **Delete** on individual reports or images and check the selected item before confirming.
 
 ## Galaxy map
 
@@ -1007,7 +1054,7 @@ When you generate, the Archive sends the selected images along with the prompt. 
 
 ### Generate an image with OpenAI
 
-1. Under **Settings → AI and artwork**, enable **OpenAI generation**, enter an **Image model**, and use **Save AI settings**. The Archive also needs your `OPENAI_API_KEY` in its Windows environment. See [AI and artwork](#ai-and-artwork) for setup and [Choose an image model](#choose-an-image-model) for model IDs.
+1. Under **Settings → AI and artwork**, enable **OpenAI generation**, choose an **Image model**, and use **Save AI settings**. The Archive also needs your `OPENAI_API_KEY` in its Windows environment. See [AI and artwork](#ai-and-artwork) for setup and [Choose an image model](#choose-an-image-model) for model IDs.
 2. In the gallery, choose an **Image size** of **Landscape** (1536 × 1024), **Square** (1024 × 1024), **Portrait** (1024 × 1536), or **Automatic**. Choose **Low**, **Medium**, **High**, or **Automatic** for **Quality**. The default form uses landscape and medium quality.
 3. Review **Image prompt**, click **Generate image**, and confirm the request. Star requests also provide the selected star's catalogue details. Hosted generation can incur OpenAI API charges.
 4. The new image becomes a gallery entry. Earlier images remain available.
@@ -1166,63 +1213,30 @@ The links at the top of **Settings** jump to the corresponding card. Each card w
 
 ### AI and artwork
 
-For local use, leave **Enable OpenAI generation** unchecked. You can leave the model fields blank and skip creating an API key. See [Use the Archive without OpenAI](#use-the-archive-without-openai) for the local workflows. To enable hosted report writing, image generation or colony-type suggestions, follow the steps below.
+For local use, leave **Enable OpenAI generation** unchecked. [Use the Archive without OpenAI](#use-the-archive-without-openai) covers local reports, exported prompts and imported artwork.
 
-1. In Windows, open **Edit environment variables for your account** and create a user variable named `OPENAI_API_KEY` with your OpenAI API key as its value.
-2. Close and reopen the Archive so the new process can read the variable. The **AI and artwork** card tells you whether the key is available to the current session.
-3. Check **Enable OpenAI generation**. Paste an exact API model ID, such as `gpt-6.2-sol`, into the field for the feature you want to use. Use **Narrative model** for report writing and **Image model** for artwork. You can configure either field on its own.
-4. Select **Save AI settings**. When generating a report or image, choose the hosted option explicitly.
-
-Each model field controls its own feature. A configured text model enables narrative writing. A configured image model enables artwork generation. An OpenAI request uses the selected report evidence or image prompt. Opening, browsing or syncing the Archive does not generate an OpenAI request.
-
-The API key belongs in the Windows environment. On another PC, configure it for that PC before using hosted generation.
+1. In Windows, open **Edit environment variables for your account**. Create a user variable named `OPENAI_API_KEY` and put your API key in its value. Set it separately on each PC.
+2. Restart the Archive. Open **Settings → AI and artwork** and check that the key is available. Select **Refresh model list** to retrieve your project's list immediately. You can do this before enabling hosted generation.
+3. Check **Enable OpenAI generation**. Choose a **Narrative model**, an **Image model** or both from the dropdowns.
+4. Select **Save AI settings** to apply the choices. Choose the OpenAI option when you want to send a report request or image prompt.
 
 #### Choose a narrative model
 
-Start with **GPT-6.2 Sol** for everyday reports. The Archive sends narrative requests to OpenAI's Responses API, so the chosen model must support text output on `POST /v1/responses`. These model IDs were checked on 30 November 2026. [OpenAI model selection guide](https://developers.openai.com/api/docs/guides/model-selection) · [OpenAI model catalogue](https://developers.openai.com/api/docs/models/all)
-
-| Exact ID for **Narrative model** | When to choose it |
-| --- | --- |
-| `gpt-6.2-sol` | Start here for planetary dossiers, system reports and most event narratives. |
-| `gpt-6.2-astra` | Use for intricate campaign events involving several people, places or related records. It has higher token rates than Sol. |
-| `gpt-6.1-terra` | Try for short dispatches or survey summaries where speed matters. |
-| `gpt-6-luna` | Use for simple, frequent reports where API cost matters most. |
-
-If your API project already uses an earlier model, these IDs also appear in OpenAI's catalogue. The Archive has a time limit on narrative requests, and Pro models can take several minutes. Use a starting choice above if a report times out or comes back incomplete. [OpenAI model catalogue](https://developers.openai.com/api/docs/models/all) · [GPT-5.5 Pro](https://developers.openai.com/api/docs/models/gpt-5.5-pro)
-
-| Family | Earlier API IDs |
-| --- | --- |
-| GPT-6 and GPT-6.1 | `gpt-6-astra`, `gpt-6-sol`, `gpt-6.1-sol` |
-| GPT-5.6 | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` |
-| GPT-5.5 | `gpt-5.5`, `gpt-5.5-pro` |
-| GPT-5.4 | `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.4-mini` |
-| GPT-5.2 | `gpt-5.2`, `gpt-5.2-pro` |
+The Archive writes hosted reports and lore through the Responses API. Select a text model that suits your project. For example, if you already use `gpt-6.3-astra`, leave it selected to continue using it. **Latest in series** compares Astra versions with other Astra versions. It does not rank the quality or price of different families. [OpenAI model catalogue](https://developers.openai.com/api/docs/models)
 
 #### Choose an image model
 
-Start with **GPT-Image-2.6 Flare** for routine gallery images. Choose **Sunburst** if you want a detailed cover or a composition with several elements. The Archive requests PNG artwork via `POST /v1/images/generations`. [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation) · [Image API reference](https://developers.openai.com/api/reference/resources/images/methods/generate)
-
-| Exact ID for **Image model** | When to choose it |
-| --- | --- |
-| `gpt-image-2.6-flare` | Quick iterations on planet views, system art and scene drafts. |
-| `gpt-image-2.6-sunburst` | Detailed report covers and complex scenes. |
-| `gpt-image-2.5-flare` | Everyday artwork if your project has access to the 2.5 family. |
-| `gpt-image-2.5-sunburst` | Detailed artwork if your project has access to the 2.5 family. |
-
-Use a 2.6 or 2.5 ID for a new setup. OpenAI lists `gpt-image-2`, `gpt-image-1.5` and `gpt-image-1-mini` as deprecated. [OpenAI model catalogue](https://developers.openai.com/api/docs/models/all)
+Use the image dropdown for artwork. Flare and Sunburst are separate series. Check the rates shown for your selection before saving it. An image edit with a reference can have different input costs from a new illustration. [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation)
 
 #### Check model access for your API project
 
-The public catalogue describes the models OpenAI offers. Your API key is tied to a project, and access depends on that project's permissions and any model-specific requirements. Some image models may require organisation verification. [OpenAI model availability](https://developers.openai.com/api/docs/guides/rate-limits#model-availability) · [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation)
+Each time you start the Archive, the first OpenAI text generation checks the available models once. The first OpenAI image generation or edit does its own check. Opening the app, syncing, making local reports, exporting prompts and importing artwork do not trigger these checks. There is no daily timer. Use **Refresh model list** for an extra check at any time.
 
-To see which model IDs OpenAI returns for your key, open a new PowerShell window after adding `OPENAI_API_KEY` to Windows. This read-only request uses the configured variable and prints the model IDs. [List models API reference](https://developers.openai.com/api/reference/resources/models/methods/list)
+The lookup asks OpenAI for model IDs. It sends no campaign material and creates no generation charge in the Archive's credit tracker. The actual generation is a separate request. Before a successful lookup the menus offer a built-in shortlist. The Archive keeps saved IDs even when it cannot verify them. A lookup failure leaves your selection in place and allows the generation attempt to proceed.
 
-```powershell
-$models = Invoke-RestMethod -Uri 'https://api.openai.com/v1/models' -Headers @{ Authorization = "Bearer $env:OPENAI_API_KEY" }
-$models.data.id | Sort-Object
-```
+Check Notifications and Settings for a newer version in your series, a saved model absent from the project list or a known retirement. The Archive never switches models automatically. Project permissions, organisation verification and usage limits can still affect generation. Rates are estimates in US dollars per million tokens from the Archive's pricing table. An unknown rate does not mean free generation.
 
-Match the ID to the feature's endpoint before saving it. If the button is available but OpenAI rejects generation, check the exact spelling, the key's project permissions and its API usage limits. Check current rates with OpenAI when comparing models. The Archive's credit tracker can mark a request as unpriced if its local pricing table lacks the selected model. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing) · [API credit estimate](#api-credit-estimate)
+[List models API](https://developers.openai.com/api/reference/resources/models/methods/list) · [Model retirements](https://developers.openai.com/api/docs/deprecations) · [API pricing](https://developers.openai.com/api/docs/pricing) · [API credit estimate](#api-credit-estimate)
 
 ### API credit estimate
 

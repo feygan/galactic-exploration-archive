@@ -18,6 +18,7 @@ GROUPS = {
     "systems": "Systems",
     "bodies": "Planets and other bodies",
     "events": "Events",
+    "xenology": "Xenology",
     "reports": "Reports",
     "artwork": "Artwork galleries",
     "history": "Historical records",
@@ -75,7 +76,7 @@ def document_text(document):
         for section in sections:
             if not isinstance(section, Mapping):
                 continue
-            for field in ("title", "heading", "paragraphs", "lines"):
+            for field in ("title", "heading", "paragraphs", "lines", "text"):
                 parts.extend(strings(section.get(field)))
     return tuple(parts)
 
@@ -221,6 +222,43 @@ def record_report_candidates(conn, record):
             )
 
 
+def xenology_candidates(conn, record):
+    import xenology
+
+    catalogue = xenology.catalogue(conn, record)
+    visible = {item["id"]: item for item in catalogue["entries"]}
+    scope = record["campaign"]["gameId"], record["settings"]["raceId"]
+    for key, item in visible.items():
+        lines = [word for section in item["sections"] for row in section["rows"]
+                 for word in (row["label"], row["value"])]
+        lines.extend(row["text"] for row in item["timeline"])
+        lines.extend(t for chapter, lore in item["lore"].items() for t in (chapter, lore["text"]))
+        lines.extend(visible[i]["name"] for i in item["links"])
+        yield "xenology", Candidate(key, item["name"], item["classificationLabel"], tuple(lines),
+                                    {"kind": "xenology", "entryId": key})
+    if history.table_exists(conn, "xeno_reports"):
+        titles = report_titles.titles(conn, "xeno")
+        for rid, key, raw in conn.execute(
+                "SELECT id, entry_id, document FROM xeno_reports WHERE game_id=? AND race_id=?", scope):
+            if key not in visible:
+                continue
+            document = safe_json(raw) or {}
+            yield "reports", Candidate(
+                rid, titles.get(rid) or document.get("title") or visible[key]["name"],
+                title_line("Xenology", visible[key]["name"], document.get("reportType"), document.get("gameDate")),
+                document_text(document), {"kind": "xenology", "entryId": key, "reportId": rid},
+            )
+    if history.table_exists(conn, "record_artwork"):
+        galleries = {}
+        for key, name, raw in conn.execute("""SELECT target_id, name, details FROM record_artwork
+                WHERE game_id=? AND race_id=? AND target_kind='xeno' AND kind='artwork'""", scope):
+            if key in visible:
+                galleries.setdefault(key, []).append((safe_json(raw) or {}).get("title") or name)
+        for key, names in galleries.items():
+            yield "artwork", Candidate("xeno:" + key, visible[key]["name"], "Xenology artwork", tuple(names),
+                                       {"kind": "xenology", "entryId": key, "reportId": "gallery"})
+
+
 def gallery_candidates(conn, record, approved_events):
     """Keep a gallery reachable after the last report or its subject has gone."""
     import artwork
@@ -247,6 +285,8 @@ def gallery_candidates(conn, record, approved_events):
     rows = conn.execute("""SELECT DISTINCT target_kind, target_id FROM record_artwork
         WHERE game_id = ? AND race_id = ? AND kind = 'artwork'""", scope)
     for kind, raw_id in rows:
+        if kind == "xeno":
+            continue
         try:
             target = raw_id if kind in ("event", "fleet", "academy") else int(raw_id)
             if str(target) != raw_id or (kind == "event" and target not in approved_events):
@@ -390,6 +430,7 @@ def archive_search(conn, record, request):
     sources = (
         system_and_body_candidates(campaign), survey_candidates(conn, record), stellar_candidates(conn, record),
         record_report_candidates(conn, record), event_candidates(conn, approved_events),
+        xenology_candidates(conn, record),
         gallery_candidates(conn, record, approved_events), milestone_candidates(conn, campaign), note_candidates(conn, record),
     )
     for source in sources:

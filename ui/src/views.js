@@ -1,4 +1,5 @@
 const iconPaths = {
+  xenology: '<path d="M12 2c5.5 0 9 3.6 9 8 0 4.8-5.6 12-9 12S3 14.8 3 10c0-4.4 3.5-8 9-8Z"/><path d="M6.5 10c2 .1 3.7 1.5 4 4-2.2 0-3.7-1.9-4-4Zm11 0c-2 .1-3.7 1.5-4 4 2.2 0 3.7-1.9 4-4ZM11 18h2"/>',
   trash: '<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7"/>',
   archive: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-44 12 12)"/>',
   dashboard: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
@@ -133,6 +134,7 @@ const pages = {
   terraforming: { title: 'Terraforming Assistant', label: 'Terraforming', icon: 'terraforming' },
   archaeology: { title: 'Archaeology', label: 'Archaeology', icon: 'archaeology' },
   xenotechnology: { title: 'Xenotechnology', label: 'Xenotechnology', icon: 'xenotechnology' },
+  xenology: { title: 'Xenology', label: 'Xenology', icon: 'xenology' },
   naval: { title: 'Naval Organisation', label: 'Naval Organisation', icon: 'naval' },
   'ship-class': { title: 'Ship Classes', label: 'Ship Classes', icon: 'fleet', subItem: true },
   commanders: { title: 'Commanders', label: 'Commanders', icon: 'commanders' },
@@ -202,6 +204,10 @@ export function navigationLayout(settings) {
   if (government && takePage('government-records')) {
     const commander = government.pages.indexOf('commanders');
     government.pages.splice(commander < 0 ? government.pages.length : commander + 1, 0, 'government-records');
+  }
+  if (layout.length && !settings?.navigationOrder?.includes('xenology') && takePage('xenology')) {
+    const anchor = layout.findIndex(entry => entry.id === 'science');
+    layout.splice(anchor < 0 ? layout.length : anchor + 1, 0, 'xenology');
   }
   const complete = [...layout, ...order.filter(takePage)];
   return Object.entries(navigationGroups).reduce((result, [id, spec]) => addNavigationGroup(result, id, spec), complete);
@@ -445,6 +451,37 @@ function backupSettings(settings, view) {
   </section>`;
 }
 
+function modelField(label, kind, settings, draft, busy) {
+  const name = kind + 'Model';
+  const menu = settings.modelChoices;
+  const current = settings.dossier?.[name] || '';
+  const selected = draft[name] || '';
+  const rows = [...(menu?.[kind] ?? [])];
+  for (const id of [current, selected]) {
+    if (id && !rows.some(row => row.id === id)) rows.unshift({ id, unlisted: true });
+  }
+  const prices = row => row?.rates || 'Rates unavailable';
+  const saved = rows.find(row => row.id === current);
+  const detail = row => [
+    current && current !== row.id && `Saved · ${prices(saved)}`,
+    prices(row),
+    row.shutdown && `Shutdown ${row.shutdown}`,
+  ].filter(Boolean).join(' · ');
+  const options = rows.map(row => {
+    const tags = [row.id, row.id === current && 'Saved', row.latest && 'Latest in series',
+      row.shutdown && `Retires ${row.shutdown}`, row.unlisted && 'Unverified'];
+    return `<option value="${escapeText(row.id)}" data-model-detail="${escapeText(detail(row))}"
+      ${row.id === selected ? 'selected' : ''}>${escapeText(tags.filter(Boolean).join(' · '))}</option>`;
+  }).join('');
+  const row = rows.find(item => item.id === selected);
+  return `<label class="form-field"><span>${label}</span>
+    <select name="${name}" data-change="model-choice" aria-describedby="${name}-detail" ${busy ? 'disabled' : ''}>
+      <option value="" ${selected ? '' : 'selected'}>Choose a model</option>${options}
+    </select>
+    <small class="field-note" aria-live="polite" id="${name}-detail">${row ? escapeText(detail(row)) : ''}</small>
+  </label>`;
+}
+
 function settingsPage(state, view) {
   const settings = state.settings;
   const path = view.databasePath ?? settings.databasePath;
@@ -511,13 +548,21 @@ function settingsPage(state, view) {
       <form data-form="save-dossier-settings">
         <label class="check-line"><input type="checkbox" name="useOpenAI" ${dossier.useOpenAI ? 'checked' : ''} ${view.busy ? 'disabled' : ''}> Enable OpenAI generation</label>
         <div class="form-grid">
-          ${field('Narrative model', 'textModel', dossier.textModel, { maxlength: 100, disabled: view.busy })}
-          ${field('Image model', 'imageModel', dossier.imageModel, { maxlength: 100, disabled: view.busy })}
+          ${modelField('Narrative model', 'text', settings, dossier, view.busy)}
+          ${modelField('Image model', 'image', settings, dossier, view.busy)}
         </div>
-        <p class="field-note">${settings.dossier?.openAIKeyAvailable ? 'An OpenAI API key is available to this session.' : 'Set OPENAI_API_KEY in Windows and restart the app to use OpenAI.'} Enter the API model IDs available to your account.</p>
+        <div class="field-note">
+          ${settings.modelChoices?.account ? 'Showing recognised models listed for your OpenAI project. Access can vary by endpoint.' : 'Showing built-in choices. Project access has not been checked.'}
+          ${settings.dossier?.openAIKeyAvailable ? '' : 'Set OPENAI_API_KEY in Windows and restart the app to load your project’s models.'}
+          <br>Standard USD per million tokens${settings.modelChoices?.pricingDate ? ' · ' + escapeText(settings.modelChoices.pricingDate) : ''}. Actual costs depend on usage.
+          <br>The first OpenAI text request and first image request each check for updates once per app run. Models only change when you save.
+        </div>
         <div class="settings-actions">
           <button class="button button-primary" type="submit" ${view.busy ? 'disabled' : ''}>Save AI settings</button>
+          ${button('refresh-models', view.busy === 'models' ? 'Refreshing…' : 'Refresh model list', 'refresh', '',
+            view.busy || !settings.dossier?.openAIKeyAvailable ? 'disabled' : '')}
         </div>
+        ${view.modelStatus ? `<div class="field-note" role="status">${escapeText(view.modelStatus)}</div>` : ''}
       </form>
     </section>
     <section class="widget settings-card" id="settings-credits">
@@ -570,6 +615,7 @@ function pageContent(state, view) {
     case 'government-records': return '<div id="government-records-view" class="exploration-mount"></div>';
     case 'government': return '<div id="government-view" class="exploration-mount"></div>';
     case 'science': return '<div id="science-view" class="exploration-mount"></div>';
+    case 'xenology': return '<div id="xenology-view" class="exploration-mount"></div>';
     case 'archaeology': return '<div id="archaeology-view" class="exploration-mount"></div>';
     case 'xenotechnology': return '<div id="xenotechnology-view" class="exploration-mount"></div>';
     case 'map': return '<div id="galaxy-view" class="exploration-mount"></div>';

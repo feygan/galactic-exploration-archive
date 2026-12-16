@@ -1,0 +1,245 @@
+"""Only synthetic Aurora inputs. No live save or external services."""
+
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+
+from archive import Archive
+from source import open_snapshot
+from test_archive import make_game_file
+from xeno_source import snapshot
+
+
+def rows(item, title):
+    return next((s["rows"] for s in item["sections"] if s["title"] == title), [])
+
+
+class XenologyImportTest(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "sample.db"
+        make_game_file(self.path)
+        self.execute("""
+            ALTER TABLE FCT_Race ADD COLUMN RaceStartingLevel INTEGER;
+            ALTER TABLE FCT_Race ADD COLUMN SpecialNPRID INTEGER;
+            ALTER TABLE FCT_Race ADD COLUMN FlagPic TEXT;
+            UPDATE FCT_Race SET RaceName='Secret dynasty', RaceStartingLevel=4,
+                SpecialNPRID=2, FlagPic='flag01.bmp' WHERE RaceID=456;
+            INSERT INTO FCT_Race VALUES (8, 888, 'Secret empire', 1, 0, 1, 'hidden.bmp');
+            CREATE TABLE FCT_AlienRace (GameID, ViewRaceID, AlienRaceID, AlienRaceName, FirstDetected,
+                CommStatus, CommEstablished, ContactStatus, DiplomaticPoints, TradeTreaty, PortraitShown);
+            INSERT INTO FCT_AlienRace VALUES
+                (8, 123, 456, 'Home Aliens #1', 86400, 1, 0, 1, 4, 0, 0),
+                (9, 123, 456, 'Another campaign', 0, 2, 0, 0, 18, 1, 1),
+                (8, 456, 123, 'Secret opinion', 0, 1, 0, 3, 88881, 1, 1),
+                (8, 456, 888, 'Secret contact', 0, 2, 0, 3, 88885, 1, 1);
+            CREATE TABLE FCT_Species (GameID, SpeciesID, SpeciesName, RacePic, SpecialNPRID, BreatheID,
+                Oxygen, OxyDev, Gravity, GravDev, Temperature, TempDev, PressMax, DerivedSpeciesID);
+            INSERT INTO FCT_Species VALUES
+                (8, 4, 'Home folk', 'local.bmp', 0, 10, 0.2, 0.1, 1, 0.9, 295, 21, 4, 0),
+                (8, 5, 'Rin', 'Alien007.png', 2, 3, 0.1, 0.02, 1, 0.3, 123.15, 20, 2.5, 0),
+                (8, 6, 'Secret biology', 'hidden.png', 0, 15, 1, 1, 1, 1, 218, 2, 3, 0),
+                (9, 5, 'Secret branch', 'hidden.bmp', 6, 15, 1, 1, 1, 1, 218, 2, 3, 0);
+            CREATE TABLE FCT_KnownSpecies (GameID, ViewRaceID, SpeciesID, Status);
+            INSERT INTO FCT_KnownSpecies VALUES (8, 456, 6, 2), (9, 123, 5, 2);
+            CREATE TABLE FCT_AlienRaceSpecies (GameID, DetectRaceID, AlienRaceID, SpeciesID);
+            INSERT INTO FCT_AlienRaceSpecies VALUES (8, 123, 456, 5), (8, 456, 123, 6);
+            CREATE TABLE FCT_Population (GameID, RaceID, PopulationID, SystemID, SystemBodyID,
+                PopName, Population, Capital, SpeciesID);
+            INSERT INTO FCT_Population VALUES
+                (8, 123, 1000, 1, 100, 'Bay', 36, 1, 4),
+                (8, 456, 1001, 1, 101, 'Secret colony', 66666, 1, 5);
+        """)
+
+    def execute(self, sql):
+        with closing(sqlite3.connect(self.path)) as conn:
+            conn.executescript(sql)
+
+    def read(self):
+        with open_snapshot(str(self.path)) as reader:
+            campaign = reader.read_campaign(8, 123)
+            return snapshot(reader, campaign)
+
+    def test_unknown_does_not_open_physical_joins(self):
+        before = self.path.read_bytes()
+        entries = self.read()
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertEqual(set(entries), {"race:456"})
+        entry = entries["race:456"]
+        self.assertEqual(entry["classification"], "unknown")
+        self.assertEqual(entry["name"], "Home Aliens #1")
+        self.assertEqual(entry["timeline"][0]["date"], "2050-01-02")
+        self.assertEqual(entry["flagFile"], "flag01.bmp")
+        serialized = json.dumps(entries)
+        for text in ("8888", "Secret", "Alien007", "Rin", "Another campaign", "swarm"):
+            self.assertNotIn(text, serialized)
+        self.assertIn("They grant: Granted", serialized)
+        self.assertNotIn("portraitFile", entry)
+
+    def test_new_evidence_only_arrives_on_manual_sync(self):
+        archive = Archive(self.path.parent / "fresh-archive")
+        archive.setup({"databasePath": str(self.path), "gameId": 8, "raceId": 123})
+        self.assertEqual(archive.xenology({})["entries"][0]["classification"], "unknown")
+        self.execute("""
+            UPDATE FCT_AlienRace SET AlienRaceName='Star Swarm', PortraitShown=1 WHERE GameID=8 AND ViewRaceID=123;
+            INSERT INTO FCT_KnownSpecies VALUES (8,123,5,1);
+            UPDATE FCT_Game SET GameTime=345600;
+        """)
+        self.assertEqual(len(archive.xenology({})["entries"]), 1)
+        archive.sync({})
+        entries = {e["id"]: e for e in archive.xenology({})["entries"]}
+        self.assertEqual(entries["race:456"]["classification"], "swarm")
+        self.assertEqual(entries["species:5"]["links"], ["race:456"])
+        self.assertIn("Home Aliens #1", json.dumps(entries["race:456"]["timeline"]))
+        self.assertNotIn("Secret", json.dumps(entries))
+
+    def test_biological_knowledge_is_independent_of_contact_and_portrait(self):
+        self.execute("INSERT INTO FCT_KnownSpecies VALUES (8,123,5,0)")
+        entries = self.read()
+        self.assertEqual(entries["race:456"]["links"], ["species:5"])
+        self.assertEqual(rows(entries["species:5"], "Biology")[0]["status"], "Unknown")
+        self.assertNotIn("Alien007", json.dumps(entries))
+        self.execute("UPDATE FCT_AlienRace SET PortraitShown=1 WHERE GameID=8 AND ViewRaceID=123")
+        entries = self.read()
+        self.assertEqual(entries["race:456"]["classification"], "swarm")
+        self.assertEqual(entries["race:456"]["portraitFile"], "Alien007.png")
+        self.assertNotIn("Methane", json.dumps(entries))
+        self.execute("""
+            UPDATE FCT_KnownSpecies SET Status=1 WHERE GameID=8 AND ViewRaceID=123;
+            UPDATE FCT_Species SET RacePic='../bad.bmp' WHERE SpeciesID=5;
+        """)
+        entries = self.read()
+        total = json.dumps(entries)
+        self.assertIn("Methane", total)
+        self.assertIn("-170 to -130", total)
+        self.assertIn("0.7 to 1.3 G", total)
+        self.assertNotIn("bad.bmp", total)
+
+    def test_revealed_portrait_does_not_grant_species_or_rename_captor(self):
+        self.execute("""
+            UPDATE FCT_AlienRace SET PortraitShown=1 WHERE GameID=8 AND ViewRaceID=123;
+            UPDATE FCT_Race SET SpecialNPRID=0 WHERE RaceID=456;
+        """)
+        entries = self.read()
+        self.assertEqual(set(entries), {"race:456"})
+        self.assertEqual(entries["race:456"]["portraitFile"], "Alien007.png")
+        self.assertNotIn("Rin", json.dumps(entries))
+        self.execute("INSERT INTO FCT_KnownSpecies VALUES (8,123,5,0)")
+        self.assertEqual(self.read()["race:456"]["classification"], "unknown")
+        self.execute("""
+            INSERT INTO FCT_KnownSpecies VALUES (8,123,6,0);
+            INSERT INTO FCT_AlienRaceSpecies VALUES (8,123,456,6);
+        """)
+        entries = self.read()
+        self.assertNotIn("portraitFile", entries["race:456"])
+        self.assertEqual(entries["race:456"]["links"], ["species:5", "species:6"])
+
+    def test_first_contact_system_requires_a_unique_corresponding_log_event(self):
+        self.execute("""
+            INSERT INTO DIM_EventType VALUES (147,'New Alien Race');
+            INSERT INTO FCT_GameLog VALUES (8,123,0,86400,2,147,'New alien race in Home',1,0),
+                (8,123,1,86400,3,147,'Secret',2,0);
+        """)
+        sightings = rows(self.read()["race:456"], "Identity and contact")
+        first = next(row for row in sightings if row["label"] == "First contact system")
+        self.assertEqual((first["status"], first["systemId"]), ("Suspected", 1))
+        self.execute("INSERT INTO FCT_GameLog VALUES (8,123,0,86400,4,147,'Another contact',2,0)")
+        self.assertNotIn("First contact system", json.dumps(self.read()))
+
+    def test_recognised_levels_primary_and_derived_species_and_lost_colonies(self):
+        self.execute("""
+            UPDATE FCT_AlienRace SET AlienRaceName='Horizon Republic', CommStatus=2, PortraitShown=1,
+                CommEstablished=172800 WHERE GameID=8 AND ViewRaceID=123;
+            UPDATE FCT_Race SET SpecialNPRID=0 WHERE RaceID=456;
+            UPDATE FCT_AlienRaceSpecies SET SpeciesID=4 WHERE GameID=8 AND DetectRaceID=123;
+            INSERT INTO FCT_Species VALUES (8, 7, 'Dawn folk', 'dawn.bmp', 0, 10, .15, .1, 1, .7, 295, 20, 4, 4);
+            INSERT INTO FCT_Population VALUES (8, 123, 1002, 1, 101, 'Coast', 4, 0, 7);
+            INSERT INTO FCT_GameLog VALUES (8,123,0,200,2,889,'A lost colony was found at Coast.',1,1002);
+            INSERT INTO FCT_GameLog VALUES (8,123,0,100000,3,55,'Translated a message from Horizon Republic.',1,0);
+            INSERT INTO FCT_GameLog VALUES (8,123,1,100001,4,55,'Secret message from Horizon Republic.',1,0);
+        """)
+        entries = self.read()
+        self.assertEqual(entries["species:7"]["classification"], "derived")
+        self.assertEqual(entries["race:lost-1002"]["links"], ["species:7"])
+        self.assertEqual(entries["species:7"]["links"], ["species:4"])
+        self.assertEqual(entries["race:456"]["links"], ["species:4"])
+        self.assertEqual(entries["race:456"]["timeline"][-1]["date"], "2050-01-03")
+        self.assertIn("Translated a message", json.dumps(entries))
+        self.assertNotIn("Secret", json.dumps(entries))
+        for level, expected in ((0, "major"), (2, "industrial"), (3, "preindustrial"), (4, "minor")):
+            self.execute(f"UPDATE FCT_Race SET RaceStartingLevel={level} WHERE RaceID=456")
+            self.assertEqual(self.read()["race:456"]["classification"], expected)
+        for code, expected in enumerate(("precursor", "swarm", "invader", "rakhas", "raider", "ancient", "other"), 1):
+            self.execute(f"UPDATE FCT_Race SET SpecialNPRID={code} WHERE RaceID=456")
+            self.assertEqual(self.read()["race:456"]["classification"], expected)
+
+    def test_colony_strict_thresholds_and_archival_status(self):
+        self.execute("""
+            CREATE TABLE FCT_AlienPopulation (GameID, ViewingRaceID, AlienRaceID, PopulationID, PopulationName,
+                AlienPopulationIntelligencePoints, MaxIntelligence, PopulationAmount, Factories, Refineries, ResearchFacilities);
+            INSERT INTO FCT_AlienPopulation VALUES
+                (8,123,456,1001,'Harbour',200,300,7.35,3,5,76),
+                (8,456,456,1001,'Secret',600,600,600,600,600,600);
+            CREATE TABLE FCT_AlienSystem (GameID, DetectRaceID, AlienRaceID, SystemID);
+            INSERT INTO FCT_AlienSystem VALUES (8,123,456,1), (8,123,456,3), (8,456,456,2);
+            CREATE TABLE FCT_AlienRaceSystemStatus (GameID, ViewingRaceID, AlienRaceID, SystemID, ProtectionStatusID);
+            INSERT INTO FCT_AlienRaceSystemStatus VALUES (8,123,456,1,3);
+        """)
+        entry = self.read()["race:456"]
+        locations = rows(entry, "Recorded systems")
+        self.assertEqual(len(locations), 1)
+        self.assertEqual(locations[0]["systemId"], 1)
+        self.assertIn("urgent departure", locations[0]["value"])
+        values = rows(entry, "Observed colonies")
+        self.assertIn("7.35", values[1]["value"])
+        self.assertEqual(values[1]["status"], "Observed")
+        self.assertEqual(values[2]["status"], "Outdated")
+        self.assertEqual(values[2]["bodyId"], 101)
+        for text in ("Secret", "66,666", "Refineries", "Research facilities"):
+            self.assertNotIn(text, json.dumps(entry))
+        self.execute("UPDATE FCT_AlienPopulation SET AlienPopulationIntelligencePoints=500.01")
+        self.assertIn("Research facilities: 76", json.dumps(self.read()))
+
+    def test_separate_live_tracks_remembered_hulls_classes_and_tech(self):
+        self.execute("""
+            CREATE TABLE FCT_AlienShip (GameID,ViewRaceID,AlienRaceID,ShipID,AlienClassID,Name,LastContactTime,
+                LastSysID,Speed,Destroyed,Salvaged);
+            INSERT INTO FCT_AlienShip VALUES
+                (8,123,456,22,90,'Lily',173000,2,2070,0,0),
+                (8,123,456,23,90,'Rose',160000,1,0,1,1),
+                (8,456,456,24,90,'Secret ship',259200,3,0,1,0);
+            CREATE TABLE FCT_Contacts (GameID,DetectRaceID,ContactRaceID,ContactID,ContactType,LastUpdate,SystemID,ContactName);
+            INSERT INTO FCT_Contacts VALUES (8,123,456,1,1,259200,1,'Oak'),(8,123,456,1,1,259200,1,'Oak'),
+                (8,123,456,1,4,259200,1,'Oak planet'),(8,123,456,1,1,259100,2,'Expired'),
+                (8,123,456,44,1,259200,3,'Secret system'),(9,123,456,1,4,259200,1,'Secret game');
+            CREATE TABLE FCT_AlienClass (GameID,ViewRaceID,AlienRaceID,AlienClassID,ClassName,TCS,EngineType,ShipCount);
+            INSERT INTO FCT_AlienClass VALUES (8,123,456,90,'Petal',100,2,2),(8,456,123,91,'Secret class',80,1,8);
+            CREATE TABLE FCT_AlienClassTech (GameID,AlienClassID,TechID);
+            CREATE TABLE FCT_TechSystem (GameID,TechSystemID,Name);
+            INSERT INTO FCT_AlienClassTech VALUES (8,90,34),(8,91,35);
+            INSERT INTO FCT_TechSystem VALUES (0,34,'Logistics'),(8,35,'Secret tech'),(9,34,'Secret cross-game tech');
+            CREATE TABLE FCT_AlienGroundUnitClass (GameID,ViewRaceID,AlienRaceID,Name,Hits);
+            INSERT INTO FCT_AlienGroundUnitClass VALUES (8,123,456,'Pathfinders',5);
+            CREATE TABLE FCT_AlienRaceSensor (GameID,ViewingRaceID,AlienRaceID,Name,IntelligencePoints);
+            INSERT INTO FCT_AlienRaceSensor VALUES (8,123,456,'Secret sensor',100),(8,123,456,'Beacon',101);
+        """)
+        entry = self.read()["race:456"]
+        self.assertEqual(len(rows(entry, "Current contacts")), 2)
+        self.assertEqual(len(rows(entry, "Known ships")), 2)
+        self.assertEqual(rows(entry, "Known ships")[0]["status"], "Outdated")
+        self.assertIn("salvaged", rows(entry, "Known ships")[1]["value"])
+        self.assertIn("5,000 t", rows(entry, "Observed classes")[0]["value"])
+        data = json.dumps(entry)
+        self.assertIn("Commercial: 5,000 t", data)
+        for text in ("Pathfinders", "Beacon", "Logistics", "Commercial", "Petal"):
+            self.assertIn(text, data)
+        for text in ("Secret", "Expired", "shipID"):
+            self.assertNotIn(text, data)
+
+    def test_missing_optional_tables_do_not_block_sync(self):
+        self.execute("DROP TABLE FCT_AlienRace; DROP TABLE FCT_KnownSpecies; DROP TABLE FCT_Population;")
+        self.assertEqual(self.read(), {})

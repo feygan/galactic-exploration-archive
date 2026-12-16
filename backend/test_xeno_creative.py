@@ -1,0 +1,203 @@
+"""Offline Xenology writing, frozen evidence and the hosted projection."""
+
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+import report_authoring
+from source import ArchiveError
+from test_ai_provider import FakeTransport
+import xeno_creative as desk
+
+
+RECORD = {
+    "campaign": {"gameDate": "2235-01-02", "unexplored": "HIDDEN PLANET"},
+    "settings": {"databasePath": "HIDDEN PATH", "dossier": {"useOpenAI": True, "textModel": "fixture"}},
+}
+
+
+def contact(code="major"):
+    return {
+        "kind": "race", "id": "race:5", "classification": code, "name": "Aran Reach",
+        "classificationLabel": code.title(), "automatic": "HIDDEN CLASS", "assigned": True,
+        "sections": [
+            {"title": "Identity and contact", "rows": [
+                {"label": "First detection", "value": "2233-03-03", "systemId": 64321, "path": "HIDDEN FILE"},
+                {"label": "Communications", "value": "Attempting", "status": "Observed"},
+                {"label": "Home system", "value": "HIDDEN SYSTEM", "status": "Unknown"},
+            ]},
+        ],
+        "timeline": [
+            {"date": "2234-12-09", "text": "Receiving a reply."},
+            {"date": "2233-03-03", "text": "An unfamiliar signal."},
+            {"date": "2234-08-07", "text": "Aurora identification changed to HIDDEN CLASS."},
+        ],
+        "lore": {
+            "Architecture and materials": {"text": "Mauve glass tiles.", "review": False},
+            "Government and law": {"text": "HIDDEN PRIOR GOVERNMENT", "review": True},
+        },
+        "related": [{
+            "name": "Kuori", "kind": "species", "classification": "species", "id": "species:3",
+            "classificationLabel": "Species", "portraitFile": "HIDDEN PORTRAIT",
+            "lore": {
+                "Anatomy and senses": {"text": "Long, crested whiskers."},
+                "Life cycle and longevity": {"text": "HIDDEN LIFE EXPECTANCY", "review": True},
+            },
+        }],
+    }
+
+
+class TestXenologyWriting(unittest.TestCase):
+    def test_offline_catalogue_works_and_reports_are_editable(self):
+        all_topics, all_art, all_reports = set(), set(), set()
+        with patch.object(desk.ai_provider, "_post", side_effect=AssertionError):
+            for code in (
+                "unknown", "npr", "major", "minor", "player", "industrial", "preindustrial",
+                "species", "derived", "lost-colony", "ancient", "rakhas", "precursor", "swarm",
+                "invader", "raider", "other", "custom", "ruin",
+            ):
+                entry = contact(code)
+                entry.update(related=[], lore={})
+                if code in ("species", "derived", "ruin"):
+                    entry["kind"] = "ruin" if code == "ruin" else "species"
+                for topic in desk.topics(entry):
+                    all_topics.add(topic)
+                    text = desk.generate_lore(RECORD, entry, topic, "local")
+                    self.assertGreater(len(text), 60, topic)
+                    entry["lore"][topic] = {"text": text}
+                    self.assertNotEqual(text, desk.generate_lore(RECORD, entry, topic, "local"))
+                for kind in desk.report_types(entry):
+                    all_reports.add(kind)
+                    result = desk.generate_report(RECORD, entry, kind, "local", "A recent observation.")
+                    self.assertIn("Aran Reach", result["title"])
+                    self.assertIn("2233-03-03", str(result))
+                    self.assertIn("A recent observation.", str(result))
+                    report_authoring.write_fields({
+                        "title": result["title"],
+                        "sections": [part | {"paragraphs": [part["text"]]} for part in result["sections"]],
+                    })
+                for art in desk.art_types(entry):
+                    all_art.add(art)
+                    prompt = desk.art_prompt(RECORD, entry, art)
+                    self.assertIn("Aran Reach", prompt)
+                    self.assertLessEqual(len(prompt), 4000)
+        self.assertEqual(set(desk.LORE), all_topics)
+        self.assertEqual(set(desk.BRIEFS), all_reports)
+        self.assertEqual(set(desk.ART), all_art)
+
+    def test_specialised_topics_respect_links_and_unknowns(self):
+        entry = contact()
+        self.assertNotIn("Anatomy and senses", desk.topics(entry))
+        self.assertIn("Government and law", desk.topics(entry))
+        for code, topic in (("swarm", "Hive consciousness"), ("precursor", "Machine memory")):
+            self.assertIn(topic, desk.topics(contact(code)))
+            self.assertNotIn("Government and law", desk.topics(contact(code)))
+            self.assertNotIn("Diplomatic assessment", desk.report_types(contact(code)))
+            self.assertNotIn("Government and leadership", desk.art_types(contact(code)))
+            species = {"kind": "species", "classification": "species", "related": [contact(code)]}
+            self.assertIn(topic, desk.topics(species))
+        entry = contact("unknown")
+        self.assertNotIn("Species portrait", desk.art_types(entry))
+        for method, value in [
+            (desk.generate_lore, "Civilisation history"),
+            (desk.generate_report, "Diplomatic assessment"),
+        ]:
+            with self.assertRaises(ArchiveError):
+                method(RECORD, entry, value, "openai")
+        with self.assertRaises(ArchiveError):
+            desk.art_prompt(RECORD, entry, "Species portrait")
+
+    def test_archived_edition_and_projection(self):
+        entry = contact()
+        report = {"title": "Early sketch", "sections": [
+            {"kind": "fiction", "paragraphs": ["A luminous dome."]},
+        ]}
+        image = desk.art_prompt(RECORD, entry, "Historical scene", "Quiet streets", report)
+        self.assertIn("Quiet streets", image)
+        self.assertIn("A luminous dome.", image)
+        self.assertIn("Early sketch", image)
+        report = desk.report_prompt(RECORD, entry, "Intelligence assessment")
+        for draft in (image, report, str(desk.generate_report(RECORD, entry, "Xenobiological study", "local"))):
+            self.assertIn("Long, crested whiskers.", draft)
+            self.assertIn("Mauve glass tiles.", draft)
+            self.assertNotIn("HIDDEN", draft)
+            self.assertNotIn("64321", draft)
+            self.assertNotIn("species:3", draft)
+        facts = json.loads(report.split("\n\n")[-1])
+        self.assertTrue(facts["playerAssignment"])
+        self.assertTrue(facts["chronology"][0].startswith("2233-03-03"))
+        self.assertTrue(facts["chronology"][-1].startswith("2234-12-09"))
+
+    def test_large_records_and_manual_classification(self):
+        entry = contact("custom")
+        entry["customLabel"] = "Amber drift"
+        entry["lore"] = {"Topic " + str(i): {"text": '“Line" ' * 1000} for i in range(25)}
+        entry["sections"][0]["rows"] *= 80
+        entry["timeline"] *= 30
+        entry["stale"] = True
+        text = desk.report_prompt(RECORD, entry, desk.report_types(entry)[0], '"' * 500)
+        self.assertLessEqual(len(text), 30000)
+        facts = json.loads(text.split("\n\n")[-1])
+        self.assertEqual(facts["classification"], "Amber drift")
+        self.assertTrue(facts["historicalOnly"])
+        self.assertIn("Outdated", facts["observations"][0])
+        self.assertNotIn("HIDDEN", text)
+        self.assertTrue(facts["archiveLore"])
+        self.assertLessEqual(len(desk.art_prompt(RECORD, entry, desk.art_types(entry)[0], "a" * 500)), 4000)
+
+    def test_linked_biology_separate_and_archaeology_labelled(self):
+        entry = contact()
+        entry["related"][0]["biology"] = [
+            {"label": "Breathing gas", "value": "Methane", "status": "Confirmed"},
+            {"label": "Knowledge", "value": "Autopsied", "status": "Confirmed"},
+            {"label": "Temperature", "value": "HIDDEN VALUE", "status": "Unknown"},
+        ]
+        entry["related"].append({
+            "kind": "ruin", "name": "High Arch", "classificationLabel": "Lost civilisation",
+            "archaeology": [{"label": "Motif", "value": "Paired brass pins", "status": "Suspected"}],
+        })
+        report = desk.generate_report(RECORD, entry, "Alien autopsy report", "local")
+        self.assertIn("Kuori, the register gives methane", str(report))
+        self.assertIn("a completed autopsy", str(report))
+        self.assertIn("Paired brass pins (Suspected)", str(report))
+        self.assertNotIn("HIDDEN", str(report))
+        self.assertIn("Methane", desk.art_prompt(RECORD, entry, "Species portrait"))
+        entry["stale"] = True
+        old = desk.generate_report(RECORD, entry, "Alien autopsy report", "local")
+        self.assertIn("Methane (Outdated)", str(old))
+        self.assertNotIn("a completed autopsy", str(old))
+
+    @patch.dict(os.environ, OPENAI_API_KEY="FIXTURE")
+    def test_hosted_continuity_regeneration_and_no_extra_calls(self):
+        mock = FakeTransport({"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": "An interpretation for this file."},
+        ]}]})
+        entry = contact()
+        with patch.object(desk.ai_provider, "build_opener", return_value=type("Opener", (), {"open": mock})()):
+            topic = "Architecture and materials"
+            self.assertEqual(desk.generate_lore(RECORD, entry, topic, "openai"), "An interpretation for this file.")
+            payload = mock.payload
+            self.assertFalse(payload["store"])
+            self.assertEqual(payload["model"], "fixture")
+            self.assertIn("Long, crested whiskers.", payload["input"])
+            self.assertNotIn("Mauve glass tiles.", payload["input"])
+            self.assertNotIn("HIDDEN", payload["input"])
+            report = desk.generate_report(RECORD, entry, "Intelligence assessment", "openai")
+            self.assertIn("An interpretation for this file.", str(report["sections"]))
+            self.assertIn("Mauve glass tiles.", json.loads(mock.calls[1][0].data)["input"])
+            self.assertEqual(len(mock.calls), 2)
+
+    def test_hosted_errors_do_not_replace_offline_text(self):
+        with self.assertRaises(ArchiveError):
+            desk.generate_report({"settings": {}, "campaign": {}}, contact(), "Intelligence assessment", "openai")
+        error = desk.ai_provider.AIProviderError("ai_timeout", "Timed out.")
+        with patch.object(desk.dossier, "provider_model", return_value="fixture"), \
+                patch.object(desk.ai_provider, "_text_response", side_effect=error), \
+                self.assertRaises(ArchiveError) as failed:
+            desk.generate_lore(RECORD, contact(), "Language and names", "openai")
+        self.assertEqual(failed.exception.code, "ai_timeout")
+
+
+if __name__ == "__main__":
+    unittest.main()

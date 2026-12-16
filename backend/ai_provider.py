@@ -14,14 +14,15 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
+import api_models
 from api_credits import begin_attempt, finish_attempt
 from report_fiction import FICTION_INSTRUCTIONS, hosted_scene
 
 
 PROVIDER = "openai"
 API_URL = "https://api.openai.com/v1/"
-TEXT_MODEL_SUGGESTION = "gpt-4.1-mini"
-IMAGE_MODEL_SUGGESTION = "gpt-image-1.5"
+TEXT_MODEL_SUGGESTION = "gpt-6.2-sol"
+IMAGE_MODEL_SUGGESTION = "gpt-image-2.6-flare"
 IMAGE_SIZES = {"auto", "1024x1024", "1536x1024", "1024x1536"}
 IMAGE_QUALITIES = {"auto", "low", "medium", "high"}
 TEXT_RESPONSE_LIMIT = 1024 * 1024
@@ -30,7 +31,7 @@ IMAGE_REFERENCE_LIMIT = 16
 IMAGE_REFERENCES_BYTES_LIMIT = 64 * 1024 * 1024
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 NARRATIVE_REASONING_MODELS = re.compile(
-    r"(?:gpt-6-sol|gpt-6\.2-(?:astra|sol))(?:-\d{4}-\d{2}-\d{2})?"
+    r"gpt-(?:5\.[56]|(?:[5-9]|[1-9]\d)(?:\.\d+)?-(?:astra|sol|terra|luna))(?:-\d{4}-\d{2}-\d{2})?"
 )
 PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
 PNG_END = b"\x00\x00\x00\x00IEND\xaeB\x60\x82"
@@ -124,7 +125,8 @@ EVENT_RESPONSE_FORMAT = {
         "additionalProperties": False,
     },
 }
-EVENT_SCHEMA_MODELS = {"gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-6-sol", "gpt-6.2-astra", "gpt-6.2-sol"}
+EVENT_SCHEMA_MODELS = {"gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-6-sol", "gpt-6.2-astra",
+                       "gpt-6.2-sol", "gpt-6.3-astra"}
 EVENT_EVIDENCE_SOURCES = {"save-log", "race-discovery", "sync-observation"}
 EVENT_STYLES = {"scientific", "military", "diplomatic", "colonial", "exploration"}
 EVENT_VOICES = {
@@ -390,7 +392,7 @@ def _survey_facts(evidence):
 
 def _model_id(model):
     if not isinstance(model, str) or not MODEL_ID.fullmatch(model.strip()):
-        raise AIProviderError("ai_model_missing", "Enter a valid OpenAI model ID in AI & Artwork settings.")
+        raise AIProviderError("ai_model_missing", "Choose an OpenAI model in AI and artwork settings.")
     return model.strip()
 
 
@@ -444,6 +446,25 @@ def _multipart_images(body, images):
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+def list_models(transport=None):
+    """Authenticated metadata only. No prompts, images or usage ledger entries."""
+    key = _api_key()
+    if not key:
+        raise AIProviderError("ai_key_missing", "Set OPENAI_API_KEY and restart the app to list project models.")
+    request = Request(API_URL + "models", method="GET",
+                      headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+    open_request = transport or build_opener(NoRedirects()).open
+    deadline = monotonic() + 4
+    try:
+        with open_request(request, timeout=4) as response:
+            return api_models.parse_listing(json.loads(_read_bounded(response, TEXT_RESPONSE_LIMIT, deadline)))
+    except HTTPError as exc:
+        exc.close()
+        raise _http_error(exc.code) from None
+    except (OSError, HTTPException, ValueError, RecursionError):
+        raise AIProviderError("ai_models_unavailable", "Could not refresh the OpenAI model list. Try again later.") from None
+
+
 def _post(endpoint, body, timeout, response_limit, transport, *, images=()):
     key = _api_key()
     if not key:
@@ -464,6 +485,7 @@ def _post(endpoint, body, timeout, response_limit, transport, *, images=()):
         method="POST",
     )
     open_request = transport or build_opener(NoRedirects()).open
+    api_models.before_generation(endpoint, body["model"], lambda: list_models(transport))
     deadline = monotonic() + timeout
     attempt = begin_attempt(timeout)
     result = status = None
@@ -509,7 +531,7 @@ def _text_response(facts, instructions, *, model, timeout, transport, output_tok
     }
     if NARRATIVE_REASONING_MODELS.fullmatch(model):
         body["reasoning"] = {"effort": "low"}
-        body["max_output_tokens"] = 4096
+        body["max_output_tokens"] = max(output_tokens, 4096)
     if response_format is not None:
         body["text"] = {"format": response_format}
     result, request_id = _post("responses", body, timeout, TEXT_RESPONSE_LIMIT, transport)
