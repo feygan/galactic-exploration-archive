@@ -30,6 +30,8 @@ COLONY_TIERS = {
           "NavalHeadquarters": "Naval headquarters", "SectorCommand": "Sector command"},
 }
 PRESENCE = {"Spaceport", "CargoStation", "RefuellingStation", "OrdnanceTransfer", "NavalHeadquarters", "SectorCommand"}
+COLONY_SERIES = {"PopulationAmount": "population", "Installations": "installations", "Factories": "factories",
+                 "Mines": "mines", "ResearchFacilities": "research", "Spaceport": "spaceport"}
 
 
 def _id(value):
@@ -41,6 +43,15 @@ def _number(value):
         return f"{value:,.4f}".rstrip("0").rstrip(".")
 
 
+def _measurement(value):
+    if finite_number(value) is not None and value >= 0:
+        return value
+
+
+def _located(x, y):
+    return finite_number(x) is not None and finite_number(y) is not None and (x != 0 or y != 0)
+
+
 def _file(value):
     name = clean_text(value)
     if re.fullmatch(r"[^\\/:*?\"<>|\x00-\x1f]{1,180}\.(?:png|bmp|jpeg|jpg|webp)", name, re.I):
@@ -48,8 +59,14 @@ def _file(value):
 
 
 def _entry(key, name, classification):
-    return {"id": key, "kind": key.partition(":")[0], "name": name, "classification": classification,
+    item = {"id": key, "kind": key.partition(":")[0], "name": name, "classification": classification,
             "sections": [], "links": [], "timeline": []}
+    if item["kind"] == "race":
+        # Internal observation keys allow cross-Sync comparisons. Only the
+        # derived encounter summary belongs in the dossier or report.
+        item["observations"] = {k: [] for k in ("ships", "classes", "colonies", "events", "tracks", "technologies")}
+        item["observations"]["tracksAvailable"] = False
+    return item
 
 
 def _fact(entry, title, label, value, status="Observed", **place):
@@ -105,6 +122,24 @@ class _Observer:
         self.known = {}
         self.special = {}
         self.last = {}
+        self.positions = None
+        self.current_sites = {}
+
+    def _at_body(self, sid, x, y):
+        """Match a current observation to exactly one surveyed body at the same location."""
+        if not _located(x, y):
+            return None
+        if self.positions is None:
+            self.positions = {}
+            for body in self.campaign.get("bodies", {}).values():
+                key = (body["systemId"], body.get("xKm"), body.get("yKm"))
+                # An overlapping body makes the position ambiguous even if
+                # only one of them has been surveyed. Never use a nearest match.
+                if key in self.positions or body.get("surveyed") is not True:
+                    self.positions[key] = None
+                else:
+                    self.positions[key] = body["bodyId"]
+        return self.positions.get((sid, x, y))
 
     def _rows(self, table, observer, keys, fields="", *, condition="1", args=()):
         """All identifiers here come from literals in this module."""
@@ -221,6 +256,26 @@ class _Observer:
                 name += f" · {body['name']}, {self.systems[body['systemId']]}"
             current = finite_number(r["AlienPopulationIntelligencePoints"])
             peak = finite_number(r["MaxIntelligence"])
+            if _id(r["PopulationID"]):
+                observed = {"id": r["PopulationID"], "name": clean_text(r["PopulationName"]) or "Observed colony"}
+                if body:
+                    observed["systemId"] = body["systemId"]
+                    if body.get("surveyed") is True:
+                        observed["bodyId"] = body["bodyId"]
+                # Historical peak intelligence is still displayed below but
+                # must never supply a current population or production sample.
+                for threshold, labels in COLONY_TIERS.items():
+                    if (current or 0) <= threshold:
+                        continue
+                    for field in labels:
+                        if field not in COLONY_SERIES:
+                            continue
+                        value = _measurement(r[field])
+                        if field == "Spaceport":
+                            value = {0: False, 1: True}.get(value)
+                        if value is not None:
+                            observed[COLONY_SERIES[field]] = value
+                entry["observations"]["colonies"].append(observed)
             _fact(entry, "Observed colonies", name,
                   f"Intelligence: {_number(current) or 'unknown'} · Peak: {_number(peak) or 'unknown'}", **place)
             if max(current or 0, peak or 0) <= 100:
@@ -374,13 +429,20 @@ class _Observer:
                 details.append(f"Fastest observed {_number(row['MaxSpeed'])} km/s")
             if first := self._day(row["FirstDetected"]):
                 details.append(f"First recorded {first}")
+            if first or row["FirstDetected"] is None:
+                entry["observations"]["classes"].append({
+                    "id": cid, "name": name, "group": group,
+                    "tons": _measurement(signature * 50) or None,
+                    "speed": _measurement(row["MaxSpeed"]) or None,
+                    "diplomatic": row["DiplomaticShip"] == 1,
+                })
             _fact(entry, "Observed classes", name, " · ".join(details))
             for key in ("Notes", "Summary"):
                 text = clean_text(row[key])
                 if text and text.casefold() != "no class summary available":
                     _fact(entry, "Observed classes", f"{name} · {key}", text)
         self._technologies(classes)
-        fields = "AlienClassID Name LastSysID Speed FirstDetected LastContactTime Destroyed Salvaged"
+        fields = "AlienClassID Name LastSysID Speed FirstDetected LastContactTime Destroyed Salvaged LastX LastY"
         seen = set()
         for row in self._rows("FCT_AlienShip", "ViewRaceID", "AlienRaceID ShipID", fields):
             rid, ship = row["AlienRaceID"], row["ShipID"]
@@ -418,6 +480,22 @@ class _Observer:
                 details.append(self.systems[row["LastSysID"]])
             if (finite_number(row["Speed"]) or 0) > 0:
                 details.append(f"{_number(row['Speed'])} km/s")
+            if date and place and (row["FirstDetected"] is None or (first and row["FirstDetected"] <= last)):
+                observed = {
+                    "id": ship, "name": clean_text(row["Name"]) or "Unidentified vessel",
+                    "classId": row["AlienClassID"] if known and known[0] == rid else None,
+                    "systemId": place["systemId"], "first": row["FirstDetected"], "last": last,
+                    "speed": _measurement(row["Speed"]) or None, "destroyed": row["Destroyed"] == 1,
+                    "current": current and row["Destroyed"] != 1,
+                }
+                # A historical hull location cannot be compared with a body's
+                # present position, since bodies may have moved.
+                if observed["current"] and _located(row["LastX"], row["LastY"]):
+                    bid = self._at_body(place["systemId"], row["LastX"], row["LastY"])
+                    self.current_sites[rid, ship] = bid
+                    if bid is not None:
+                        observed["bodyId"] = bid
+                entry["observations"]["ships"].append(observed)
             _fact(entry, "Known ships", clean_text(row["Name"]) or "Unidentified vessel",
                   " · ".join(details) or "Last sighting unknown", status, **place)
         for rid, counts in groups.items():
@@ -446,6 +524,7 @@ class _Observer:
                 acquired[cls[0]][name].add(cls[1])
         for rid, names in acquired.items():
             for tech, sources in sorted(names.items()):
+                self.known[rid]["observations"]["technologies"].append(tech)
                 _fact(self.known[rid], "Known technology", tech, "Observed in " + ", ".join(sorted(sources)))
 
     def _observations(self):
@@ -475,17 +554,59 @@ class _Observer:
         if self.now is None:
             return
         grouped = {}
+        ship_tracks = defaultdict(list)
         kinds = {1: "Ship", 3: "Salvo", 4: "Population", 9: "Packet", 12: "Ground unit",
                  14: "Ground unit", 16: "Shipyard", 17: "Explosion"}
         fields = "ContactRaceID SystemID ContactID ContactType LastUpdate"
+        if not self.reader.supports("FCT_Contacts", "GameID DetectRaceID " + fields):
+            return
+        for entry in self.known.values():
+            entry["observations"]["tracksAvailable"] = True
         for row in self._rows("FCT_Contacts", "DetectRaceID", fields,
-                              "ContactName CreationTime Reestablished", condition="x.LastUpdate=?", args=(self.now,)):
+                              "ContactName CreationTime Reestablished Xcor Ycor Speed",
+                              condition="x.LastUpdate=?", args=(self.now,)):
             rid, sid = row["ContactRaceID"], row["SystemID"]
             if rid not in self.known or sid not in self.systems or not _id(row["ContactID"]):
                 continue
             key = (rid, sid, row["ContactType"], row["ContactID"])
             grouped.setdefault(key, row)
+            if row["ContactType"] == 1:
+                ship_tracks[rid, row["ContactID"]].append(row)
             self._sighting(rid, row["LastUpdate"])
+        hulls = {(rid, ship["id"]): ship for rid, item in self.known.items()
+                 for ship in item["observations"]["ships"]}
+        for (rid, ship_id), methods in ship_tracks.items():
+            # Only a ship track's ContactID identifies the underlying ShipID.
+            # Several sensor methods (and their UniqueIDs) can track that hull.
+            hull = hulls.get((rid, ship_id))
+            systems = {m["SystemID"] for m in methods}
+            if hull and hull["destroyed"]:
+                continue
+            if len(systems) != 1 or (hull and hull["current"] and hull["systemId"] not in systems):
+                if hull:
+                    hull["current"] = False
+                    hull.pop("bodyId", None)
+                continue
+            sid = next(iter(systems))
+            dates = [m["Reestablished"] or m["CreationTime"] for m in methods]
+            speeds = {_measurement(m["Speed"]) for m in methods}
+            speeds.discard(None)
+            names = sorted({clean_text(m["ContactName"]) for m in methods} - {""})
+            track = {
+                "id": ship_id, "systemId": sid, "name": names[0] if names else "Unidentified vessel",
+                # A method added later does not restart an unbroken sighting.
+                "since": min((t for t in dates if self._day(t)), default=None),
+                "speed": (next(iter(speeds)) or None) if len(speeds) == 1 else None,
+            }
+            sites = {self._at_body(sid, m["Xcor"], m["Ycor"]) for m in methods
+                     if _located(m["Xcor"], m["Ycor"])}
+            if (rid, ship_id) in self.current_sites:
+                sites.add(self.current_sites[rid, ship_id])
+            if len(sites) == 1 and None not in sites:
+                track["bodyId"] = next(iter(sites))
+            elif hull:
+                hull.pop("bodyId", None)
+            self.known[rid]["observations"]["tracks"].append(track)
         for (rid, sid, kind, _), row in grouped.items():
             value = kinds.get(kind, "Contact") + " · " + self.systems[sid]
             if since := self._day(row["Reestablished"] or row["CreationTime"]):
@@ -520,6 +641,10 @@ class _Observer:
                 if len(names[alias]) == 1:
                     _event(names[alias][0], event.get("gameDate"), text)
         if pattern:
+            for entries in names.values():
+                if len(entries) > 1:
+                    for item in entries:
+                        item["observations"]["ambiguous"] = True
             self._activities(names, pattern)
         # A new-race event has no reliable foreign key. Never guess between
         # several simultaneous contacts or use the latest sighting as the first.
@@ -533,9 +658,10 @@ class _Observer:
         # Some ordinary event summaries omit the participants. Read only
         # eligible player log lines, retain just a dated, attributed action.
         activities = {}
+        seen = set()
         possible = re.compile(r"\b(?:aether|tomb|bio[- ]?energy|raided|attacked|opened fire|fired on|boarded)\b", re.I)
         fields = "SMOnly Time SystemID EventType MessageText"
-        for row in self._rows("FCT_GameLog", "RaceID", fields,
+        for row in self._rows("FCT_GameLog", "RaceID", fields, "Xcor Ycor",
                               condition="x.SMOnly=0 AND x.EventType>=0 AND length(x.MessageText) BETWEEN 1 AND 800"):
             text = clean_text(row["MessageText"])
             if (row["SystemID"] and row["SystemID"] not in self.systems) or not possible.search(text):
@@ -550,6 +676,20 @@ class _Observer:
             if len(names[alias]) == 1 and (action := activity(text, alias)):
                 key = (names[alias][0]["id"], action)
                 activities[key] = max(day, activities.get(key, ""))
+                sid, seconds = row["SystemID"], row["Time"]
+                observation = {"type": action, "time": seconds}
+                if sid in self.systems:
+                    observation["systemId"] = sid
+                    if seconds == self.now and (bid := self._at_body(sid, row["Xcor"], row["Ycor"])):
+                        observation["bodyId"] = bid
+                if action in ("Gate transit", "Rift transit"):
+                    direction = re.search(r"\b(arrived|emerged|departed)\b", text.casefold().partition(alias)[2])
+                    if direction:
+                        observation["direction"] = "departure" if direction[1] == "departed" else "arrival"
+                token = (key, seconds, sid, observation.get("direction"))
+                if token not in seen:
+                    names[alias][0]["observations"]["events"].append(observation)
+                    seen.add(token)
         for (key, action), day in sorted(activities.items()):
             _fact(self.entries[key], "Encounter evidence", action, day)
 

@@ -8,6 +8,8 @@ text, player notes, previous assessments or inferred links enter the ranking.
 from collections import defaultdict
 import re
 
+import xeno_profiles
+
 
 # A designation is weak evidence even if several ships share it. Prefer specific
 # phrases over common words ("ancient", "worker", "raider", "drone", "gate").
@@ -62,6 +64,9 @@ def _rows(source, title):
 
 
 def _seen(source):
+    if obs := source.get("observations"):
+        return {r["systemId"] for r in obs.get("tracks", []) if r.get("systemId")} | {
+            r["systemId"] for r in obs.get("ships", []) if r.get("current") and r.get("systemId")}
     systems = set()
     for row in _rows(source, "Current contacts"):
         if row["value"].startswith("Ship · "):
@@ -81,23 +86,15 @@ def remember(source, old, campaign):
     source["sightedIn"] = sorted(i for i in systems if str(i) in campaign["systems"])
 
 
-def context(campaign):
+def context(campaign, decisions=None, retired=None):
     """Index only the surveyed sites in the player's existing map, once per view."""
     sites = defaultdict(set)
     for body in campaign.get("bodies", {}).values():
         for key in ("constructs", "ruins"):
             if body.get(key):
                 sites[key].add(body["systemId"])
-    # A class match is useful when all comparable, independently identified
-    # observations agree. An ordinary civilisation with the same measurements
-    # disqualifies the match. Never learn from a player assignment or a guess.
-    profiles = defaultdict(set)
-    for entry in campaign.get("xenology", {}).values():
-        if entry["kind"] != "race" or entry["classification"] in ("unknown", "other"):
-            continue
-        for signature in _profiles(entry):
-            profiles[signature].add(entry["classification"])
-    return sites, campaign.get("systems", {}), profiles
+    library = xeno_profiles.references(campaign, decisions or {}, retired or {}, _profiles)
+    return sites, campaign.get("systems", {}), library, campaign.get("bodies", {})
 
 
 def _profiles(source):
@@ -118,9 +115,8 @@ def _result(status, code="", label="", reasons=(), limits=(), alternatives=()):
                 limits=list(limits), alternatives=list(alternatives))
 
 
-def assess(source, labels, surroundings, *, assigned="", custom="", manual=False, stale=False):
+def _confirmed(source, labels, assigned, custom, manual, stale, limits):
     code = assigned or source["classification"]
-    limits = []
     if stale:
         limits.append("This contact is absent from the latest Sync. Only its last known record is available.")
     if assigned or manual:
@@ -143,6 +139,11 @@ def assess(source, labels, surroundings, *, assigned="", custom="", manual=False
     if code == "other":
         limits.append("Aurora reports a special race outside the recognised set.")
 
+
+def assess(source, labels, surroundings, *, assigned="", custom="", manual=False, stale=False):
+    limits = []
+    confirmed = _confirmed(source, labels, assigned, custom, manual, stale, limits)
+    labels = labels | {"conventional": "Conventional civilisation"}
     # Each candidate must have a specific indicator. General context alone
     # (hostility, traffic, a failed translation, a nearby ruin) cannot select one.
     leads = defaultdict(dict)
@@ -181,20 +182,18 @@ def assess(source, labels, surroundings, *, assigned="", custom="", manual=False
     if re.search(r"\bwarbands?\b", ground) and re.search(r"\bbattlewagons?\b", ground):
         add("rakhas", "ground", "Both warbands and battlewagons appear in ground observations.")
     events = {r["label"]: r["value"] for r in _rows(source, "Encounter evidence")}
+    if not source.get("observations", {}).get("ambiguous"):
+        for event in source.get("_observed", {}).get("events", []):
+            if event.get("day"):
+                events[event["type"]] = max(events.get(event["type"], ""), event["day"])
     for event, key in (("Rift transit", "invader"), ("Gate transit", "raider"),
                        ("Tomb emergence", "precursor"), ("Bio-energy extraction", "swarm")):
         if event in events:
             add(key, "activity", f"The contact log records {event.lower()} on {events[event]}.")
 
-    sites, systems, profiles = surroundings
-    for signature in _profiles(source):
-        known = profiles.get(signature, set())
-        if len(known) == 1 and (kind := next(iter(known))) in _NAMES:
-            add(kind, "comparison", f"An observed class matches the {labels[kind]} record for class group, "
-                f"signature and speed ({' · '.join(signature)}).")
+    sites, systems, _, _ = surroundings
     visited = _seen(source) | set(source.get("sightedIn", ()))
     visited = sorted(i for i in visited if str(i) in systems)
-    names = [systems[str(i)]["name"] for i in visited]
     com = next((r["value"] for r in _rows(source, "Identity and contact") if r["label"] == "Communication"), "")
     stance = next((r["value"] for r in _rows(source, "Diplomacy") if r["label"] == "Our stance"), "")
     colonies = [r for r in _rows(source, "Observed colonies") if r["status"] == "Observed"]
@@ -210,68 +209,5 @@ def assess(source, labels, surroundings, *, assigned="", custom="", manual=False
         add("rakhas", "settlement", "The contact has ground units and no reported civilians at its observed settlements.")
     if "Raid" in events:
         add("raider", "raid", f"The contact log records a raid on {events['Raid']}.")
-    if not leads:
-        if com == "Established" or inhabited:
-            limits.append("Diplomacy or occupied settlements cannot distinguish an NPR from another player.")
-        if com == "Impossible":
-            limits.append("Communication is impossible, a condition shared by several types of contact.")
-        if stance in ("Hostile", "Combat"):
-            limits.append("Our stance does not establish their identity or who initiated an encounter.")
-        if len(visited) > 1:
-            limits.append(f"Ship sightings span {len(visited)} systems but give no distinctive identity.")
-        limits.append("No distinctive identification evidence is available yet.")
-        return _result("Unidentified", limits=limits)
-
-    # General evidence may corroborate a specific observation. Naming alone
-    # cannot reach the highest provisional grade, however many ships are seen.
-    contextual = defaultdict(dict)
-    for key in leads:
-        if com == "Impossible":
-            contextual[key]["contact"] = "Aurora records communication as impossible. Several special races share this trait."
-        if "Attack" in events and key != "ancient":
-            contextual[key]["behaviour"] = f"The contact log records an attack on our side on {events['Attack']}."
-        if len(visited) > 1 and key in ("swarm", "invader", "raider"):
-            places = ", ".join(names[:3]) + (" and others" if len(names) > 3 else "")
-            contextual[key]["movement"] = f"Ships were seen in {len(visited)} systems including {places}."
-        site = {"ancient": "constructs", "precursor": "ruins"}.get(key)
-        if site and "settlement" not in leads[key]:
-            overlap = sorted(set(visited) & sites[site])
-            if overlap:
-                place = systems[str(overlap[0])]["name"]
-                contextual[key]["site"] = f"A ship was seen in {place}, where {site} have been surveyed. Ownership is unknown."
-
-    def rank(key):
-        return len(leads[key]), len(contextual[key])
-
-    choices = sorted(leads, key=lambda k: (-len(leads[k]), -len(contextual[k]), labels[k]))
-    key = choices[0]
-    if len(choices) > 1 and rank(key) == rank(choices[1]):
-        return _result("Unidentified", reasons=[next(iter(leads[k].values())) for k in choices],
-                       limits=limits + ["The leading explanations are equally supported. No identification has been selected."],
-                       alternatives=[labels[k] for k in choices])
-
-    reasons = list(leads[key].values()) + list(contextual[key].values())
-    count = len(reasons)
-    well_supported = (len(leads[key]) >= 2 or
-                      (("design" in leads[key] or "comparison" in leads[key])
-                       and {"contact", "behaviour", "movement"} <= contextual[key].keys() and len(visited) >= 3))
-    status = ("Highly probable" if count >= 3 and well_supported else
-              "Probable" if count >= 2 else "Suspected")
-    if "comparison" in leads[key]:
-        limits.append("Other races may share these readings or operate captured vessels.")
-    if "names" in leads[key]:
-        limits.append("Ship and class designations may be assigned by the observer. Related names count only once.")
-    if len(choices) > 1:
-        status = "Suspected"
-        limits.extend(next(iter(leads[k].values())) for k in choices[1:])
-    if com == "Established" or stance in ("Allied", "Friendly") or inhabited:
-        status = "Suspected"
-        limits.append("Established contact, friendly relations or a populated colony also fit a conventional civilisation.")
-    if key == "ancient" and "Attack" in events:
-        status = "Suspected"
-        limits.append("An attack on our side conflicts with the expected behaviour of the Ancients.")
-    if key == "rakhas" and visited:
-        status = "Suspected"
-        limits.append("Recorded ship activity is unusual for a ground-based Rakhas population.")
-    limits.append("The evidence does not establish a confirmed identity.")
-    return _result(status, key, labels[key], reasons, limits, [labels[k] for k in choices[1:]])
+    return xeno_profiles.evaluate(source, labels, surroundings, _profiles, leads,
+                                  (com, stance, inhabited, visited, events), confirmed, limits)

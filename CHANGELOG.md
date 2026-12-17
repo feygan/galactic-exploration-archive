@@ -1,5 +1,14 @@
 # Changelog
 
+## [v2.31.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.31.0)
+
+- Compare six special races and a conventional civilisation using weighted evidence for and against each explanation. See what further observations would help.
+- Follow individual ships, repeated sightings, breaks in contact, ship groups and changes in measured settlements. Tracking starts from your first Sync with this version.
+- Compare observations with identified contacts from the same campaign. Player confirmations have separate labels and less weight. Review the effect of correcting a reference before you commit.
+- Create eight new Xenology reports with dated encounters, alternative explanations and changes in judgement. Retain earlier editions as they were issued.
+
+[Behavioural profiles](https://github.com/feygan/galactic-exploration-archive/blob/v2.31.0/USER-GUIDE.md#compare-behavioural-profiles) · [Encounter record](https://github.com/feygan/galactic-exploration-archive/blob/v2.31.0/USER-GUIDE.md#follow-encounters) · [Intelligence reports](https://github.com/feygan/galactic-exploration-archive/blob/v2.31.0/USER-GUIDE.md#choose-an-intelligence-report)
+
 ## [v2.30.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.30.0)
 
 - See how confident GEA is about a contact's identity, from the first suspicion to confirmation by Aurora or the player. Read the evidence, limitations and other possible identities in Xenology.

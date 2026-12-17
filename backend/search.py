@@ -236,7 +236,14 @@ def xenology_candidates(conn, record):
         lines.extend(visible[i]["name"] for i in item["links"])
         if assessment := item.get("assessment"):
             lines.extend((assessment["status"], assessment["label"], *assessment["alternatives"],
-                          *assessment["reasons"], *assessment["limits"]))
+                          *assessment["reasons"], *assessment["limits"], *assessment.get("references", []),
+                          *assessment.get("requirements", [])))
+            for row in assessment.get("profiles", []):
+                if row["support"] or row["against"]:
+                    lines.extend([row["label"], *row["support"], *row["against"]])
+        if encounters := item.get("encounters"):
+            lines.extend(encounters["summary"] + encounters["systems"])
+            lines.extend(event["text"] for event in encounters["history"])
         yield "xenology", Candidate(key, item["name"], item["classificationLabel"], tuple(lines),
                                     {"kind": "xenology", "entryId": key})
     if history.table_exists(conn, "xeno_reports"):

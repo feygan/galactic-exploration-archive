@@ -176,8 +176,19 @@ def _snapshot(entry):
     ) if key in entry}
     if assessment := entry.get("assessment"):
         evidence["assessment"] = {key: assessment[key] for key in (
-            "status", "candidate", "label", "reasons", "limits", "alternatives",
+            "status", "candidate", "label", "reasons", "limits", "alternatives", "references", "requirements",
         ) if key in assessment}
+        if "profiles" in assessment:
+            evidence["assessment"]["profiles"] = [
+                {key: row[key] for key in ("code", "label", "verdict", "score", "support", "against") if key in row}
+                for row in assessment["profiles"]
+            ]
+    if encounters := entry.get("encounters"):
+        evidence["encounters"] = {key: encounters[key] for key in ("first", "last", "count", "systems", "summary")
+                                  if key in encounters}
+        evidence["encounters"]["history"] = [
+            {key: item[key] for key in ("date", "text") if key in item} for item in encounters.get("history", [])
+        ]
     return evidence
 
 

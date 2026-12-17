@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.30.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.31.0 interface.
 
 ## Contents
 
@@ -62,6 +62,9 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
 - [Xenology](#xenology)
   - [Read a dossier](#read-a-dossier)
   - [Assess an unidentified contact](#assess-an-unidentified-contact)
+  - [Compare behavioural profiles](#compare-behavioural-profiles)
+  - [Follow encounters](#follow-encounters)
+  - [Choose an intelligence report](#choose-an-intelligence-report)
   - [Correct a classification](#correct-a-classification)
   - [Build a shared history](#build-a-shared-history)
   - [Create Xenology reports and artwork](#create-xenology-reports-and-artwork)
@@ -450,7 +453,7 @@ Save in Aurora, run **Sync** and open **Xenology**. Select a contact and look un
 
 | Assessment | How to read it |
 | --- | --- |
-| **Unidentified** | No distinctive clue, or the leading explanations are tied. Look under **Other possibilities** for competing candidates. |
+| **Unidentified** | No distinctive clue, or the leading explanations are too close to separate. Look under **Other possibilities** for competing candidates. |
 | **Suspected** | One distinctive clue suggests a type. Contradictory evidence can also bring a stronger assessment back to this level. |
 | **Probable** | A separate observation supports the proposed identity. |
 | **Highly probable** | Several independent observations agree, with strong support beyond a name. The identification is still provisional. |
@@ -468,6 +471,55 @@ A contact's reported actions, known technology, ground observations, settlement 
 **To keep the evidence on file**, open **Reports & artwork** and choose **Intelligence assessment**. Save an edition now and another after the next discovery. Each edition retains the judgement made at the time. **History** records changes in confidence or proposed identity. Repeating Sync with the same observations adds no extra confidence.
 
 Assessment works locally without an API key. Generated lore, your notes and earlier assessments carry no weight in future identifications. Choosing OpenAI to write a report is a separate action.
+
+### Compare behavioural profiles
+
+In a contact's **Intelligence** tab, open **Behavioural profiles**. Expand a row to see the points awarded and deducted. The Archive compares all seven profiles even when a name is uninformative. An established identification or your manual choice still takes precedence. Read **Intelligence requirements** for the next observations that would help distinguish the leading explanations.
+
+| Profile | Examples of evidence GEA can use |
+| --- | --- |
+| Precursors | A recorded tomb emergence, repeated ship observations at surveyed ruins, ground units and an empty settlement at a ruin site. |
+| Star Swarm | Observed biological features, attributed bio-energy extraction, or the combination of contrasting ship sizes, rising visible numbers and repeat observations at a mineral-bearing body. A convoy can also fit that last pattern. |
+| Invaders | A recorded Aether Rift transit, further distinct arrivals and movement of the same ship between systems. |
+| Rakhas | Warbands and battlewagons, or a ground presence and a measured civilian population of zero. Ship sightings count against this explanation. |
+| Aether Raiders | Reported raids or gate transits. A short visit requires an explicit arrival and departure at the same system within 30 days. |
+| Ancients | Repeated sightings at a surveyed construct or unpopulated installations at the site. An attributed attack counts against this explanation. |
+| Conventional civilisation | Established communications, known diplomatic or commercial ships, populated settlements and growth at the same settlement. The evidence may fit another player or an NPR. Choose a specific classification yourself if you know it. |
+
+**Reading the scores.** Points express the strength of the evidence under GEA's rules. A score of 35 does not mean a 35% probability. For example, a distinctive designation adds 10 points and communication marked impossible adds 5. Those two observations together can support a **Probable** judgement. More ships with the same naming pattern add no extra points.
+
+A leading explanation needs a distinctive clue and a positive total. General circumstances alone cannot identify a contact. **Probable** needs at least 15 points from two supporting observations. **Highly probable** needs at least 35 from three or more, including independent identifying characteristics or a strong combination of measured characteristics and behaviour. Contrary evidence or another viable explanation limits confidence to **Suspected**. A gap of three points or less between the two leading viable profiles leaves the identity open. No number of points confirms an identification.
+
+**Reference contacts.** Compare class group, signature and fastest observed speed. A single exact match or two distinct, similarly measured classes can provide a lead. For the latter, both measurements must be within 10% of the larger reading in each pair. Known technologies and patterns such as repeat visits can help interpret the comparison. Shared technology alone cannot select an identity.
+
+References come from your current campaign and civilisation. A physical match to an Aurora-confirmed contact can add 16 points. A player-confirmed match can add 8. The best reference contribution counts once per profile. Conflicting matches cannot establish a unique comparison. Changing or restoring the source contact's classification recalculates the other dossiers. Check the preview for revised identifications.
+
+These weights, time windows and thresholds are GEA's own interpretation rules. Background reading includes the developer's notes on [special races and ordinary expansion](https://aurora4x.com/t/aurora-v2-6-0-patch-notes-september-6th-2025/23/15), [Rakhas](https://aurora4x.com/t/aurora-v1-0-0-launch-documentation/40/33), [Raiders](https://aurora4x.com/t/aurora-v2-0-0-patch-notes-august-6th-2022/28/6) and [Ancients](https://aurora4x.com/t/aurora-v2-7-0-patch-notes-october-30th-2025/48/5).
+
+### Follow encounters
+
+Save in Aurora and select **Sync**. Open **Encounter record** and select **View encounter history**. Repeating the same Sync adds no confidence. Detailed tracking starts with the first observation in this version. A previous detection date may be available even when earlier movements are unknown.
+
+One episode groups ship sightings of the same contact in the same system across successive observations. Several ships seen together share an episode. A fresh sighting after lost contact starts another. The first and last observations describe the sampled span. GEA cannot reconstruct everything a vessel did between saves. A lost contact is no proof of departure or destruction. A higher visible ship count can reflect improved coverage.
+
+Exact current positions can link sightings to a single surveyed body. Repeated observations over 30 days or separate visits can support a site association. Proximity alone cannot establish ownership or mining. Settlement comparisons use population and facility readings available at the time of observation. Missing readings stay unknown. Communication marked impossible is one status, regardless of how many times you Sync.
+
+### Choose an intelligence report
+
+Open **Reports & artwork** on a race dossier. Choose a report, then use local writing, an exported prompt or OpenAI if configured.
+
+| Report | When to use it |
+| --- | --- |
+| Preliminary contact assessment | Record the first observations and questions. |
+| Alien behavioural study | Describe repeated encounters and gaps in coverage. |
+| Comparative xenological analysis | Compare the contact with previously identified races and check who confirmed them. |
+| Intelligence estimate | Summarise the current judgement and its limitations. |
+| Competing identity hypotheses | Set rival explanations alongside evidence for and against each. |
+| Revised intelligence assessment | Explain what changed since an earlier assessment. |
+| Historical intelligence review | Follow the sequence of judgements and sightings. |
+| Misidentification inquiry | Examine why a discarded explanation once seemed credible and whether the record establishes an error. |
+
+The report and prompt can use a selection of the earliest and most recent entries in long histories. Export JSON for the saved evidence. Reclassifying a contact leaves previous editions intact.
 
 ### Correct a classification
 

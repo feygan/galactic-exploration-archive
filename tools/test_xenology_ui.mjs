@@ -206,6 +206,101 @@ test('Names and evidence in assessments are escaped while older contacts still o
   assert.doesNotMatch(detail.innerHTML, /Intelligence assessment/);
 });
 
+const observed = {
+  ...contact, timeline: [
+    { date: '2192-05-06', text: 'Identification reconsidered', kind: 'assessment' },
+    { date: '2191-03-02', text: 'Arrival in Perseus' },
+  ],
+  encounters: {
+    count: 2, first: '2191-03-02', last: '2193-11-08', systems: ['A & B', 'Perseus'],
+    summary: ['Recurring activity at <Rin>.'], history: [
+      { date: '2193-11-08', text: 'Second sighting <script>' },
+      { date: '2191-03-02', text: 'Arrival in Perseus' },
+    ],
+  },
+  assessment: {
+    ...contact.assessment, references: ['User assignment · Talon & Sky'], requirements: ['Compare <ships>.'],
+    profiles: [
+      { code: 'private-code', label: 'Star Swarm', score: 36, verdict: 'Strong evidence',
+        support: ['Living hull', 'Similar classes'], against: ['Trade <agreement>'] },
+      { code: 'other', label: 'Conventional civilisation', score: 0, verdict: 'Mixed',
+        support: ['Civilian activity'], against: ['Incompatible communications'] },
+      { code: 'raider', label: 'Aether Raiders', score: 0, verdict: 'Unknown', support: [], against: [] },
+      { code: 'ancient', label: 'Ancients <test>', score: -15, verdict: 'Unlikely <img>', against: ['Movement'] },
+    ],
+  },
+};
+
+test('Profiles compare signed support points and distinguish balanced evidence from absent evidence', async () => {
+  const ui = fixture({ ...data, entries: [observed, subject] });
+  await ui.mount({ entryId: observed.id });
+  const detail = ui.slot('detail');
+  assert.match(detail.innerHTML, /Intelligence requirements[\s\S]*Compare &lt;ships&gt;/);
+  assert.match(detail.innerHTML, /Behavioural profiles[\s\S]*4 compared/);
+  assert.match(detail.innerHTML, /Strong evidence[\s\S]*\+36 pts[\s\S]*Evidence for[\s\S]*Living hull[\s\S]*Evidence against[\s\S]*Trade &lt;agreement&gt;/);
+  assert.match(detail.innerHTML, /Mixed[\s\S]*0 pts[\s\S]*Civilian activity/);
+  assert.match(detail.innerHTML, /Aether Raiders[\s\S]*No evidence for or against/);
+  assert.match(detail.innerHTML, /Ancients &lt;test&gt;[\s\S]*Unlikely &lt;img&gt;[\s\S]*-15 pts/);
+  assert.match(detail.innerHTML, /Reference contacts[\s\S]*Talon &amp; Sky/);
+  assert.doesNotMatch(detail.innerHTML, /<img>|<test>|<agreement>|<ships>|<Rin>|private-code|36%/);
+  assert.match(detail.innerHTML, /Review as Star Swarm/);
+  ui.click('select', subject.id);
+  assert.doesNotMatch(detail.innerHTML, /Behavioural profiles|Intelligence requirements|Encounter record/);
+});
+
+test('Search opens relevant profile evidence and encounters, ignoring empty alternatives and internal identifiers', async () => {
+  const ui = fixture({ ...data, entries: [observed, subject] });
+  await ui.mount();
+  const detail = ui.slot('detail');
+  for (const query of ['Aether Raiders', 'private-code']) {
+    ui.change('query', query);
+    assert.equal(ui.slot('count').textContent, 'No results');
+  }
+  for (const query of ['Talon & Sky', 'Compare <ships>', 'A & B', 'recurring activity', '2193-11-08']) {
+    ui.change('query', query);
+    assert.equal(ui.slot('count').textContent, '1–1 of 1');
+  }
+  ui.change('query', 'trade <agreement>');
+  assert.match(detail.innerHTML, /xe-profiles" open[\s\S]*xe-comparison" open/);
+  ui.change('query', 'second sighting');
+  assert.match(detail.innerHTML, /xe-encounters" open[\s\S]*Matching encounters[\s\S]*Second sighting &lt;script&gt;/);
+  assert.doesNotMatch(detail.innerHTML, /<script>/);
+});
+
+test('Encounter record opens a merged dated History with duplicate sightings suppressed and paging intact', async () => {
+  const entry = { ...observed, timeline: [...observed.timeline, ...Array.from({ length: 35 }, (_, i) =>
+    ({ date: '2190-01-01', text: 'Earlier record ' + i }))] };
+  const ui = fixture({ ...data, entries: [entry] });
+  await ui.mount();
+  const detail = ui.slot('detail');
+  assert.match(detail.innerHTML, /Encounter record[\s\S]*2 encounters · 2 systems/);
+  assert.match(detail.innerHTML, /2 Mar 2191[\s\S]*8 Nov 2193[\s\S]*A &amp; B, Perseus[\s\S]*Recurring activity at &lt;Rin&gt;/);
+  assert.match(detail.innerHTML, /data-xe-value="history"[^>]*>[\s\S]*View encounter history/);
+  ui.click('panel', 'history');
+  assert.match(detail.innerHTML, /Second sighting &lt;script&gt;[\s\S]*Identification reconsidered[\s\S]*Arrival in Perseus/);
+  assert.doesNotMatch(detail.innerHTML, /<script>/);
+  assert.equal(detail.innerHTML.match(/Arrival in Perseus/g).length, 1);
+  assert.equal(detail.innerHTML.match(/<li>/g).length, 30);
+  ui.click('older');
+  assert.equal(detail.innerHTML.match(/<li>/g).length, 38);
+  assert.deepEqual(ui.calls, []);
+});
+
+test('Confirmed and conventional profiles never generate a spurious reclassification action', async () => {
+  const chosen = { ...observed, assessment: { ...observed.assessment, status: 'Player confirmed' } };
+  const other = { ...observed, id: 'c2', name: 'Other', assessment: { ...observed.assessment,
+    candidate: 'conventional', label: 'Conventional civilisation' } };
+  const ui = fixture({ ...data, entries: [chosen, other] });
+  await ui.mount();
+  const detail = ui.slot('detail');
+  assert.match(detail.innerHTML, /Player confirmed · Star Swarm/);
+  assert.doesNotMatch(detail.innerHTML, /Review as/);
+  ui.click('select', other.id);
+  assert.match(detail.innerHTML, /Highly probable · Conventional civilisation/);
+  assert.doesNotMatch(detail.innerHTML, /Review as/);
+  assert.match(detail.innerHTML, /Edit classification/);
+});
+
 test('Reclassification requires a current preview, cancellation is harmless and restore uses the same safeguards', async () => {
   const revised = { ...subject, classification: 'swarm', assigned: true, classificationLabel: 'Star Swarm',
     conflict: 'Check this record.', links: [], version: 'b' };

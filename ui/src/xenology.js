@@ -37,11 +37,26 @@ function date(value) {
 function assessmentText({ assessment }) {
   if (!assessment?.status) return '';
   return normalise([assessment.status, assessment.label, assessment.reasons,
-    assessment.limits, assessment.alternatives].flat().join(' '));
+    assessment.limits, assessment.alternatives, assessment.requirements].flat().join(' '));
+}
+
+function profileText(profile) {
+  // A blank comparison row appears for every race. Indexing its label would
+  // make every dossier match a search for any potential identity.
+  if (!profile.support?.length && !profile.against?.length) return '';
+  return normalise([profile.label, profile.verdict, profile.support, profile.against].flat().join(' '));
+}
+
+function encounterText(encounters) {
+  if (!encounters) return '';
+  return normalise([encounters.systems, encounters.summary, encounters.first, encounters.last,
+    ...(encounters.history || []).flatMap(({ date, text }) => [date, text])].flat().join(' '));
 }
 
 function searchText(entry, data) {
   return normalise([label(entry, data), entry.conflict, assessmentText(entry),
+    ...(entry.assessment?.profiles || []).map(profileText), ...(entry.assessment?.references || []),
+    encounterText(entry.encounters),
     ...entry.sections.flatMap(({ title, rows }) => [title, ...rows.map(row => [row.label, row.value].join(' '))]),
     ...entry.timeline.map(row => row.text),
     ...Object.entries(entry.lore).map(([topic, lore]) => [topic, lore.text].join(' ')),
@@ -157,6 +172,12 @@ function locationButtons(row) {
   </div>`;
 }
 
+function factsRow(title, items) {
+  if (!items?.length) return '';
+  return `<div><dt>${title}</dt><dd>${items.length === 1 ?
+    e(items[0]) : `<ul>${items.map(item => `<li>${e(item)}</li>`).join('')}</ul>`}</dd></div>`;
+}
+
 function assessmentPanel(entry, data, needle) {
   const assessment = entry.assessment;
   if (!assessment?.status) return '';
@@ -164,22 +185,64 @@ function assessmentPanel(entry, data, needle) {
   const provisional = tentative(entry);
   const open = provisional || assessment.status === 'Unidentified' || (needle && assessmentText(entry).includes(needle));
   const review = provisional && candidate && candidate !== entry.classification && Object.hasOwn(data.classes, candidate);
-  const row = (title, items) => !items.length ? '' : `<div><dt>${title}</dt><dd>${items.length === 1 ?
-    e(items[0]) : `<ul>${items.map(item => `<li>${e(item)}</li>`).join('')}</ul>`}</dd></div>`;
   return `<details class="xe-facts xe-assessment${provisional ? ' xe-tentative' : ''}" ${open ? 'open' : ''}>
     <summary>Intelligence assessment <span class="xe-tag">${e(estimate(entry))}</span></summary>
-    <dl>${row('Evidence', reasons)}${row('Limitations', limits)}${row('Other possibilities', alternatives)}</dl>
+    <dl>${factsRow('Evidence', reasons)}${factsRow('Limitations', limits)}${factsRow('Other possibilities', alternatives)}
+      ${factsRow('Intelligence requirements', assessment.requirements)}</dl>
     ${provisional ? `<div class="xe-line"><small>This assessment leaves the classification and links unchanged.</small>
       ${review ? button('classify', 'Review as ' + data.classes[candidate], candidate, 'button-text', 'sliders') : ''}</div>` : ''}
+  </details>`;
+}
+
+function profilesPanel({ assessment }, needle) {
+  const { profiles = [], references = [] } = assessment || {};
+  if (!profiles.length && !references.length) return '';
+  const matches = profile => needle && profileText(profile).includes(needle);
+  const open = profiles.some(matches) || (needle && references.some(item => normalise(item).includes(needle)));
+  return `<details class="xe-facts xe-profiles" ${open ? 'open' : ''}>
+    <summary>Behavioural profiles <small>${profiles.length ? profiles.length + ' compared' : ''}</small></summary>
+    ${profiles.length ? '<p class="xe-method">Support points reflect how well each profile fits the evidence. Open a profile to see how it scored.</p>' : ''}
+    ${profiles.map(profile => {
+      const { label, score, verdict, support, against } = profile;
+      const points = Number.isSafeInteger(score) ? `${score > 0 ? '+' : ''}${score} ${Math.abs(score) === 1 ? 'pt' : 'pts'}` : '—';
+      const evidence = factsRow('Evidence for', support) + factsRow('Evidence against', against);
+      return `<details class="xe-comparison" ${matches(profile) ? 'open' : ''}>
+        <summary><span>${e(label)}</span><span class="xe-verdict">${e(verdict)}</span>
+          <strong class="xe-points">${points}</strong></summary>
+        ${evidence ? `<dl>${evidence}</dl>` : '<p class="xe-method">No evidence for or against this profile yet.</p>'}
+      </details>`;
+    }).join('')}
+    ${references.length ? `<dl>${factsRow('Reference contacts', references)}</dl>` : ''}
+  </details>`;
+}
+
+function encounterPanel({ encounters }, needle) {
+  if (!encounters) return '';
+  const { first, last, count, systems = [], summary = [], history = [] } = encounters;
+  if (!count && !systems.length && !summary.length && !history.length && !first && !last) return '';
+  const totals = [];
+  if (Number.isSafeInteger(count) && count >= 0) totals.push(`${count} ${count === 1 ? 'encounter' : 'encounters'}`);
+  if (systems.length) totals.push(`${systems.length} ${systems.length === 1 ? 'system' : 'systems'}`);
+  const open = needle && encounterText(encounters).includes(needle);
+  const hits = open ? history.filter(row => normalise(row.date + ' ' + row.text).includes(needle)) : [];
+  return `<details class="xe-facts xe-encounters" ${open ? 'open' : ''}>
+    <summary>Encounter record <small>${totals.join(' · ')}</small></summary>
+    <dl>${first ? factsRow('First recorded', [date(first)]) : ''}${last ? factsRow('Last recorded', [date(last)]) : ''}
+      ${systems.length ? factsRow('Systems', [systems.join(', ')]) : ''}${factsRow('Observations', summary)}
+      ${factsRow('Matching encounters', hits.slice(0, 3).map(row => date(row.date) + ' · ' + row.text))}</dl>
+    ${history.length ? button('panel', 'View encounter history', 'history', 'button-text', 'arrow') : ''}
   </details>`;
 }
 
 function intelligence(entry, data, query) {
   const needle = normalise(query);
   const sections = entry.sections.filter(section => section.rows?.length);
+  const encounters = encounterPanel(entry, needle);
   return `<div class="xe-stack">
     ${assessmentPanel(entry, data, needle)}
-    ${sections.length ? sections.map(({ title, rows }, index) => {
+    ${profilesPanel(entry, needle)}
+    ${encounters}
+    ${sections.map(({ title, rows }, index) => {
       const matched = needle && (normalise(title).includes(needle) ||
         rows.some(row => normalise(row.label + ' ' + row.value).includes(needle)));
       return `<details class="xe-facts" ${index < 2 || matched ? 'open' : ''}>
@@ -189,7 +252,8 @@ function intelligence(entry, data, query) {
           ${row.status && row.value !== row.status ? `<span class="xe-certainty${['Suspected', 'Outdated'].includes(row.status) ? ' xe-amber' : ''}">${e(row.status)}</span>` : ''}
           ${locationButtons(row)}</dd></div>`).join('')}</dl>
       </details>`;
-    }).join('') : `<p class="field-note">${entry.manual ?
+    }).join('')}
+    ${sections.length || encounters ? '' : `<p class="field-note">${entry.manual ?
       'You created this dossier in GEA. Link existing records in Relationships or write a history in Lore.' :
       'Save in Aurora and select Sync after further contact to update this dossier.'}</p>`}
     ${entry.kind === 'ruin' ? `<div class="xe-actions">${button('archaeology', 'Archaeology register', '', '', 'archaeology')}</div>` : ''}
@@ -215,10 +279,14 @@ function relationships(entry, byId) {
 }
 
 function history(entry, count) {
-  const rows = [...entry.timeline].reverse().sort((a, b) => String(b.date || '').localeCompare(a.date || ''));
+  const encounters = entry.encounters?.history || [];
+  const seen = new Set(encounters.map(row => row.date + '\n' + row.text));
+  const rows = [...encounters.map(row => ({ ...row, kind: 'encounter' })),
+    ...entry.timeline.filter(row => !seen.has(row.date + '\n' + row.text)).reverse()]
+    .sort((a, b) => String(b.date || '').localeCompare(a.date || ''));
   if (!rows.length) return '<p class="field-note">No encounters or changes have been recorded yet.</p>';
   return `<ol class="xe-history">${rows.slice(0, count).map(row =>
-    `<li><time>${date(row.date)}</time><div>${e(row.text)}${locationButtons(row)}</div></li>`).join('')}</ol>
+    `<li><time>${date(row.date)}</time><div>${row.kind === 'encounter' ? '<span class="xe-tag">Encounter</span> ' : ''}${e(row.text)}${locationButtons(row)}</div></li>`).join('')}</ol>
     ${rows.length > count ? button('older', `Earlier entries · ${rows.length - count} remaining`, '', 'button-text', 'down') : ''}`;
 }
 

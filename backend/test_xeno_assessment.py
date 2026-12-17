@@ -180,6 +180,25 @@ class AssessmentSync(unittest.TestCase):
         self.assertEqual(self.sync()["status"], "Confirmed")
         self.assertTrue(any("Probable" in i["text"] and "Confirmed" in i["text"] for i in self.get()["timeline"]))
 
+    def test_disappearing_contact_breaks_continuity_without_leaking_ids(self):
+        first = self.get()
+        self.assertEqual(first["encounters"]["count"], 1)
+        self.assertNotIn("_observed", first)
+        self.assertNotIn("observations", first)
+        self.sql("DELETE FROM FCT_AlienRace")
+        self.sync()
+        self.assertTrue(self.get()["stale"])
+        self.sql("""
+            INSERT INTO FCT_AlienRace VALUES (8,123,456,'Aliens #17',0,0,0);
+            UPDATE FCT_Game SET GameTime=8640000 WHERE GameID=8;
+            UPDATE FCT_Contacts SET LastUpdate=8640000;
+        """)
+        self.sync()
+        history = self.get()["encounters"]
+        self.assertEqual(history["count"], 2)
+        self.assertIn("Renewed ship contact", str(history))
+        self.assertNotIn("97.0 days", str(history))
+
     def test_attributed_events_only(self):
         self.sql("""
             INSERT INTO FCT_GameLog VALUES

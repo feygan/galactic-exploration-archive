@@ -6,14 +6,20 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.30.0**
+**Current release · v2.31.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.30.0/GalacticExplorationArchive-v2.30.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.30.0/GalacticExplorationArchive-v2.30.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.31.0/GalacticExplorationArchive-v2.31.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.31.0/GalacticExplorationArchive-v2.31.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.31.0
+
+Open a contact in **Xenology → Intelligence**. Expand **Behavioural profiles** to compare seven explanations for the same sightings. Each profile shows the observations that support or contradict it, with points you can check. **Encounter record** shows where and when you saw the ships. **History** tracks changes in your interpretation.
+
+Eight new reports range from a preliminary contact assessment to a misidentification inquiry. Compare two editions to see what changed your analysts' minds. [Compare profiles](USER-GUIDE.md#compare-behavioural-profiles) · [Choose a report](USER-GUIDE.md#choose-an-intelligence-report)
 
 ## New in v2.30.0
 

@@ -49,6 +49,92 @@ def contact(code="major"):
 
 
 class TestXenologyWriting(unittest.TestCase):
+    def test_eight_race_reports_preserve_independent_assessments_and_observations(self):
+        entry = contact("unknown")
+        entry.update(name="Aliens #17", assigned=False, encounters={
+            "first": "2233-01-01", "last": "2234-09-01", "count": 3,
+            "systems": ["Veil", "Calyx"], "summary": ["One ship seen twice."],
+            "history": [{"date": "2234-08-01", "text": "Reappeared in Calyx.", "id": "HIDDEN hull"}],
+            "debug": "HIDDEN source",
+        }, assessment={
+            "status": "Probable", "label": "Star Swarm", "candidate": "HIDDEN ID",
+            "alternatives": ["Precursors"], "limits": ["Only one class observed."],
+            "requirements": ["Identify the ship seen in Calyx."],
+            "references": ["Player comparison with the Jade contact."],
+            "profiles": [{"code": "HIDDEN internal code", "label": "Star Swarm", "score": 48,
+                          "support": ["Shared class measurements."], "against": ["A translated exchange."],
+                          "verdict": "Probable"},
+                         {"label": "Precursors", "score": -6, "verdict": "Weak", "support": ["Tomb sighting."]}],
+        })
+        entry["timeline"].extend([
+            {"date": "2234-08-23", "kind": "assessment", "text": "Suspected → Probable · Star Swarm",
+             "basis": "Updated comparison.", "debug": "HIDDEN rating"},
+            {"date": "2233-07-01", "kind": "assessment", "text": "Suspected · Star Swarm"},
+        ])
+        self.assertEqual(len(desk.INTELLIGENCE_FORMS), 8)
+        for kind in ("species", "ruin"):
+            self.assertTrue(set(desk.INTELLIGENCE_FORMS).isdisjoint(desk.report_types(entry | {"kind": kind})))
+        versions = set()
+        for kind in desk.INTELLIGENCE_FORMS:
+            with self.subTest(kind=kind):
+                self.assertIn(kind, desk.report_types(entry))
+                local = desk.generate_report(RECORD, entry, kind, "local")
+                text = {s["title"]: s["text"] for s in local["sections"]}
+                versions.add(text["Archive interpretation"])
+                self.assertIn("Probable · Star Swarm", text["Identity assessment"])
+                self.assertIn("Ship sighting episodes · 3", text["Encounter record"])
+                self.assertIn("Identify the ship", text["Outstanding intelligence requirements"])
+                self.assertNotIn("Star Swarm", text["Selected observations and assessments"])
+                if kind in desk.RETROSPECTIVE:
+                    self.assertIn("Updated comparison.", text["Dated judgements"])
+                if kind == desk.HYPOTHESES:
+                    self.assertIn("48 points", text["Competing explanations"])
+                    self.assertIn("-6 points", text["Competing explanations"])
+                    self.assertIn("A translated exchange.", text["Competing explanations"])
+                if kind == desk.COMPARISON:
+                    self.assertIn("Player comparison", text["Comparison records"])
+                if kind == desk.BEHAVIOUR:
+                    self.assertIn("Reappeared in Calyx.", text["Selected encounter history"])
+                prompt = desk.report_prompt(RECORD, entry, kind)
+                self.assertNotIn("HIDDEN", prompt + str(local))
+                self.assertIn("never percentages", prompt)
+                facts = json.loads(prompt.split("\n\n")[-1])
+                self.assertEqual(facts["assessment"]["profiles"][1]["score"], -6)
+                self.assertNotIn("Suspected", str(facts["chronology"]))
+                self.assertEqual("assessmentHistory" in facts, kind in desk.RETROSPECTIVE)
+                self.assertEqual(facts["encounters"]["systems"], ["Veil", "Calyx"])
+                with patch.object(desk, "_hosted", return_value="One judgement.") as hosted:
+                    desk.generate_report(RECORD, entry, kind, "openai")
+                    self.assertEqual(facts, hosted.call_args.args[1])
+        self.assertEqual(len(versions), 8)
+
+    def test_intelligence_brief_is_bounded_and_keeps_latest_decision(self):
+        entry = contact("unknown")
+        large = ['"long quotation" ' * 100] * 100
+        entry["assessment"] = {"status": "Unidentified", "profiles": [
+            {"label": f"Lead {n}", "score": 0, "support": large, "against": large} for n in range(7)
+        ], "requirements": large, "limits": large, "references": large}
+        entry["encounters"] = {"summary": large, "history": [{"date": "2234-07-01", "text": large[0]}] * 80}
+        entry["timeline"] += [{"date": "2234-02-20", "text": large[0], "kind": "assessment"}] * 25
+        entry["timeline"].append({"date": "2234-02-20", "text": "Final decision", "kind": "assessment"})
+        result = desk.report_prompt(RECORD, entry, desk.REVISED)
+        self.assertLessEqual(len(result), 30000)
+        facts = json.loads(result.split("\n\n")[-1])
+        self.assertEqual(len(facts["assessment"]["profiles"]), 7)
+        self.assertIn("Final decision", facts["assessmentHistory"][-1])
+        self.assertTrue(facts["observations"])
+
+    def test_inquiry_does_not_conclude_an_error_from_a_change_in_confidence(self):
+        entry = contact("unknown")
+        entry["timeline"] = [{"kind": "assessment", "text": "Suspected → Player confirmed", "date": "2234-09-02"}]
+        entry["assessment"] = {"status": "Player confirmed", "label": "Star Swarm"}
+        text = desk.generate_report(RECORD, entry, desk.INQUIRY, "local")
+        self.assertIn("cannot independently establish", str(text))
+        self.assertNotIn("Dated entries", str(text))
+        entry["timeline"] = []
+        text = desk.generate_report(RECORD, entry, desk.INQUIRY, "local")
+        self.assertIn("no documented decision", str(text))
+
     def test_offline_catalogue_works_and_reports_are_editable(self):
         all_topics, all_art, all_reports = set(), set(), set()
         with patch.object(desk.ai_provider, "_post", side_effect=AssertionError):

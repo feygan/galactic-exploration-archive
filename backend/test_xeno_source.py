@@ -79,6 +79,8 @@ class XenologyImportTest(unittest.TestCase):
             self.assertNotIn(text, serialized)
         self.assertIn("They grant: Granted", serialized)
         self.assertNotIn("portraitFile", entry)
+        self.assertFalse(entry["observations"]["tracksAvailable"])
+        self.assertEqual(entry["observations"]["ships"], [])
 
     def test_new_evidence_only_arrives_on_manual_sync(self):
         archive = Archive(self.path.parent / "fresh-archive")
@@ -199,10 +201,28 @@ class XenologyImportTest(unittest.TestCase):
         self.assertEqual(values[1]["status"], "Observed")
         self.assertEqual(values[2]["status"], "Outdated")
         self.assertEqual(values[2]["bodyId"], 101)
+        # Peak intelligence is not a current measurement. A known colony
+        # alone does not make the foreign world's survey data available.
+        self.assertEqual(entry["observations"]["colonies"],
+                         [{"name": "Harbour", "id": 1001, "systemId": 1, "population": 7.35}])
         for text in ("Secret", "66,666", "Refineries", "Research facilities"):
             self.assertNotIn(text, json.dumps(entry))
         self.execute("UPDATE FCT_AlienPopulation SET AlienPopulationIntelligencePoints=500.01")
         self.assertIn("Research facilities: 76", json.dumps(self.read()))
+        self.execute("""
+            ALTER TABLE FCT_AlienPopulation ADD COLUMN Spaceport;
+            ALTER TABLE FCT_AlienPopulation ADD COLUMN Mines;
+            UPDATE FCT_AlienPopulation SET PopulationAmount=0, Mines=0, Spaceport=0;
+            INSERT INTO FCT_SystemBodySurveys VALUES (8,123,101);
+        """)
+        colony = self.read()["race:456"]["observations"]["colonies"][0]
+        self.assertIs(colony["spaceport"], False)
+        self.assertEqual((colony["bodyId"], colony["population"], colony["mines"]), (101, 0, 0))
+        self.assertEqual((colony["research"], colony["factories"]), (76, 3))
+        self.assertNotIn("installations", colony)
+        self.execute("UPDATE FCT_AlienPopulation SET AlienPopulationIntelligencePoints=100")
+        self.assertEqual(set(self.read()["race:456"]["observations"]["colonies"][0]),
+                         {"id", "name", "systemId", "bodyId"})
 
     def test_separate_live_tracks_remembered_hulls_classes_and_tech(self):
         self.execute("""
@@ -239,6 +259,95 @@ class XenologyImportTest(unittest.TestCase):
             self.assertIn(text, data)
         for text in ("Secret", "Expired", "shipID"):
             self.assertNotIn(text, data)
+        observations = entry["observations"]
+        self.assertTrue(observations["tracksAvailable"])
+        self.assertEqual(observations["technologies"], ["Logistics"])
+        self.assertEqual(observations["classes"][0]["tons"], 5000)
+        self.assertIsNone(observations["classes"][0]["speed"])
+        self.assertEqual([t["id"] for t in observations["tracks"]], [1])
+        self.assertEqual([(s["classId"], s["last"], s["current"], s["destroyed"]) for s in observations["ships"]],
+                         [(90, 173000, False, False), (90, 160000, False, True)])
+
+    def test_current_site_requires_unique_surveyed_coordinate_match(self):
+        self.execute("""
+            ALTER TABLE FCT_SystemBody ADD COLUMN Xcor;
+            ALTER TABLE FCT_SystemBody ADD COLUMN Ycor;
+            UPDATE FCT_SystemBody SET Xcor=20,Ycor=30 WHERE SystemBodyID=100;
+            UPDATE FCT_SystemBody SET Xcor=20,Ycor=31 WHERE SystemBodyID=101;
+            CREATE TABLE FCT_AlienClass (GameID, ViewRaceID, AlienRaceID, AlienClassID, ClassName,
+                                        TCS, MaxSpeed, EngineType, DiplomaticShip);
+            INSERT INTO FCT_AlienClass VALUES (8,123,456,11,'Orchid',22.5,740,2,1);
+            CREATE TABLE FCT_AlienShip (GameID,ViewRaceID,AlienRaceID,ShipID,AlienClassID,Name,LastContactTime,
+                LastSysID,Speed,FirstDetected,Destroyed,LastX,LastY);
+            INSERT INTO FCT_AlienShip VALUES
+                (8,123,456,20,11,'Blue',259200,1,400,1500,0,20,30),
+                (8,123,456,21,11,'Red',259199,1,600,720,0,20,30),
+                (8,123,456,22,11,'Yellow',259200,1,0,30,0,20,31),
+                (8,123,456,23,11,'Unknown location',259200,3,800,2,0,20,30),
+                (8,123,456,24,11,'Future',259300,1,900,3,0,20,30);
+            CREATE TABLE FCT_Contacts (GameID, DetectRaceID, ContactRaceID, ContactID, ContactType, LastUpdate,
+                SystemID, ContactName, CreationTime, Reestablished, Xcor, Ycor, Speed);
+            INSERT INTO FCT_Contacts VALUES
+                (8,123,456,20,1,259200,1,'Blue',100,1500,20,30,400),
+                (8,123,456,20,1,259200,1,'Blue',1600,0,20,30,400),
+                (8,123,456,20,4,259200,1,'Population',50,0,20,30,0),
+                (8,123,456,21,1,259199,1,'Red',2000,0,20,30,600),
+                (8,123,456,22,1,259200,1,'Yellow',80,0,20,31,0),
+                (8,123,456,25,1,259200,1,'Other',900,0,20,30.01,100),
+                (8,123,456,26,1,259200,1,'Contradiction',800,0,20,30,200),
+                (8,123,456,26,1,259200,2,'Contradiction',300,0,20,30,100);
+        """)
+        obs = self.read()["race:456"]["observations"]
+        self.assertEqual(obs["classes"], [{"id": 11, "name": "Orchid", "tons": 1125, "speed": 740,
+                                           "group": "Commercial", "diplomatic": True}])
+        ships = {s["id"]: s for s in obs["ships"]}
+        self.assertEqual(set(ships), {20, 21, 22})
+        self.assertEqual(ships[20]["bodyId"], 100)
+        self.assertEqual((ships[20]["first"], ships[20]["last"], ships[20]["current"]), (1500, 259200, True))
+        self.assertNotIn("bodyId", ships[21])
+        self.assertNotIn("bodyId", ships[22])
+        tracks = {t["id"]: t for t in obs["tracks"]}
+        self.assertEqual(set(tracks), {20, 22, 25})
+        self.assertEqual(len(obs["tracks"]), 3)
+        self.assertEqual((tracks[20]["since"], tracks[20]["bodyId"], tracks[20]["speed"]), (1500, 100, 400))
+        self.assertNotIn("bodyId", tracks[22])
+        self.assertNotIn("bodyId", tracks[25])
+        self.assertIsNone(tracks[22]["speed"])
+        self.execute("UPDATE FCT_Contacts SET Xcor=25 WHERE ContactID=20 AND ContactType=1")
+        disagreement = self.read()["race:456"]["observations"]
+        self.assertNotIn("bodyId", json.dumps(disagreement))
+        self.execute("UPDATE FCT_Contacts SET Xcor=20 WHERE ContactID=20 AND ContactType=1")
+        self.execute("""
+            INSERT INTO FCT_Contacts VALUES (8,123,456,20,1,259200,2,'Blue',200,0,20,30,400);
+            UPDATE FCT_Contacts SET SystemID=2 WHERE ContactID=22;
+        """)
+        conflicting = self.read()["race:456"]["observations"]
+        self.assertTrue(all(not h["current"] and "bodyId" not in h for h in conflicting["ships"]))
+        self.assertEqual([t["id"] for t in conflicting["tracks"]], [25])
+        self.execute("DELETE FROM FCT_Contacts WHERE SystemID=2")
+        self.execute("UPDATE FCT_SystemBody SET Ycor=30 WHERE SystemBodyID=101")
+        self.assertNotIn("bodyId", json.dumps(self.read()["race:456"]["observations"]))
+
+    def test_only_attributed_visible_activities_survive_as_dated_samples(self):
+        self.execute("""
+            INSERT INTO FCT_GameLog VALUES
+                (8,123,0,100,1,55,'Home Aliens #1 emerged from an Aether gate.',1,0),
+                (8,123,0,100,2,55,'Home Aliens #1 emerged from an Aether gate.',1,0),
+                (8,123,0,110,3,55,'Home Aliens #1 raided our colony.',1,0),
+                (8,123,0,200,4,55,'Home Aliens #1 departed through an Aether gate.',1,0),
+                (8,123,0,250,5,55,'Home Aliens #1 raided our colony.',1,0),
+                (8,123,0,280,6,55,'Home Aliens #1 attacked our colony.',3,0),
+                (8,123,1,290,7,55,'Home Aliens #1 attacked our colony.',1,0),
+                (8,456,0,300,8,55,'Home Aliens #1 attacked our colony.',1,0),
+                (8,123,0,300000,9,55,'Home Aliens #1 attacked our colony.',1,0);
+        """)
+        events = self.read()["race:456"]["observations"]["events"]
+        self.assertEqual(sorted(events, key=lambda item: item["time"]), [
+            {"time": 100, "systemId": 1, "type": "Gate transit", "direction": "arrival"},
+            {"time": 110, "systemId": 1, "type": "Raid"},
+            {"time": 200, "systemId": 1, "type": "Gate transit", "direction": "departure"},
+            {"time": 250, "systemId": 1, "type": "Raid"},
+        ])
 
     def test_missing_optional_tables_do_not_block_sync(self):
         self.execute("DROP TABLE FCT_AlienRace; DROP TABLE FCT_KnownSpecies; DROP TABLE FCT_Population;")

@@ -16,6 +16,7 @@ import dossier
 import notifications
 import science_history
 import xeno_assessment
+import xeno_encounters
 from source import ArchiveError
 
 
@@ -101,11 +102,13 @@ def observe(source, campaign):
     campaign["xenology"] = items
 
 
-def _log(register, key, date, text, *, assessment=False):
+def _log(register, key, date, text, *, assessment=False, basis=""):
     events = register["history"].setdefault(key, [])
     event = {"date": date, "text": text}
     if assessment:
         event["kind"] = "assessment"
+        if basis:
+            event["basis"] = basis
     if not events or events[-1] != event:
         events.append(event)
 
@@ -156,11 +159,21 @@ def synchronise(conn, record, previous=None):
     date = campaign["gameDate"]
     current = campaign.get("xenology", {})
     former = (previous or {}).get("xenology", {})
-    surroundings = xeno_assessment.context(campaign)
-    before = xeno_assessment.context(previous) if previous else surroundings
+    before = xeno_assessment.context(previous, register["profiles"], register["retired"]) if previous else None
     for key in former.keys() - current.keys():
-        register["retired"][key] = former[key]
+        retired = former[key].copy()
+        if observed := retired.get("_observed"):
+            retired["_observed"] = observed | {"live": {}, "sampled": None}
+        register["retired"][key] = retired
         _log(register, key, date, "Absent from this intelligence update. Last known details retained.")
+    # Update all physical observations before making any comparisons. The
+    # result must not depend on the order of rows in Aurora.
+    for key, item in current.items():
+        if item["kind"] == "race":
+            old = former.get(key) or register["retired"].get(key)
+            xeno_assessment.remember(item, old, campaign)
+            xeno_encounters.record(item, old, campaign)
+    surroundings = xeno_assessment.context(campaign, register["profiles"], register["retired"])
     for key, item in current.items():
         old = register["retired"].pop(key, None)
         if old:
@@ -168,12 +181,13 @@ def synchronise(conn, record, previous=None):
         old = former.get(key, old)
         profile = register["profiles"].get(key, {})
         if item["kind"] == "race":
-            xeno_assessment.remember(item, old, campaign)
-            prior = _judgement(_assess(old, profile, before)) if old else ""
-            now = _judgement(_assess(item, profile, surroundings))
+            prior = _judgement(_assess(old, profile, before or surroundings)) if old else ""
+            result = _assess(item, profile, surroundings)
+            now = _judgement(result)
             if prior != now and (prior or now != "Unidentified"):
                 change = f"{prior} → {now}" if prior else now
-                _log(register, key, date, "Intelligence assessment · " + change, assessment=True)
+                _log(register, key, date, "Intelligence assessment · " + change, assessment=True,
+                     basis=" ".join((result["reasons"] or result["limits"])[:3]))
         if old and old != item:
             _record_changes(register, key, old, item, date)
         if _conflict(profile, item["classification"]):
@@ -274,7 +288,7 @@ def _entries(conn, record, register):
     baseline = {**register["retired"], **record["campaign"].get("xenology", {}), **register["manual"]}
     baseline.update((s["id"], s) for s in _ruin_records(conn, record))
     entries = {}
-    surroundings = xeno_assessment.context(record["campaign"])
+    surroundings = xeno_assessment.context(record["campaign"], register["profiles"], register["retired"])
     for key, source in baseline.items():
         profile = register["profiles"].get(key, {})
         natural = source["classification"]
@@ -289,6 +303,10 @@ def _entries(conn, record, register):
                                key=lambda item: item["date"], reverse=True),
         }
         entry.pop("sightedIn", None)
+        entry.pop("_observed", None)
+        entry.pop("observations", None)
+        if source.get("_observed"):
+            entry["encounters"] = xeno_encounters.visible(source, record["campaign"])
         if entry["kind"] == "race":
             entry["assessment"] = _assess(source, profile, surroundings,
                                           manual=entry["manual"], stale=entry["stale"])
@@ -329,8 +347,10 @@ def _entries(conn, record, register):
         # Preserve old report and art review state on upgrade when all we
         # have done is label an already known (or still unknown) identity.
         assessment = entry.get("assessment", {})
-        if assessment.get("alternatives") or assessment.get("status") in ("Suspected", "Probable", "Highly probable"):
+        if entry.get("encounters") or assessment.get("alternatives") or assessment.get("status") in ("Suspected", "Probable", "Highly probable"):
             state.append(assessment)
+            if entry.get("encounters"):
+                state.append(entry["encounters"])
         entry["version"] = _digest(state)
     return entries
 
@@ -415,7 +435,9 @@ def _reclassify(conn, record, register, entries, entry, request):
     revised = updated[key]
     removed = sorted(set(entry["links"]) - set(revised["links"]))
     added = sorted(set(revised["links"]) - set(entry["links"]))
-    impacted = {key, *entry["links"], *revised["links"]}
+    changed = [i for i in entries if i != key and _judgement(entries[i].get("assessment")) !=
+               _judgement(updated[i].get("assessment"))]
+    impacted = {key, *entry["links"], *revised["links"], *changed}
     counts = {i: xeno_reports.counts(conn, record, i) for i in sorted(impacted)}
     reports = sum(value[0] for value in counts.values())
     artwork = sum(value[1] for value in counts.values())
@@ -423,6 +445,8 @@ def _reclassify(conn, record, register, entries, entry, request):
     summary = [f"{entry['classificationLabel']} → {revised['classificationLabel']}"]
     if entry.get("assessment") != revised.get("assessment"):
         summary.append("Intelligence assessment · " + _judgement(revised["assessment"]))
+    for i in sorted(changed):
+        summary.append(f"Reassess {entries[i]['name']} · {_judgement(updated[i]['assessment'])}")
     summary += ["Remove link · " + entries[i]["name"] for i in removed]
     summary += ["Add link · " + entries[i]["name"] for i in added]
     old = {s["title"] for s in entry["sections"]}
@@ -439,10 +463,13 @@ def _reclassify(conn, record, register, entries, entry, request):
         raise ArchiveError("archive_conflict", "Review the current relationship changes before confirming.")
     text = "Original classification restored" if restore else "Reclassified in GEA"
     _log(register, key, record["campaign"]["gameDate"], f"{text} · {revised['classificationLabel']}.")
-    if entry.get("assessment") != revised.get("assessment"):
-        _log(register, key, record["campaign"]["gameDate"],
-             f"Intelligence assessment · {_judgement(entry['assessment'])} → {_judgement(revised['assessment'])}",
-             assessment=True)
+    for i in [key, *changed]:
+        prior = _judgement(entries[i].get("assessment"))
+        now = _judgement(updated[i].get("assessment"))
+        if prior != now:
+            basis = text if i == key else f"Reference classification changed for {entry['name']}."
+            _log(register, i, record["campaign"]["gameDate"], f"Intelligence assessment · {prior} → {now}",
+                 assessment=True, basis=basis)
     return None
 
 

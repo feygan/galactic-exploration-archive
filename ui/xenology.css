@@ -210,13 +210,38 @@ button.xe-photo:hover { border-color: var(--xe-ink); }
 .xe-facts .button { font-size: 12px; min-height: 27px; color: var(--xe-ink); padding: 2px 5px; }
 .xe-assessment { border-color: var(--xe-rim); }
 .xe-assessment .xe-tag { margin-left: 6px; font-size: 13px; font-weight: 560; }
-.xe-assessment ul { margin: 0; padding-inline-start: 16px; }
-.xe-assessment li + li { margin-top: 4px; }
+.xe-facts ul { margin: 0; padding-inline-start: 16px; }
+.xe-facts li + li { margin-top: 4px; }
 .xe-assessment .xe-line { border-top: 1px solid var(--line-soft); padding: 8px 13px; }
 .xe-assessment .xe-line small { flex: 1 1 15rem; }
 .xe-assessment .button { font-size: 13px; min-height: 33px; }
 .xe-tentative { border-left: 3px solid var(--amber); }
 .xe-tentative .xe-tag { color: #ffcd8e; background: #30282a; border-color: #775947; }
+.xe-method { font-size: 13px; color: var(--muted); margin: 0; padding: 0 13px 10px; }
+.xe-comparison { border-top: 1px solid var(--line-soft); }
+.xe-comparison > summary {
+  display: grid;
+  grid-template-columns: .7rem minmax(0, 1fr) minmax(0, 1fr) 5rem;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+}
+.xe-comparison > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--xe-ink);
+  border-bottom: 2px solid var(--xe-ink);
+  transform: rotate(-45deg);
+}
+.xe-comparison[open] > summary::before { transform: rotate(45deg); }
+.xe-comparison[open] > summary { background: #13263a; }
+.xe-comparison > summary:hover { background: #152b41; }
+.xe-facts summary:focus-visible { outline: 2px solid var(--xe-glow); outline-offset: -2px; }
+.xe-comparison .xe-method { padding-top: 9px; }
+.xe-verdict { font-weight: 450; color: var(--muted); font-size: 13px; }
+.xe-points { color: var(--xe-ink); text-align: right; font-variant-numeric: tabular-nums; font-weight: 620; }
+.xe-encounters .button { margin: 4px 8px 6px; font-size: 13px; }
 .xe-pair { justify-content: flex-start; padding-block: 3px; border-bottom: 1px solid var(--line); }
 .xe-pair .button:first-child { text-align: left; color: var(--xe-ink); }
 .xe-pair .button:last-child { margin-left: auto; }
@@ -256,6 +281,9 @@ button.xe-photo:hover { border-color: var(--xe-ink); }
   .xe-body { padding: 11px; }
   .xe-facts dl > div, .xe-history li { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .xe-facts dt { font-size: 13px; }
+  .xe-comparison > summary { grid-template-columns: .7rem minmax(0, 1fr) 4.5rem; row-gap: 1px; }
+  .xe-verdict { grid-row: 2; grid-column: 2 / -1; }
+  .xe-points { grid-row: 1; grid-column: 3; }
 }
 @media (max-width: 1160px) {
   .xe-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }

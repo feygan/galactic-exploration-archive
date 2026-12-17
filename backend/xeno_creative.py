@@ -215,7 +215,49 @@ ENCOUNTER = "Encounter report"
 JOURNAL = "Scientific expedition journal"
 ARCHAEOLOGY = "Archaeological connections report"
 EXTINCTION = "Civilisation extinction assessment"
+PRELIMINARY = "Preliminary contact assessment"
+BEHAVIOUR = "Alien behavioural study"
+COMPARISON = "Comparative xenological analysis"
+ESTIMATE = "Intelligence estimate"
+HYPOTHESES = "Competing identity hypotheses"
+REVISED = "Revised intelligence assessment"
+REVIEW = "Historical intelligence review"
+INQUIRY = "Misidentification inquiry"
+INTELLIGENCE_FORMS = (PRELIMINARY, BEHAVIOUR, COMPARISON, ESTIMATE, HYPOTHESES, REVISED, REVIEW, INQUIRY)
+RETROSPECTIVE = (REVISED, REVIEW, INQUIRY)
 BRIEFS = {
+    PRELIMINARY: (
+        "What could the first observer establish, and what do we know only in hindsight?",
+        "Start with the earliest recorded sighting. Keep the present identification separate from that account.",
+        "first detection communication signal contact system"),
+    BEHAVIOUR: (
+        "Which actions recur across separate encounters, and where are the gaps in observation?",
+        "Compare dated sightings and activity. Gaps cannot establish a departure, a return or continuous residence.",
+        "encounter evidence ship sightings activity contacts systems population ground"),
+    COMPARISON: (
+        "Which observations can be compared with other contacts, and who identified those contacts?",
+        "Compare like measurements and distinguish independently identified records from player assignments.",
+        "class speed signature technology observation ships known"),
+    ESTIMATE: (
+        "Which judgement is best supported today and what could overturn it?",
+        "State the level of confidence, its strongest limitation and the most useful next observation.",
+        "intelligence communication systems ships colony technology"),
+    HYPOTHESES: (
+        "Where do competing explanations make different predictions?",
+        "Weigh the case for and against each live explanation. Keep tied alternatives open.",
+        "communication ground observations colonies technology contact classes"),
+    REVISED: (
+        "What changed since the previous judgement, and what justified the change?",
+        "Quote the latest recorded change and its basis. Avoid attributing a cause where the file gives none.",
+        "identified latest sighting contact observed change"),
+    REVIEW: (
+        "How did the interpretation of this contact develop over time?",
+        "Follow the dated sequence of observations and judgements. Do not project later knowledge into early entries.",
+        "history detection latest first recorded communication"),
+    INQUIRY: (
+        "Does the record establish a mistaken identification, or did a tentative explanation change?",
+        "Separate a superseded hypothesis from a proven error. Test what was knowable at the time and avoid assigning blame.",
+        "identified contact evidence first recorded technology communication"),
     FIRST: ("Who first noticed the contact, where, and how long did it take to establish communication?",
             "A translation can change the meaning of an early signal. The original wording belongs beside the later identification so that the reader can follow the change.",
             "contact detection first detected communication signal translation"),
@@ -303,6 +345,8 @@ def report_types(entry):
     else:
         forms = (FIRST, BIO, AUTOPSY, CULTURE, LANGUAGE, DIPLOMACY, HISTORY,
                  INTEL, THREAT, ENCOUNTER, JOURNAL, ARCHAEOLOGY, EXTINCTION)
+    if entry.get("kind") == "race":
+        forms += INTELLIGENCE_FORMS
     return ([SPECIAL_REPORT[category]] if category in SPECIAL_REPORT else []) + list(forms)
 
 
@@ -437,20 +481,36 @@ def _extract(record, entry, emphasis, exclude=None):
 
 
 def _compact(facts, limit=27000):
-    # Preserve intact records and complete JSON, including with a long game history.
+    # Give every profile a place, then share space between supporting and
+    # conflicting evidence, observations, judgements and other intact records.
     def dump(data):
         return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
-    keys = ("archiveLore", "observations", "chronology", "relatedEntries")
-    result = facts | {key: [] for key in keys}
+    streams = []
+
+    def project(data):
+        result = {}
+        for key, value in data.items():
+            if isinstance(value, dict):
+                result[key] = project(value)
+            elif key == "profiles":
+                result[key] = [project(profile) for profile in value]
+            elif isinstance(value, list):
+                result[key] = []
+                streams.append((value, result[key]))
+            else:
+                result[key] = value
+        return result
+
+    result = project(facts)
     remaining = limit - len(dump(result))
-    for index in range(max(len(facts[key]) for key in keys)):
-        for key in keys:
-            if index < len(facts[key]):
-                line = facts[key][index]
+    for index in range(max((len(items) for items, target in streams), default=0)):
+        for items, target in streams:
+            if index < len(items):
+                line = items[index]
                 size = len(dump(line)) + 1
                 if size <= remaining:
-                    result[key].append(line)
+                    target.append(line)
                     remaining -= size
     return result
 
@@ -512,26 +572,72 @@ def generate_lore(record, entry, topic, provider):
     return _hosted(record, _compact(facts), instructions, 12000)
 
 
+def _assessment(assessment, extended):
+    # Only display text and support points may go to the writing provider.
+    result = {
+        "status": _line(assessment.get("status"), 40),
+        "label": _line(assessment.get("label"), 160),
+        **{key: [_line(item, 400) for item in assessment.get(key, [])[:10]]
+           for key in ("reasons", "limits", "alternatives")},
+    }
+    if extended:
+        for field in ("requirements", "references"):
+            result[field] = [_line(item, 360) for item in assessment.get(field, [])[:10]]
+        result["profiles"] = [
+            {"label": _line(row.get("label"), 160), "verdict": _line(row.get("verdict"), 80),
+             "score": row["score"] if type(row.get("score")) is int else None,
+             **{field: [_line(item, 300) for item in row.get(field, [])[:16]] for field in ("support", "against")}}
+            for row in assessment.get("profiles", [])[:7]
+        ]
+    return result
+
+
+def _dated(items, *, judgements=False):
+    # Keep both ends of long histories. A change of judgement is never a
+    # second sighting, even when the change and the observation share a date.
+    lines = []
+    for item in sorted(items, key=lambda event: event.get("date", "")):
+        text = _line(item.get("text"), 400)
+        if text:
+            line = " · ".join(filter(None, (_line(item.get("date"), 16), text)))
+            if judgements and (basis := _line(item.get("basis"), 300)):
+                line += " · Recorded basis · " + basis
+            lines.append(line)
+    return lines if len(lines) <= 12 else lines[:4] + lines[-8:]
+
+
 def _brief(record, entry, report_type, notes):
     _check(report_type, report_types(entry))
     question, reading, words = BRIEFS[report_type]
     facts = _extract(record, entry, words)
     assessment = entry.get("assessment")
-    if assessment and report_type in (INTEL, FIRST, ENCOUNTER, THREAT, "Behavioural field notes"):
-        # The projected judgement is separate from observations and archive lore.
-        # Keep both the internal candidate code and any raw scoring data local.
-        facts["assessment"] = {
-            "status": _line(assessment.get("status"), 40),
-            "label": _line(assessment.get("label"), 160),
-            **{key: [_line(item, 400) for item in assessment.get(key, [])[:10]]
-               for key in ("reasons", "limits", "alternatives")},
-        }
+    extended = report_type == INTEL or report_type in INTELLIGENCE_FORMS
+    if assessment and (extended or report_type in (FIRST, ENCOUNTER, THREAT, "Behavioural field notes")):
+        facts["assessment"] = _assessment(assessment, extended)
         if report_type == INTEL:
             question = "How secure is the identification, and what evidence would change it?"
             reading = "Weigh the stated grounds against the limitations and any competing identifications."
+    if extended and (encounters := entry.get("encounters")):
+        facts["encounters"] = {
+            "first": _line(encounters.get("first"), 16),
+            "last": _line(encounters.get("last"), 16),
+            "count": encounters["count"] if type(encounters.get("count")) is int else None,
+            "systems": [_line(place, 120) for place in encounters.get("systems", [])[:18]],
+            "summary": [_line(line, 400) for line in encounters.get("summary", [])[:12]],
+            "history": _dated(encounters.get("history", [])),
+        }
+    if report_type in RETROSPECTIVE:
+        facts["assessmentHistory"] = _dated(
+            (event for event in entry.get("timeline", []) if event.get("kind") == "assessment"),
+            judgements=True,
+        )[::-1]
     facts.update(reportType=report_type, question=question, editorialAngle=reading,
                  requestedEmphasis=_line(notes, 500))
-    return _compact(facts)
+    compact = _compact(facts)
+    # Reserve the latest judgement first, then restore the historical order.
+    if "assessmentHistory" in compact:
+        compact["assessmentHistory"].reverse()
+    return compact
 
 
 def _report_guidance(facts):
@@ -542,7 +648,10 @@ def _report_guidance(facts):
         "confidence level. Suspected, Probable and Highly probable are provisional. A Player confirmed "
         "identity is the player's judgement. Never use it or archive lore as independent evidence. "
         "If no identity is proposed, leave the contact unidentified. Address limitations and any "
-        "alternatives without promoting them to findings."
+        "alternatives without promoting them to findings. Scores are support points, never percentages or probabilities. "
+        "A conventional civilisation could be another player or an NPR. Preserve the origin of comparisons. "
+        "Earlier judgements and profile matches are interpretations, never independent sightings. "
+        "Unobserved activity is unknown. A change of mind alone does not prove misidentification."
     )
 
 
@@ -575,7 +684,7 @@ def _record_summary(entry, kind):
             if title in ("Identity and contact", "Diplomacy"):
                 fields[label] = value
     sentences = []
-    if kind in (FIRST, ENCOUNTER, LANGUAGE, DIPLOMACY, THREAT, INTEL):
+    if kind in (FIRST, ENCOUNTER, LANGUAGE, DIPLOMACY, THREAT, INTEL, PRELIMINARY):
         if first := fields.get("First detection"):
             sentences.append(f"The first detection of {entry['name']} was recorded on {first}.")
         if established := fields.get("Communication established"):
@@ -595,11 +704,82 @@ def _record_summary(entry, kind):
     return " ".join(sentences)
 
 
+def _intelligence_reading(facts):
+    name, kind = facts["subject"], facts["reportType"]
+    identity = facts.get("assessment", {})
+    episodes = facts.get("encounters", {})
+    changes = facts.get("assessmentHistory", [])
+    first = episodes.get("first")
+    count = episodes.get("count")
+    leads = [p for p in identity.get("profiles", []) if p["support"] and
+             p["verdict"] not in ("Insufficient evidence", "Contradicted")]
+    label = identity.get("label")
+    if kind == PRELIMINARY:
+        start = (f"The encounter record for {name} opens on {first}." if first else
+                 f"The date of the first tracked encounter with {name} remains uncertain.")
+        if label:
+            return f"{start} The current file associates the contact with {label}. The original observer may have known less."
+        return f"{start} Retain the original designation until another observation can distinguish the possibilities."
+    if kind == BEHAVIOUR:
+        if count is None or count < 2:
+            return f"The tracked sightings of {name} are too few to establish a recurring pattern of ship movements."
+        places = episodes.get("systems", [])
+        if len(places) > 1:
+            return (f"The {count} ship sighting episodes include both {places[0]} and {places[1]}. "
+                    "The observed locations leave the route between them open. Different vessels could have made each appearance.")
+        return (f"The record contains {count} ship sighting episodes for {name}. A fresh sighting could reflect a return "
+                "or simply a break in coverage. Continuous observation would help distinguish the two.")
+    if kind == COMPARISON:
+        if references := identity.get("references"):
+            return (f"The comparison for {name} draws on “{references[0]}” "
+                    "Shared characteristics are compatible with exchange between unrelated civilisations.")
+        return (f"The register supplies no identified reference contact for {name}. "
+                "A general profile can suggest a resemblance, but the comparison with a known encounter remains open.")
+    if kind == ESTIMATE:
+        status = identity.get("status") or "Unidentified"
+        finding = " · ".join(filter(None, (status, label)))
+        constraint = next(iter(identity.get("limits", ())), "Confidence in identity does not establish intent.")
+        return f"The estimate for {name} stands at “{finding}”. {constraint}"
+    if kind == HYPOTHESES:
+        if len(leads) >= 2:
+            left, right = leads[:2]
+            return (f"Both {left['label']} and {right['label']} have support in this file. "
+                    "The most useful observation would fit one explanation while contradicting the other.")
+        if leads:
+            return (f"Only the {leads[0]['label']} profile has recorded support. "
+                    "A lack of evidence for another explanation cannot rule it out.")
+        return f"No profile yet offers a positive line of evidence for {name}. Leave the alternatives open."
+    if kind == REVISED:
+        if not changes:
+            return f"No previous judgement for {name} is available for comparison. This edition provides a starting point."
+        return (f"The latest entry in the assessment history reads “{changes[-1]}”. "
+                "Only the evidence recorded at the time can explain that judgement.")
+    if kind == REVIEW:
+        if len(changes) < 2:
+            return f"The surviving file for {name} has too few dated judgements to reconstruct a sequence of revisions."
+        return (f"The selected judgements for {name} begin with “{changes[0]}” and close with “{changes[-1]}”. "
+                "Read each one against what the observers had already recorded by that date.")
+    # An inquiry tests a claim. An override, or even a stronger confidence
+    # grade, is insufficient grounds for inventing a wrongful identification.
+    if not changes:
+        return f"No earlier identification of {name} is on file. There is no documented decision to challenge."
+    if identity.get("status") == "Player confirmed":
+        return (f"The identification of {name} follows a player decision. That choice cannot independently "
+                "establish that an earlier assessment was mistaken.")
+    if identity.get("status") != "Confirmed" or not label:
+        return f"The identity of {name} is still open. The file cannot establish that an earlier identification was wrong."
+    return (f"The first judgement in this selection reads “{changes[0]}”. The confirmed identity on file is {label}. "
+            "A discarded possibility shows that the inquiry narrowed. A finding of error requires an earlier "
+            "claim that actually conflicts with the identification.")
+
+
 def _local_reading(facts, entry):
     name = facts["subject"]
     kind = facts["reportType"]
     events = facts["chronology"]
     reading = BRIEFS[kind][1]
+    if kind in INTELLIGENCE_FORMS:
+        return _intelligence_reading(facts)
     if kind == INTEL and (assessment := facts.get("assessment")):
         status = assessment["status"]
         if facts["historicalOnly"]:
@@ -648,6 +828,47 @@ def _identity_section(assessment, detailed):
     return "\n\n".join(parts)
 
 
+def _intelligence_sections(facts, add):
+    kind = facts["reportType"]
+    identity = facts.get("assessment", {})
+    if encounters := facts.get("encounters"):
+        lines = []
+        if type(encounters["count"]) is int:
+            lines.append(f"Ship sighting episodes · {encounters['count']}")
+        if encounters["first"]:
+            lines.append("First recorded observation · " + encounters["first"])
+        if encounters["last"]:
+            lines.append("Last recorded observation · " + encounters["last"])
+        if encounters["systems"]:
+            lines.append("Recorded systems · " + ", ".join(encounters["systems"]))
+        if kind != PRELIMINARY:
+            lines.extend(encounters["summary"])
+        add("Encounter record", "\n\n".join(lines))
+        if kind in (BEHAVIOUR, REVIEW, INQUIRY):
+            add("Selected encounter history", "\n\n".join(encounters["history"]))
+    if kind in RETROSPECTIVE:
+        changes = facts["assessmentHistory"]
+        if kind == REVISED:
+            changes = changes[-2:]
+        add("Dated judgements", "\n\n".join(changes), "interpretation")
+    if kind in (INTEL, COMPARISON, ESTIMATE, HYPOTHESES, INQUIRY):
+        add("Comparison records", "\n\n".join(identity.get("references", [])), "interpretation")
+        profiles = identity.get("profiles", [])
+        if profiles:
+            parts = ["Points measure the support in this file. They cannot be read as probabilities."]
+            for profile in profiles:
+                score = profile["score"]
+                points = f"{score} points" if score is not None else ""
+                parts.append(" · ".join(filter(None, (profile["label"], profile["verdict"], points))))
+                if kind in (HYPOTHESES, COMPARISON, INQUIRY):
+                    for field, title in (("support", "In favour"), ("against", "Against")):
+                        for reason in profile[field][:3 if kind == HYPOTHESES else 1]:
+                            parts.append(f"{title} · {reason}")
+            add("Competing explanations" if kind == HYPOTHESES else "Profile comparison",
+                "\n\n".join(parts), "interpretation")
+    add("Outstanding intelligence requirements", "\n\n".join(identity.get("requirements", [])), "interpretation")
+
+
 def generate_report(record, entry, report_type, provider, notes=""):
     _check(provider, ("local", "openai"))
     facts = _brief(record, entry, report_type, notes)
@@ -662,10 +883,13 @@ def generate_report(record, entry, report_type, provider, notes=""):
     if facts["historicalOnly"]:
         heading += "\n\nOnly historical observations remain in this file."
     add("Scope of the enquiry", heading + "\n\n" + facts["question"], "account")
+    extended = report_type == INTEL or report_type in INTELLIGENCE_FORMS
     if "assessment" in facts:
-        add("Identity assessment", _identity_section(facts["assessment"], report_type == INTEL), "interpretation")
+        add("Identity assessment", _identity_section(facts["assessment"], extended), "interpretation")
     add("Summary of evidence", _record_summary(entry, report_type), "account")
     add("Requested emphasis", facts["requestedEmphasis"], "source")
+    if extended:
+        _intelligence_sections(facts, add)
     add("Selected observations and assessments", "\n\n".join(facts["observations"][:10]))
     add("Dated entries", "\n\n".join(facts["chronology"]))
     add("Related entries", "\n\n".join(facts["relatedEntries"]))
@@ -708,7 +932,9 @@ def art_prompt(record, entry, art_type, notes="", report=None):
         lines.append("Linked entries · " + _line(" / ".join(facts["relatedEntries"]), 270))
     if report:
         # A tentative identification is not a visual reference for the artist.
-        sections = sorted((part for part in report.get("sections", []) if part.get("title") != "Identity assessment"),
+        intelligence = report.get("reportType") in (*INTELLIGENCE_FORMS, INTEL)
+        sections = sorted((part for part in report.get("sections", []) if part.get("title") != "Identity assessment"
+                           and not (intelligence and part.get("kind") == "interpretation")),
                           key=lambda part: part.get("kind") not in ("fiction", "interpretation"))
         passage = " ".join(_line(p, 500) for part in sections
                            for p in part.get("paragraphs", []))

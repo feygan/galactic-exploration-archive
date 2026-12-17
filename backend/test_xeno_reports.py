@@ -103,6 +103,41 @@ class XenologyReportsTest(unittest.TestCase):
             self.assertEqual(saved["evidence"], json.loads(self.payload(revision, "json"))["evidence"])
             self.assertEqual(pdf, self.payload(first, "pdf"))
 
+    def test_frozen_profile_evidence_and_inquiry_history(self):
+        self.key = self.create("Amber", "unknown")
+        with self.app.connect() as conn:
+            entry = xeno_reports._entry(conn, self.app.read_record(conn)[1], self.key)
+        entry.update(
+            assessment={
+                "status": "Confirmed", "label": "Star Swarm",
+                "requirements": ["Review the later sighting."],
+                "profiles": [{"label": "Precursors", "score": -4, "support": ["Earlier resemblance."],
+                              "against": ["Incompatible records."], "hidden": "HIDDEN DATA"}],
+                "references": ["Player identification of the Jade contact."],
+            },
+            encounters={"count": 4, "summary": ["Three recorded systems."], "systems": ["Violet", "Larch", "Veil"],
+                        "history": [{"date": "2220-01-23", "text": "New sighting in Veil.", "hull": "HIDDEN DATA"}],
+                        "live": "HIDDEN DATA"},
+            timeline=[{"date": "2220-01-14", "text": "Suspected · Precursors", "kind": "assessment",
+                       "basis": "An earlier sighting in Larch."}],
+        )
+        request = self.key | {"reportType": "Misidentification inquiry", "provider": "local"}
+        with patch.object(xeno_reports, "_entry", return_value=entry):
+            report = self.app.saveXenoReport(request)["reports"][0]
+        content = self.payload(report, "json")
+        self.assertNotIn(b"HIDDEN DATA", content)
+        evidence = json.loads(content)["evidence"]
+        self.assertEqual(evidence["assessment"]["profiles"][0]["score"], -4)
+        self.assertEqual(evidence["encounters"]["history"], [{"date": "2220-01-23", "text": "New sighting in Veil."}])
+        pdf = self.payload(report, "pdf")
+        text = " ".join(" ".join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages).split())
+        for part in ("Confirmed", "Star Swarm", "New sighting in Veil", "An earlier sighting in Larch",
+                     "Player identification", "Review the later sighting", "Incompatible records"):
+            self.assertIn(part, text)
+        self.app.sync({})
+        self.assertEqual(self.payload(report, "json"), content)
+        self.assertEqual(self.payload(report, "pdf"), pdf)
+
     def test_scoped_artwork_and_independent_filed_copy(self):
         other = self.create("Other contact", "swarm")
         picture = self.app.importXenoArtwork(self.key | {"filePath": str(self.picture)})["artwork"][0]
