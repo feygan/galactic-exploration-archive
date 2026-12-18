@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.31.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.32.0 interface.
 
 ## Contents
 
@@ -61,6 +61,7 @@ The Archive is a Windows companion for Aurora 4X. It turns your civilisation's s
   - [Illustrate a discovery](#illustrate-a-discovery)
 - [Xenology](#xenology)
   - [Read a dossier](#read-a-dossier)
+  - [Open a class card](#open-a-class-card)
   - [Assess an unidentified contact](#assess-an-unidentified-contact)
   - [Compare behavioural profiles](#compare-behavioural-profiles)
   - [Follow encounters](#follow-encounters)
@@ -436,16 +437,30 @@ Save in Aurora and run **Sync** in the Archive. Open **Xenology → Overview** t
 | Register | What belongs here |
 | --- | --- |
 | **Civilisations** | Non-player races (NPRs), other player civilisations and lost colonies. Where there is evidence, the Archive distinguishes pre-industrial, industrial, minor Trans-Newtonian and major Trans-Newtonian NPRs. The level can remain unknown. |
-| **Species** | Biological records, including known genetically derived species and shared populations. One species can be associated with several civilisations. |
+| **Species** | Known alien species, including derived species and shared populations. An alien species can live in one of your settlements and still appear here. |
 | **Special entities** | Precursors, Star Swarm, Invaders, Rakhas, Aether Raiders and Ancients. You can also use a custom classification or record an unknown special entity. |
 | **Lost civilisations** | The civilisations behind your archaeological discoveries. Open a record from **Science → Archaeology** with **Open civilisation in Xenology**. [Assign ruins](#assign-ruins-to-a-civilisation) in Archaeology to give several sites a common history. |
 | **Unidentified** | Contacts whose identity has yet to be established. Use **New entry** to record a lead yourself. Player entries stay in the Archive. |
+
+The register leaves out the selected civilisation’s own species and its resident genetic variants. The Archive uses capital, genetic modification and ancestry records to identify them. It keeps your manual entries, other civilisations and rediscovered colonies. The filter leaves the underlying records intact. After updating, save in Aurora and run **Sync** to refresh the register and load class cards.
 
 ### Read a dossier
 
 Open **Intelligence** for what your civilisation has learnt. The contents depend on the save and the subject. Look for contact and communication details, diplomatic standing, agreements, sightings, observed colonies, classes and ships, and known physiology. Follow **Relationships** to the species itself. Knowing a portrait does not imply that your scientists have established its biology. Open **History** to trace observations and changes to the dossier.
 
 The reader uses the records available in Aurora 3.3.1. Unknowns can remain blank, estimates are labelled and older information can become outdated. A proposed feature in the Aurora 3.4 notes is insufficient evidence for a contact, casualty figure or battle location.
+
+### Open a class card
+
+1. Open a contact in **Xenology → Intelligence** and select a class name under **Observed classes** or **Ground observations**.
+2. Read **Intelligence** for the observations that belong to that class. A ship card can show signature, speed, known hulls, sightings, equipment and damage. Ground cards show recorded hits, penetrations and losses where available. A hit count alone cannot tell you how many units took part.
+3. Open **History** to check dated observations and changes since your first Sync with class cards. The date a class entered the Archive can be later than the encounter.
+4. In **Reports & artwork**, choose **Ship class dossier** or **Ground unit dossier**. Both cards also offer **Technical assessment** and **Encounter history**. Create a recognition plate or import an illustration. Each class keeps its own editions and gallery. [Manage reports and artwork](#create-xenology-reports-and-artwork).
+5. Use **Back to** followed by the contact’s name to return to the same row. You can also use the main **Search** to open the card or one of its reports directly.
+
+A class stays under its contact when you reclassify the contact. If new evidence changes the interpretation, earlier reports stay as issued. Look under **Earlier class observations** for a class absent from the latest Sync. When an entire contact disappears, its last known dossier retains the cards.
+
+The Archive follows Aurora’s observed class identifier across name changes. Where a save lacks a unique identifier, it uses the recorded name and the order of repeated names. A rename or a change in that order can affect which card receives later observations.
 
 ### Assess an unidentified contact
 

@@ -47,6 +47,7 @@ function fixture(catalogue = data, update = () => data) {
   const handlers = {};
   const nodes = new Map();
   function node(selector) {
+    if (selector === '.xr-picture img') return null;
     if (!nodes.has(selector)) nodes.set(selector, {
       innerHTML: '', value: '', focus() { this.focused = true; }, close() { this.open = false; },
       matches: expr => selector === expr, querySelector: node, showModal() { this.open = true; },
@@ -62,8 +63,8 @@ function fixture(catalogue = data, update = () => data) {
       ui.mount(root, { campaignKey: 'main', ...options });
       return new Promise(resolve => setImmediate(resolve));
     },
-    click(xeAct, xeValue) {
-      return handlers.click({ target: { closest: () => ({ dataset: { xeAct, xeValue } }) } });
+    click(xeAct, xeValue, button = { dataset: { xeAct, xeValue } }) {
+      return handlers.click({ target: { closest: () => button } });
     },
     change(name, value) {
       slot(name).value = value;
@@ -420,4 +421,109 @@ test('A Search result opens the right report revision or the gallery and discard
   ui.click('panel', 'reports');
   await new Promise(resolve => setImmediate(resolve));
   assert.match(ui.slot('reports').innerHTML, /<h4>First<\/h4>/);
+});
+
+const ship = {
+  id: 'ship:"<secret>', name: 'Cutter <svg>', parentId: subject.id, kind: 'ship-class',
+  classification: 'ship-class', classificationLabel: 'Ship class', links: [subject.id],
+  sections: [{ title: 'Equipment', rows: [{ label: 'Sensors', value: 'Passive <img>' }] }],
+  timeline: [{ date: '2192-03-01', text: 'Escorted a convoy' }],
+};
+const ground = {
+  id: 'unit:7', name: 'Vanguard', parentId: subject.id, kind: 'ground-class',
+  classification: 'ground-class', classificationLabel: 'Ground unit class',
+  sections: [{ title: 'Damage', rows: [{ label: 'Penetrations', value: '6' }] }],
+};
+const archived = { ...ship, name: 'Picket', id: 'ship:9', stale: true, sections: [], timeline: [] };
+const catalogue = {
+  ...data, cards: [ship, ground, archived],
+  entries: [species, { ...subject, sections: [...subject.sections,
+    { title: 'Observed classes', rows: [{ label: ship.name, cardId: ship.id, value: '500 t' }] },
+    { title: 'Ground observations', rows: [{ label: ground.name, cardId: ground.id, value: '10 hits' }] },
+    { title: 'Archived classes', rows: [{ label: archived.name, cardId: archived.id, value: 'Last known record' }] },
+  ] }],
+};
+
+test('Class cards open under the owning dossier and keep report, history and return navigation separate', async () => {
+  const ui = fixture(catalogue, () => ({ reports: [], artwork: [] }));
+  await ui.mount();
+  const detail = ui.slot('detail');
+  assert.equal(ui.slot('count').textContent, '1–2 of 2');
+  assert.doesNotMatch(ui.slot('list').innerHTML, /Cutter|Vanguard|Picket/);
+  assert.match(detail.innerHTML, /data-xe-act="card" data-xe-value="ship:&quot;&lt;secret&gt;"/);
+  assert.equal(detail.innerHTML.match(/data-xe-act="card"/g).length, 3);
+  ui.click('card', ship.id);
+  assert.match(detail.innerHTML, /Cutter &lt;svg&gt;[\s\S]*Back to Arden &lt;script&gt;[\s\S]*Passive &lt;img&gt;/);
+  assert.doesNotMatch(detail.innerHTML, /<svg>|<img>|<script>|Edit classification|Rename|[Rr]elationships|Lore|Vanguard/);
+  ui.click('panel', 'links');
+  assert.doesNotMatch(detail.innerHTML, /Link another dossier|Unlink/);
+  assert.match(ui.slot('list').innerHTML, /data-xe-value="race:1"\s+aria-pressed="true"/);
+  ui.click('panel', 'history');
+  assert.match(detail.innerHTML, /Escorted a convoy/);
+  assert.doesNotMatch(detail.innerHTML, /First contact/);
+  ui.click('panel', 'reports');
+  assert.equal(ui.calls.at(-1)[1].entryId, ship.id);
+  ui.click('parent');
+  ui.click('card', archived.id);
+  assert.match(detail.innerHTML, /Picket[\s\S]*absent from the latest Sync/);
+  ui.click('select', subject.id);
+  assert.match(detail.innerHTML, /Edit classification/);
+  ui.click('panel', 'links');
+  assert.doesNotMatch(detail.innerHTML, /Cutter|Vanguard|Picket/);
+});
+
+test('Searching card evidence opens the matching section and returning restores its row, selection and filters', async () => {
+  const ui = fixture(catalogue);
+  await ui.mount();
+  ui.click('group', 'civilisations');
+  ui.change('filter', 'minor');
+  ui.change('query', 'secret');
+  assert.equal(ui.slot('count').textContent, 'No results');
+  ui.change('query', 'penETRations');
+  const detail = ui.slot('detail');
+  assert.match(detail.innerHTML, /xe-facts" open>\s+<summary>Ground observations[\s\S]*xe-observation xe-match/);
+  const section = { open: false };
+  const source = { dataset: { xeAct: 'card', xeValue: ground.id }, closest: () => section, focus() { this.focused = true; } };
+  detail.querySelectorAll = () => [{ ...source }, source];
+  ui.click('card', ground.id, source);
+  assert.match(detail.innerHTML, /Ground unit class[\s\S]*Vanguard[\s\S]*Penetrations[\s\S]*6/);
+  assert.doesNotMatch(detail.innerHTML, /Passive/);
+  ui.click('parent');
+  assert.ok(section.open && source.focused);
+  assert.match(detail.innerHTML, /Arden &lt;script&gt;[\s\S]*xe-observation xe-match/);
+  await ui.mount({ revision: 2 });
+  assert.match(ui.root.innerHTML, /Search civilisations[\s\S]*value="penETRations"[\s\S]*value="minor" selected/);
+  ui.change('query', 'convoy');
+  assert.match(detail.innerHTML, /Observed classes[\s\S]*xe-observation xe-match/);
+});
+
+test('Search and notifications can target class cards, report revisions and galleries without crossing dossiers', async () => {
+  const ui = fixture(catalogue, () => ({
+    reports: ['Latest', 'Original'].map(id => ({ id, title: id, files: [], gameDate: data.gameDate })), artwork: [],
+  }));
+  await ui.mount({ entryId: ship.id });
+  assert.match(ui.slot('detail').innerHTML, /Passive &lt;img&gt;/);
+  await ui.mount({ entryId: ground.id, reportId: 'Original' });
+  assert.equal(ui.calls.at(-1)[1].entryId, ground.id);
+  assert.match(ui.slot('reports').innerHTML, /<h4>Original<\/h4>/);
+  await ui.mount({ entryId: archived.id, reportId: 'gallery' });
+  assert.equal(ui.calls.at(-1)[1].entryId, archived.id);
+  assert.match(ui.slot('reports').innerHTML, /Create artwork/);
+  ui.click('parent');
+  ui.click('panel', 'reports');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ui.calls.at(-1)[1].entryId, subject.id);
+  assert.match(ui.slot('reports').innerHTML, /<h4>Latest<\/h4>/);
+});
+
+test('Older observations and orphaned cards remain inert, with missing report targets cleared', async () => {
+  const orphan = fixture({ ...catalogue, cards: [{ ...ship, parentId: 'absent' }, { ...ground, parentId: species.id }] });
+  await orphan.mount({ entryId: ship.id, reportId: 'gallery' });
+  assert.match(orphan.slot('message').textContent, /no longer in the register/);
+  assert.deepEqual(orphan.calls, []);
+  assert.doesNotMatch(orphan.slot('detail').innerHTML, /data-xe-act="card"/);
+  const legacy = fixture({ ...catalogue, cards: undefined });
+  await legacy.mount();
+  assert.match(legacy.slot('detail').innerHTML, /Cutter &lt;svg&gt;[\s\S]*500 t/);
+  assert.doesNotMatch(legacy.slot('detail').innerHTML, /data-xe-act="card"/);
 });

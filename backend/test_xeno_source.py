@@ -268,6 +268,95 @@ class XenologyImportTest(unittest.TestCase):
         self.assertEqual([(s["classId"], s["last"], s["current"], s["destroyed"]) for s in observations["ships"]],
                          [(90, 173000, False, False), (90, 160000, False, True)])
 
+    def test_each_class_card_has_its_own_observed_evidence_and_stable_identity(self):
+        self.execute("""
+            CREATE TABLE FCT_AlienClass (GameID,ViewRaceID,AlienRaceID,AlienClassID,ClassName,Notes,Summary,
+                FirstDetected,MaxSpeed,TCS,ArmourStrength,ShieldStrength,ActiveJammerStrength,ActualClassID);
+            INSERT INTO FCT_AlienClass VALUES
+                (8,123,456,90,'Petal','Blue markings','Two visible turrets',86400,1500,100,4,50,3,99981),
+                (8,123,456,91,'Petal',NULL,'No Class Summary Available',100,0,0,0,0,0,99982),
+                (8,456,123,92,'Secret class',NULL,NULL,0,0,0,0,0,0,99983),
+                (9,123,456,90,'Secret campaign',NULL,NULL,0,0,0,0,0,0,99984);
+            CREATE TABLE FCT_AlienShip (GameID,ViewRaceID,AlienRaceID,ShipID,AlienClassID,Name,LastContactTime,
+                LastSysID,FirstDetected,Destroyed,Salvaged,ShieldDamage);
+            INSERT INTO FCT_AlienShip VALUES
+                (8,123,456,13,90,'Lily',259200,2,172800,0,0,1.25),
+                (8,123,456,14,91,'Rose',160000,1,120000,1,1,0),
+                (8,456,456,15,90,'Secret ship',259200,1,120000,0,0,0),
+                (8,123,123,16,90,'Secret observer',259200,1,120000,0,0,0);
+            CREATE TABLE FCT_AlienClassTech (GameID,AlienClassID,TechID);
+            CREATE TABLE FCT_TechSystem (GameID,TechSystemID,Name);
+            INSERT INTO FCT_AlienClassTech VALUES (8,90,7),(8,91,8),(8,92,9),(9,90,9);
+            INSERT INTO FCT_TechSystem VALUES (0,7,'Drive'),(8,8,'Laser'),(8,9,'Secret tech');
+            CREATE TABLE FCT_AlienClassWeapon (GameID,AlienClassID,WeaponID,Amount,Range,ROF,LastFired);
+            INSERT INTO FCT_AlienClassWeapon VALUES (8,90,99985,3,150000,12,77771),(9,90,99986,1,99987,4,77772);
+            CREATE TABLE FCT_AlienClassSensor (GameID,AlienClassID,AlienSensorID);
+            INSERT INTO FCT_AlienClassSensor VALUES (8,90,10),(8,90,10),(8,91,11),(9,90,12);
+            CREATE TABLE FCT_AlienRaceSensor (GameID,ViewingRaceID,AlienRaceID,AlienSensorID,Name,
+                IntelligencePoints,Range,Resolution,ActualSensor);
+            INSERT INTO FCT_AlienRaceSensor VALUES
+                (8,123,456,10,'Beacon',101,180000,20,99988),(8,123,456,11,'Secret sensor',100,99989,0,99990),
+                (8,456,456,10,'Secret view',101,0,0,0),(8,123,456,12,'Other sensor',120,0,0,0);
+            CREATE TABLE FCT_AlienGroundUnitClass (GameID,ViewRaceID,AlienRaceID,AlienGroundUnitClassID,
+                Name,Hits,Penetrated,Destroyed,WeaponsKnown,ActualUnitClassID);
+            INSERT INTO FCT_AlienGroundUnitClass VALUES
+                (8,123,456,90,'Petal',25,20,0,1,99991),(9,123,456,90,'Secret class',9,0,0,0,99992),
+                (8,456,456,91,'Secret infantry',0,0,0,0,99993);
+        """)
+        before = self.path.read_bytes()
+        entry = self.read()["race:456"]
+        self.assertEqual(self.path.read_bytes(), before)
+        cards = {card["id"]: card for card in entry["classCards"]}
+        ship, other, ground = "ship-class:456:90", "ship-class:456:91", "ground-class:456:90"
+        self.assertEqual(set(cards), {ship, other, ground})
+        self.assertTrue(all(c["parentId"] == entry["id"] and c["name"] == "Petal" for c in cards.values()))
+        self.assertEqual([r["cardId"] for r in rows(entry, "Observed classes")], [ship, ship, ship, other])
+        self.assertEqual(rows(entry, "Ground observations")[0]["cardId"], ground)
+        for text in ("Secret", "9998", "9999", "7777", "No Class Summary Available"):
+            self.assertNotIn(text, json.dumps(entry))
+        for text in ("Blue markings", "Two visible turrets", "Lily", "1.25", "Drive", "Shield strength",
+                     "150,000", "180,000", "Resolution", "Beacon", "Active sensor jammer"):
+            self.assertIn(text, json.dumps(cards[ship]))
+            self.assertNotIn(text, json.dumps(cards[other]))
+        self.assertEqual(len(rows(cards[ship], "Sensor observations")), 1)
+        self.assertEqual([e["date"] for e in cards[ship]["timeline"]], ["2050-01-02", "2050-01-03", "2050-01-04"])
+        for text in ("Laser", "Rose", "salvaged"):
+            self.assertIn(text, json.dumps(cards[other]))
+            self.assertNotIn(text, json.dumps(cards[ship]))
+        self.assertNotIn("Other sensor", json.dumps(cards))
+        self.assertEqual({r["label"]: r["value"] for r in rows(cards[ground], "Ground observations")},
+                         {"Hits": "25", "Penetrations": "20", "Units lost": "0", "Weapons known": "Yes"})
+        self.assertEqual(cards[ground]["timeline"], [])
+        self.execute("UPDATE FCT_AlienClass SET ClassName='Dahlia' WHERE AlienClassID=90")
+        renamed = {c["id"]: c for c in self.read()["race:456"]["classCards"]}
+        self.assertEqual(renamed[ship]["name"], "Dahlia")
+        self.assertEqual(set(renamed), set(cards))
+
+    def test_missing_ids_repeated_names_and_ambiguous_equipment_links(self):
+        self.execute("""
+            CREATE TABLE FCT_AlienGroundUnitClass (GameID,ViewRaceID,AlienRaceID,Name,Hits);
+            INSERT INTO FCT_AlienGroundUnitClass VALUES
+                (8,123,456,'Rangers',5),(8,123,456,'Rangers',11),(8,123,456,NULL,NULL);
+            CREATE TABLE FCT_AlienClass (GameID,ViewRaceID,AlienRaceID,AlienClassID,ClassName);
+            INSERT INTO FCT_AlienClass VALUES
+                (8,123,456,90,'First'),(8,456,123,90,'Secret'),(8,123,456,0,''),(8,123,456,NULL,'');
+            CREATE TABLE FCT_AlienClassWeapon (GameID,AlienClassID,Amount);
+            INSERT INTO FCT_AlienClassWeapon VALUES (8,90,50),(8,0,51);
+            CREATE TABLE FCT_AlienShip (GameID,ViewRaceID,AlienRaceID,ShipID,AlienClassID,Name);
+            INSERT INTO FCT_AlienShip VALUES (8,123,456,1,90,'Rose'),(8,123,456,2,0,'Lily');
+        """)
+        entry = self.read()["race:456"]
+        cards = {c["id"]: c for c in entry["classCards"]}
+        self.assertEqual(len(cards), 6)
+        self.assertEqual(set(cards), {r["cardId"] for section in ("Observed classes", "Ground observations")
+                                     for r in rows(entry, section)})
+        self.assertTrue(all(c["name"] and c["sections"] for c in cards.values()))
+        self.assertNotIn("Weapon observations", json.dumps(cards))
+        self.assertIn("Rose", json.dumps(cards["ship-class:456:90"]))
+        self.assertNotIn("Lily", json.dumps(cards))
+        self.execute("UPDATE FCT_AlienGroundUnitClass SET Hits=Hits+1")
+        self.assertEqual(set(cards), {c["id"] for c in self.read()["race:456"]["classCards"]})
+
     def test_current_site_requires_unique_surveyed_coordinate_match(self):
         self.execute("""
             ALTER TABLE FCT_SystemBody ADD COLUMN Xcor;

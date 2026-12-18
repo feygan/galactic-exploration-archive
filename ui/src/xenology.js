@@ -12,6 +12,9 @@ const groups = {
 const panels = {
   intelligence: 'Intelligence', links: 'Relationships', lore: 'Lore', history: 'History', reports: 'Reports & artwork',
 };
+const cardPanels = { intelligence: panels.intelligence, history: panels.history, reports: panels.reports };
+const cardIcons = new Map([['ship-class', 'fleet'], ['ground-class', 'shield']]);
+const dossier = item => ({ sections: [], timeline: [], topics: [], links: [], lore: {}, ...item });
 const calendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 const pageSize = 8;
 const fresh = () => ({ group: 'overview', query: '', filter: '', offset: 0, selected: null, panel: 'intelligence' });
@@ -53,11 +56,20 @@ function encounterText(encounters) {
     ...(encounters.history || []).flatMap(({ date, text }) => [date, text])].flat().join(' '));
 }
 
+function rowCard(entry, row, data) {
+  const card = data.cardById.get(row.cardId);
+  return card?.parentId === entry.id ? card : null;
+}
+
+function rowText(entry, row, data) {
+  return normalise([row.label, row.value, rowCard(entry, row, data)?.text].join(' '));
+}
+
 function searchText(entry, data) {
   return normalise([label(entry, data), entry.conflict, assessmentText(entry),
     ...(entry.assessment?.profiles || []).map(profileText), ...(entry.assessment?.references || []),
     encounterText(entry.encounters),
-    ...entry.sections.flatMap(({ title, rows }) => [title, ...rows.map(row => [row.label, row.value].join(' '))]),
+    ...entry.sections.flatMap(({ title, rows }) => [title, ...rows.map(row => rowText(entry, row, data))]),
     ...entry.timeline.map(row => row.text),
     ...Object.entries(entry.lore).map(([topic, lore]) => [topic, lore.text].join(' ')),
   ].join(' '));
@@ -73,7 +85,7 @@ function imageUrl(src) {
 
 function portrait(entry, data, small = false) {
   const picture = imageUrl(entry.portrait) || imageUrl(entry.flag);
-  const mark = groups[groupFor(entry, data)][1];
+  const mark = cardIcons.get(entry.kind) || groups[groupFor(entry, data)][1];
   const image = picture ? `<img src="${picture}" alt="">` : icon(mark, small ? 19 : 43);
   if (picture && !small) return `<button type="button" class="xe-photo" data-xe-act="portrait"
     aria-label="Enlarge ${imageUrl(entry.portrait) ? 'portrait' : 'flag'} of ${e(entry.name)}">${image}</button>`;
@@ -138,8 +150,11 @@ function thumbnail(entry, data, selected) {
   </button>`;
 }
 
-function header(entry, data, panel) {
+function header(entry, data, panel, parent) {
   const flag = imageUrl(entry.flag);
+  const actions = parent ? button('parent', 'Back to ' + parent.name, '', 'button-text xe-parent', 'back') :
+    button('classify', 'Edit classification', '', '', 'sliders') + button('rename', 'Rename', '', 'button-text') +
+    (entry.manual ? button('remove', 'Delete entry', '', 'button-text xe-danger') : '');
   return `<header class="xe-profile">
     ${portrait(entry, data)}
     <div class="xe-id">
@@ -148,17 +163,13 @@ function header(entry, data, panel) {
         ${entry.manual ? '<small>Player entry</small>' : ''}</div>
       <h2 tabindex="-1">${flag && imageUrl(entry.portrait) ? `<img src="${flag}" alt="">` : ''}${e(entry.name)}</h2>
       ${entry.assigned ? `<p class="field-note">Original classification · ${e(data.classes[entry.automatic] || entry.automatic || 'Unknown')}</p>` : ''}
-      <div class="xe-actions">
-        ${button('classify', 'Edit classification', '', '', 'sliders')}
-        ${button('rename', 'Rename', '', 'button-text')}
-        ${entry.manual ? button('remove', 'Delete entry', '', 'button-text xe-danger') : ''}
-      </div>
+      <div class="xe-actions">${actions}</div>
     </div>
   </header>
   ${entry.conflict ? `<p class="xe-note">${icon('alert', 15)} ${e(entry.conflict)}</p>` : ''}
   ${entry.stale ? '<p class="xe-note">This entry was absent from the latest Sync. The dossier shows the last known observations.</p>' : ''}
   <nav class="xe-subnav" aria-label="Dossier sections">
-    ${Object.entries(panels).map(([key, title]) => `<button type="button" data-xe-act="panel"
+    ${Object.entries(parent ? cardPanels : panels).map(([key, title]) => `<button type="button" data-xe-act="panel"
       data-xe-value="${key}" aria-pressed="${key === panel}">${title}${key === 'links' && entry.links.length ? ` · ${entry.links.length}` : ''}
       ${key === 'lore' && reviews(entry) ? `<span class="xe-amber"> · ${reviews(entry)} to review</span>` : ''}</button>`).join('')}
   </nav>`;
@@ -234,6 +245,18 @@ function encounterPanel({ encounters }, needle) {
   </details>`;
 }
 
+function observationRow(entry, row, data, needle) {
+  const card = rowCard(entry, row, data);
+  const matched = card && needle && rowText(entry, row, data).includes(needle);
+  const title = card ? `<button type="button" class="xe-card" data-xe-act="card" data-xe-value="${e(card.id)}"
+    aria-label="Open ${e(row.label)} · ${e(type(card, data))}">
+    ${icon(cardIcons.get(card.kind), 16)}<span>${e(row.label)}</span>${icon('chevron', 14)}</button>` : e(row.label);
+  return `<div${card ? ` class="xe-observation${matched ? ' xe-match' : ''}"` : ''}>
+    <dt>${title}</dt><dd><span>${e(row.value ?? 'Unknown')}</span>
+    ${row.status && row.value !== row.status ? `<span class="xe-certainty${['Suspected', 'Outdated'].includes(row.status) ? ' xe-amber' : ''}">${e(row.status)}</span>` : ''}
+    ${locationButtons(row)}</dd></div>`;
+}
+
 function intelligence(entry, data, query) {
   const needle = normalise(query);
   const sections = entry.sections.filter(section => section.rows?.length);
@@ -244,20 +267,17 @@ function intelligence(entry, data, query) {
     ${encounters}
     ${sections.map(({ title, rows }, index) => {
       const matched = needle && (normalise(title).includes(needle) ||
-        rows.some(row => normalise(row.label + ' ' + row.value).includes(needle)));
+        rows.some(row => rowText(entry, row, data).includes(needle)));
       return `<details class="xe-facts" ${index < 2 || matched ? 'open' : ''}>
         <summary>${e(title)} <small>${rows.length}</small></summary>
-        <dl>${rows.map(row => `<div>
-          <dt>${e(row.label)}</dt><dd><span>${e(row.value ?? 'Unknown')}</span>
-          ${row.status && row.value !== row.status ? `<span class="xe-certainty${['Suspected', 'Outdated'].includes(row.status) ? ' xe-amber' : ''}">${e(row.status)}</span>` : ''}
-          ${locationButtons(row)}</dd></div>`).join('')}</dl>
+        <dl>${rows.map(row => observationRow(entry, row, data, needle)).join('')}</dl>
       </details>`;
     }).join('')}
     ${sections.length || encounters ? '' : `<p class="field-note">${entry.manual ?
       'You created this dossier in GEA. Link existing records in Relationships or write a history in Lore.' :
       'Save in Aurora and select Sync after further contact to update this dossier.'}</p>`}
     ${entry.kind === 'ruin' ? `<div class="xe-actions">${button('archaeology', 'Archaeology register', '', '', 'archaeology')}</div>` : ''}
-    ${entry.links.length ? button('panel', `Explore relationships · ${entry.links.length}`, 'links', 'button-text', 'connection') : ''}
+    ${!entry.parentId && entry.links.length ? button('panel', `Explore relationships · ${entry.links.length}`, 'links', 'button-text', 'connection') : ''}
   </div>`;
 }
 
@@ -337,6 +357,7 @@ export function createXenologyView(deps) {
   let root, key, campaign, listeners, data, current, byId, index, pending, cleanupReports, reportId;
   let state = fresh(), version = 0, busy = false, count = 30;
   const find = slot => root?.querySelector(`[data-xe-${slot}]`);
+  const cardRows = () => [...find('detail').querySelectorAll('[data-xe-act="card"]')];
 
   function closeReports() {
     if (typeof cleanupReports === 'function') cleanupReports();
@@ -361,7 +382,8 @@ export function createXenologyView(deps) {
       lore: () => lore(current, data), history: () => history(current, count),
       reports: () => '<div data-xe-reports></div>',
     }[panel]();
-    reader.innerHTML = `${header(current, data, panel)}<div class="xe-body">${content}</div>`;
+    const parent = byId.get(current.parentId);
+    reader.innerHTML = `${header(current, data, panel, parent)}<div class="xe-body">${content}</div>`;
     if (panel === 'reports') {
       cleanupReports = mountXenoReports(find('reports'), { ...deps, entry: current, reportId, onChange: () => {} });
       reportId = null;
@@ -379,14 +401,17 @@ export function createXenologyView(deps) {
       if (state.filter === 'assigned' || state.filter === 'manual') return entry[state.filter];
       return !state.filter || state.filter === entry.classification;
     });
-    const selected = rows.findIndex(({ entry }) => entry.id === state.selected);
+    // Class cards share the owning contact's place in the directory.
+    const card = data.cardById.get(state.selected);
+    const selected = rows.findIndex(({ entry }) => entry.id === (card?.parentId || state.selected));
     if (selected >= 0) state.offset = Math.floor(selected / pageSize) * pageSize;
     if (state.offset >= rows.length) state.offset = 0;
     const visible = rows.slice(state.offset, state.offset + pageSize);
-    current = (rows[selected] || visible[0])?.entry;
+    const contact = (rows[selected] || visible[0])?.entry;
+    current = card && selected >= 0 ? card : contact;
     state.selected = current?.id;
     find('count').textContent = rows.length ? `${state.offset + 1}–${state.offset + visible.length} of ${rows.length}` : 'No results';
-    find('list').innerHTML = visible.map(({ entry }) => thumbnail(entry, data, entry === current)).join('') +
+    find('list').innerHTML = visible.map(({ entry }) => thumbnail(entry, data, entry === contact)).join('') +
       (rows.length > pageSize ? `<div class="xe-line">
         ${state.offset ? button('step', 'Previous', -1) : '<span></span>'}
         ${state.offset + pageSize < rows.length ? button('step', 'Next', 1) : ''}</div>` : '');
@@ -394,13 +419,17 @@ export function createXenologyView(deps) {
   }
 
   function draw(result, notification = '') {
-    data = { classes: {}, groups: {}, ...result };
-    data.entries = (result.entries || []).map(item => ({
-      sections: [], timeline: [], topics: [], links: [], lore: {}, ...item,
-    })).sort((a, b) => a.name.localeCompare(b.name, 'en-GB', { numeric: true }));
+    data = { classes: {}, groups: {}, ...result, cardById: new Map() };
+    data.entries = (result.entries || []).map(dossier).sort((a, b) => a.name.localeCompare(b.name, 'en-GB', { numeric: true }));
     byId = new Map(data.entries.map(item => [item.id, item]));
+    for (const item of result.cards || []) {
+      if (!item.id || !cardIcons.has(item.kind) || !byId.has(item.parentId) || byId.has(item.id)) continue;
+      const card = dossier(item);
+      card.text = searchText(card, data);
+      data.cardById.set(card.id, card);
+    }
     index = data.entries.map(entry => ({ entry, group: groupFor(entry, data), text: searchText(entry, data) }));
-    if (state.selected && !byId.has(state.selected)) {
+    if (state.selected && !byId.has(state.selected) && !data.cardById.has(state.selected)) {
       state = fresh();
       reportId = null;
       notification ||= 'This entry is no longer in the register.';
@@ -596,14 +625,32 @@ export function createXenologyView(deps) {
         count = 30;
         show();
         return find('list').querySelector('[aria-pressed="true"]')?.focus();
+      case 'parent': {
+        const id = current.id;
+        state.selected = current.parentId;
+        state.panel = 'intelligence';
+        count = 30;
+        show();
+        const rows = cardRows();
+        const source = rows[state.sourceRow];
+        const row = source?.dataset.xeValue === id ? source : rows.find(el => el.dataset.xeValue === id);
+        if (row) row.closest('details').open = true;
+        return (row || find('detail').querySelector('h2'))?.focus();
+      }
+      case 'card':
       case 'select':
+        if (action === 'card') {
+          if (data.cardById.get(value)?.parentId !== current?.id) return;
+          // A class, its notes and its summary can all open the same card.
+          state.sourceRow = cardRows().indexOf(button);
+        }
         if (state.selected === value) return find('detail').querySelector('h2')?.focus();
         state.selected = value;
         state.panel = 'intelligence';
         count = 30;
         return show(true);
       case 'panel':
-        if (value === state.panel) return;
+        if (value === state.panel || (current?.parentId && !Object.hasOwn(cardPanels, value))) return;
         state.panel = value;
         detail();
         return find('detail').querySelector('.xe-subnav [aria-pressed="true"]')?.focus();

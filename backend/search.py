@@ -226,7 +226,7 @@ def xenology_candidates(conn, record):
     import xenology
 
     catalogue = xenology.catalogue(conn, record)
-    visible = {item["id"]: item for item in catalogue["entries"]}
+    visible = {item["id"]: item for item in catalogue["entries"] + catalogue["cards"]}
     scope = record["campaign"]["gameId"], record["settings"]["raceId"]
     for key, item in visible.items():
         lines = [word for section in item["sections"] for row in section["rows"]

@@ -12,6 +12,7 @@ from pypdf import PdfReader
 from archive import Archive
 from source import ArchiveError
 from test_archive import make_game_file
+from test_xeno_creative import observed_class
 import xeno_reports
 
 
@@ -39,6 +40,69 @@ class XenologyReportsTest(unittest.TestCase):
     def payload(self, report, kind):
         result = self.app.xenoFile(self.key | {"fileId": self.asset_id(report, kind)})
         return Path(result["path"]).read_bytes()
+
+    def test_class_editions_and_galleries_are_independent_and_freeze_the_observations(self):
+        cards = [observed_class(kind) for kind in ("ship-class", "ground-class")]
+        by_id = {entry["id"]: entry for entry in cards}
+        with patch("xenology.detail", side_effect=lambda conn, record, key: by_id[key]):
+            for card in cards:
+                self.key = {"entryId": card["id"]}
+                other = {"entryId": next(key for key in by_id if key != card["id"])}
+                manifest = self.app.xenoReports(self.key)
+                self.assertFalse(manifest["reports"] or manifest["artwork"])
+                request = self.key | {"provider": "local", "reportType": manifest["reportTypes"][0]}
+                prompt = self.app.xenoReports(request | {"action": "reportPrompt"})["prompt"]
+                self.assertIn(card["name"], prompt)
+                self.assertNotIn("HIDDEN", prompt)
+                report = self.app.saveXenoReport(request)["reports"][0]
+                saved = json.loads(self.payload(report, "json"))
+                self.assertEqual(saved["evidence"]["parentId"], card["parentId"])
+                self.assertEqual(saved["evidence"]["id"], card["id"])
+                self.assertNotIn("HIDDEN", str(saved))
+                pdf = self.payload(report, "pdf")
+                text = " ".join(" ".join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages).split())
+                self.assertIn(card["name"], text)
+                self.assertIn(card["sections"][0]["rows"][0]["label"], text)
+                self.assertIn("Aran Reach", text)
+                self.assertNotIn("HIDDEN", text)
+                self.assertNotIn("76321", text)
+
+                by_id[card["id"]] = card | {"name": "Later designation", "version": "v2"}
+                revision = self.key | {"sourceReportId": report["id"], "confirmRegeneration": True}
+                art = revision | {"artType": manifest["artTypes"][0]}
+                image_prompt = self.app.xenoReports(art | {"action": "artPrompt"})["prompt"]
+                self.assertIn(card["name"], image_prompt)
+                self.assertNotIn("Later designation", image_prompt)
+                self.assertNotIn("HIDDEN", image_prompt)
+                with patch("dossier.provider_model", return_value="test-model"), patch(
+                    "ai_provider.generate_artwork", return_value={
+                        "model": "test-model", "provider": "openai", "image_bytes": self.picture.read_bytes(),
+                    },
+                ) as hosted:
+                    picture = self.app.saveXenoArtwork(art)["artwork"][0]
+                self.assertEqual(hosted.call_args.args[0], image_prompt)
+                self.assertTrue(picture["review"])
+                with self.assertRaises(ArchiveError):
+                    self.app.xenoFile(other | {"fileId": picture["id"]})
+                with self.assertRaises(ArchiveError):
+                    self.app.xenoReports(other | {"action": "draft", "reportId": report["id"]})
+                illustrated = self.app.saveXenoReport(revision | {
+                    "action": "illustrate", "artworkId": picture["id"],
+                })["reports"][0]
+                self.assertTrue(illustrated["review"])
+                self.assertEqual(json.loads(self.payload(illustrated, "json"))["evidence"], saved["evidence"])
+                filed = self.app.keepHistoricalRecord(self.key | {
+                    "reportKind": "xeno", "reportId": illustrated["id"],
+                })["entry"]
+                self.assertEqual(filed["artworkCount"], 1)
+                draft = self.app.xenoReports(self.key | {"action": "draft", "reportId": report["id"]})["draft"]
+                edited = self.app.saveXenoReport(revision | draft | {"action": "manual"})["reports"][0]
+                self.assertEqual(json.loads(self.payload(edited, "json"))["evidence"], saved["evidence"])
+                path = self.app.xenoFile(self.key | {"fileId": self.asset_id(edited, "json")})["path"]
+                imported = self.app.importXenoReport(self.key | {"filePath": path})["reports"][0]
+                self.assertFalse(imported["review"])
+                self.assertEqual(json.loads(self.payload(imported, "json"))["evidence"]["name"], "Later designation")
+                self.assertEqual(self.payload(report, "pdf"), pdf)
 
     def test_editions_export_freeze_edit_and_review(self):
         result = self.app.saveXenoReport(self.report)

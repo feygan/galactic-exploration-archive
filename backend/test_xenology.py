@@ -59,6 +59,94 @@ class XenologyTest(unittest.TestCase):
         probe = self.apply(key, "preview", classification=code)
         return self.apply(key, "assign" if code else "restore", token=probe["token"], classification=code)
 
+    def test_player_lineage_does_not_hide_foreign_residents_or_user_entries(self):
+        self.sql("""
+            ALTER TABLE FCT_Species ADD COLUMN DerivedSpeciesID;
+            INSERT INTO FCT_Species (GameID, SpeciesID, SpeciesName, DerivedSpeciesID) VALUES
+                (8,1,'Central',0),(8,2,'Mountain',1),(8,3,'Island',2),(8,4,'Coastal',0);
+            CREATE TABLE FCT_Population (GameID, RaceID, PopulationID, SystemID, SystemBodyID,
+                PopName, Population, Capital, SpeciesID, GenModSpeciesID);
+            INSERT INTO FCT_Population VALUES
+                (8,123,10,1,100,'Origin',30,1,1,4),
+                (8,123,11,1,101,'North',5,0,2,0),
+                (8,123,12,1,100,'East',3,0,3,0),
+                (8,123,13,1,100,'South',7,0,4,0),
+                (8,123,14,1,101,'West',1,0,5,0),
+                (8,456,15,1,100,'Elsewhere',1,1,5,0);
+        """)
+        self.app.sync({})
+        result = self.app.updateXenology({"action": "create", "name": "Central", "classification": "species"})
+        self.assertEqual({row["id"] for row in result["entries"]}, {self.race, self.species, result["entryId"]})
+        self.assertEqual(self.get(self.species)["links"], [self.race])
+        with self.app.connect() as conn:
+            record = self.app.read_record(conn)[1]
+            campaign = record["campaign"]
+            self.assertEqual(len(campaign.pop("xenoOwnSpecies")), 4)
+            # An older snapshot can establish ancestry from a unique capital
+            # and its settlement records, but has no modification target.
+            self.assertEqual(xenology._own_species(campaign), {"species:1", "species:2", "species:3"})
+        self.sql("DELETE FROM FCT_Population WHERE RaceID=123 AND SpeciesID<>5")
+        self.app.sync({})
+        self.assertEqual({e["id"] for e in self.app.xenology({})["entries"]},
+                         {self.race, self.species, result["entryId"]})
+
+    def test_class_identity_history_and_report_routes_across_sync(self):
+        self.sql("""
+            CREATE TABLE FCT_AlienClass (GameID, ViewRaceID, AlienRaceID, AlienClassID, ClassName, MaxSpeed);
+            INSERT INTO FCT_AlienClass VALUES (8,123,456,18,'Magpie',7000),(8,123,456,19,'Magpie',1500);
+            CREATE TABLE FCT_AlienGroundUnitClass (GameID, ViewRaceID, AlienRaceID,
+                AlienGroundUnitClassID, Name, Hits);
+            INSERT INTO FCT_AlienGroundUnitClass VALUES (8,123,456,18,'Magpie',5);
+        """)
+        self.app.sync({})
+        ship, ground = "ship-class:456:18", "ground-class:456:18"
+
+        def cards():
+            return {card["id"]: card for card in self.app.xenology({})["cards"]}
+
+        start = cards()
+        self.assertEqual(set(start), {ship, ground, "ship-class:456:19"})
+        self.assertNotIn("classCards", self.get(self.race))
+        with self.assertRaises(ArchiveError):
+            self.app.updateXenology({"action": "rename", "name": "Changed", "entryId": ship,
+                                     "version": start[ship]["version"]})
+        ref = {"entryId": ship}
+        saved = self.app.saveXenoReport(ref | {"provider": "local", "reportType": "Ship class dossier"})
+        report_id = saved["reports"][0]["id"]
+        self.assertFalse(self.app.xenoReports({"entryId": ground})["reports"])
+        sections = {g["id"]: g["items"] for g in self.app.search({"query": "Magpie"})["groups"]}
+        self.assertIn({"kind": "xenology", "entryId": ship, "reportId": report_id},
+                      [r["action"] for r in sections["reports"]])
+        self.assertTrue(set(start) <= {r["action"]["entryId"] for r in sections["xenology"]})
+        self.sql("UPDATE FCT_AlienGroundUnitClass SET Hits=15")
+        self.app.sync({})
+        self.assertEqual(cards()[ship]["version"], start[ship]["version"])
+        self.assertNotEqual(cards()[ground]["version"], start[ground]["version"])
+        self.assertFalse(self.app.xenoReports(ref)["reports"][0]["review"])
+        preview = self.apply(self.race, "preview", classification="swarm")
+        self.assertIn("Linked reports · 1", " ".join(preview["summary"]))
+        self.change(self.race, "swarm")
+        self.assertTrue(self.app.xenoReports(ref)["reports"][0]["review"])
+        self.assertIn("Star Swarm", json.dumps(cards()[ship]["sections"]))
+        self.sql("DELETE FROM FCT_AlienClass WHERE AlienClassID=18")
+        self.app.sync({})
+        self.app.sync({})
+        self.assertTrue(cards()[ship]["stale"])
+        self.assertIn(ship, [r["cardId"] for s in self.get(self.race)["sections"]
+                             if s["title"] == "Earlier class observations" for r in s["rows"]])
+        self.sql("INSERT INTO FCT_AlienClass VALUES (8,123,456,18,'Kestrel',7400)")
+        self.app.sync({})
+        card = cards()[ship]
+        self.assertFalse(card["stale"])
+        self.assertEqual(card["name"], "Kestrel")
+        self.assertEqual(sum("absent" in e["text"] for e in card["timeline"]), 1)
+        self.assertTrue(any("Magpie" in e["text"] and e["kind"] == "archive" for e in card["timeline"]))
+        self.assertEqual(self.app.xenoReports(ref)["reports"][0]["id"], report_id)
+        self.sql("DELETE FROM FCT_AlienRace")
+        self.app.sync({})
+        self.assertTrue(all(c["stale"] for c in cards().values()))
+        self.assertEqual(self.app.xenoReports(ref)["reports"][0]["id"], report_id)
+
     def test_reassignment_rebuilds_inverse_links_and_preserves_snapshots(self):
         before = self.source.read_bytes()
         initial = self.get(self.race)

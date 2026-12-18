@@ -105,6 +105,8 @@ def observe(source, campaign):
 def _log(register, key, date, text, *, assessment=False, basis=""):
     events = register["history"].setdefault(key, [])
     event = {"date": date, "text": text}
+    if key.startswith(("ship-class:", "ground-class:")):
+        event["kind"] = "archive"
     if assessment:
         event["kind"] = "assessment"
         if basis:
@@ -117,7 +119,7 @@ def _record_changes(register, key, old, new, date):
     """Keep dated observations even after contact expiry, transfer or renaming."""
     if old["name"] != new["name"]:
         _log(register, key, date, f"Recorded name changed from {old['name']} to {new['name']}.")
-    if old["classification"] != new["classification"]:
+    if old.get("classification") != new.get("classification"):
         _log(register, key, date, "Aurora identification changed to " + CLASSES[new["classification"]] + ".")
     prior = {s["title"]: s["rows"] for s in old.get("sections", [])}
     current = {s["title"]: s["rows"] for s in new.get("sections", [])}
@@ -153,12 +155,73 @@ def _assess(source, profile, surroundings, *, manual=False, stale=False):
                                   manual=manual, stale=stale)
 
 
+def _own_species(campaign):
+    if "xenoOwnSpecies" in campaign:
+        return set(campaign["xenoOwnSpecies"])
+    # Before the first Sync on an older archive we can still identify a
+    # unique capital settlement and its resident descendants. Don't infer
+    # ownership from a similar name or simply living on the same world.
+    capitals = {(c["systemId"], c["bodyId"], c["name"])
+                for c in campaign.get("colonyRecords", {}).values() if c.get("capital")}
+    if not capitals:
+        return set()
+    native, children = set(), defaultdict(set)
+    entries = campaign.get("xenology", {})
+    foreign = {key for e in entries.values() if e["kind"] == "race" for key in e["links"]}
+    for key, entry in entries.items():
+        if entry["kind"] != "species":
+            continue
+        sites = {(r.get("systemId"), r.get("bodyId"), r["label"])
+                 for s in entry["sections"] if s["title"] == "Settlement history" for r in s["rows"]}
+        if sites & capitals:
+            native.add(key)
+        if sites and key not in foreign and entry["classification"] == "derived":
+            for parent in entry["links"]:
+                children[parent].add(key)
+    if len(native) != 1:
+        return set()
+    pending = list(native)
+    while pending:
+        descendants = children[pending.pop()] - native
+        native.update(descendants)
+        pending.extend(descendants)
+    return native
+
+
+def _sync_cards(register, old, item, date):
+    """A vanished class keeps its card and its original report target."""
+    former = {c["id"]: c for c in (old or {}).get("classCards", [])}
+    for card in item.get("classCards", []):
+        key = card["id"]
+        if prior := former.pop(key, None):
+            if prior.get("stale"):
+                _log(register, key, date, "Class record restored.")
+            if prior != card:
+                _record_changes(register, key, prior, card, date)
+        elif not card["timeline"]:
+            _log(register, key, date, "First recorded in the archive.")
+    if former:
+        rows = []
+        for key, prior in former.items():
+            if not prior.get("stale"):
+                _log(register, key, date, "Class absent from the update. Last known details retained.")
+            item.setdefault("classCards", []).append(prior | {"stale": True})
+            rows.append({"label": prior["name"], "value": CARD_LABELS[prior["kind"]],
+                         "status": "Outdated", "cardId": key})
+        item["sections"].append({"title": "Earlier class observations", "rows": rows})
+
+
 def synchronise(conn, record, previous=None):
     register = _load(conn, record)
     campaign = record["campaign"]
     date = campaign["gameDate"]
     current = campaign.get("xenology", {})
     former = (previous or {}).get("xenology", {})
+    # A change of capital or the loss of the last colony must not bring back
+    # a previously identified player species as a last-known alien.
+    if "xenoOwnSpecies" in campaign:
+        campaign["xenoOwnSpecies"] = sorted(set(campaign["xenoOwnSpecies"]).union(
+            _own_species(previous or {})))
     before = xeno_assessment.context(previous, register["profiles"], register["retired"]) if previous else None
     for key in former.keys() - current.keys():
         retired = former[key].copy()
@@ -171,6 +234,7 @@ def synchronise(conn, record, previous=None):
     for key, item in current.items():
         if item["kind"] == "race":
             old = former.get(key) or register["retired"].get(key)
+            _sync_cards(register, old, item, date)
             xeno_assessment.remember(item, old, campaign)
             xeno_encounters.record(item, old, campaign)
     surroundings = xeno_assessment.context(campaign, register["profiles"], register["retired"])
@@ -190,7 +254,7 @@ def synchronise(conn, record, previous=None):
                      basis=" ".join((result["reasons"] or result["limits"])[:3]))
         if old and old != item:
             _record_changes(register, key, old, item, date)
-        if _conflict(profile, item["classification"]):
+        if key not in campaign.get("xenoOwnSpecies", []) and _conflict(profile, item["classification"]):
             notifications.add(conn, "xenology", "Check Xenology classification",
                               f"Aurora now identifies {item['name']} as {CLASSES[item['classification']]}. "
                               "Your assignment remains in use.",
@@ -286,6 +350,8 @@ def _relations(entries, register):
 def _entries(conn, record, register):
     import xeno_creative
     baseline = {**register["retired"], **record["campaign"].get("xenology", {}), **register["manual"]}
+    for key in _own_species(record["campaign"]):
+        baseline.pop(key, None)
     baseline.update((s["id"], s) for s in _ruin_records(conn, record))
     entries = {}
     surroundings = xeno_assessment.context(record["campaign"], register["profiles"], register["retired"])
@@ -302,6 +368,7 @@ def _entries(conn, record, register):
             "timeline": sorted(source.get("timeline", []) + register["history"].get(key, []),
                                key=lambda item: item["date"], reverse=True),
         }
+        entry.pop("classCards", None)
         entry.pop("sightedIn", None)
         entry.pop("_observed", None)
         entry.pop("observations", None)
@@ -355,16 +422,57 @@ def _entries(conn, record, register):
     return entries
 
 
-def catalogue(conn, record, *, entries=None, **extra):
+CARD_LABELS = {"ship-class": "Observed ship class", "ground-class": "Observed ground class"}
+
+
+def _classes(record, register, parent_id):
+    source = record["campaign"].get("xenology", {}).get(parent_id, register["retired"].get(parent_id, {}))
+    return source.get("classCards", [])
+
+
+def _cards(record, register, entries, target=None):
+    # Cards are read-only subjects, separate from assignable register entries.
+    # Their versions depend on their own observations and the contact's
+    # effective identity, never on another class or the contact's entire file.
+    for parent_id, parent in entries.items():
+        for raw in _classes(record, register, parent_id):
+            key, kind = raw["id"], raw["kind"]
+            if (target and key != target) or raw["parentId"] != parent_id:
+                continue
+            stale = parent["stale"] or raw.get("stale", False)
+            identity = {"title": "Contact", "rows": [
+                {"label": "Contact", "value": parent["name"], "status": "Recorded"},
+                {"label": "Classification", "value": parent["classificationLabel"],
+                 "status": "Player defined" if parent["assigned"] else "Recorded"},
+            ]}
+            sections = [identity, *raw["sections"]]
+            if stale:
+                sections = [{"title": s["title"], "rows": [r | {"status": "Outdated"} for r in s["rows"]]}
+                            for s in sections]
+            card = raw | {
+                "classification": kind, "classificationLabel": CARD_LABELS[kind], "automatic": kind,
+                "stale": stale, "sections": sections, "links": [parent_id], "lore": {}, "topics": [],
+                "assigned": False, "customLabel": "", "manual": False,
+                "timeline": sorted(raw["timeline"] + register["history"].get(key, []),
+                                   key=lambda event: event["date"], reverse=True),
+            }
+            card["version"] = _digest([_scope(record), parent["classification"], card])
+            yield card
+
+
+def catalogue(conn, record, *, entries=None, register=None, **extra):
+    if register is None:
+        register = _load(conn, record)
     if entries is None:
-        entries = _entries(conn, record, _load(conn, record))
+        entries = _entries(conn, record, register)
     campaign = record["campaign"]
     identity = campaign["identity"]
     return {
         "entries": sorted(entries.values(), key=lambda item: (item["name"].casefold(), item["id"])),
+        "cards": list(_cards(record, register, entries)),
         "groups": GROUPS, "classes": CLASSES, "gameDate": campaign["gameDate"],
         "civilisation": identity.get("raceTitle") or identity["raceName"],
-        "syncRequired": "xenology" not in campaign,
+        "syncRequired": "xenology" not in campaign or "xenoOwnSpecies" not in campaign,
         "providers": dossier.provider_manifest(dossier.preferences(record["settings"])), **extra,
     }
 
@@ -394,7 +502,14 @@ def _related(entry):
 
 def detail(conn, record, entry_id):
     """Pass only effective, reviewed material to authors, including linked lore."""
-    entries = _entries(conn, record, _load(conn, record))
+    register = _load(conn, record)
+    entries = _entries(conn, record, register)
+    if isinstance(entry_id, str) and entry_id.startswith(("ship-class:", "ground-class:")):
+        card = next(_cards(record, register, entries, entry_id), None)
+        if card:
+            parent = entries[card["parentId"]]
+            related = {k: parent[k] for k in ("id", "kind", "name", "classification", "classificationLabel")}
+            return card | {"related": [related]}
     entry = _require(entries, entry_id)
     related = [_related(entries[i]) for i in entry["links"]]
     return entry | {"related": related, "lore": _active_lore(entry),
@@ -438,7 +553,8 @@ def _reclassify(conn, record, register, entries, entry, request):
     changed = [i for i in entries if i != key and _judgement(entries[i].get("assessment")) !=
                _judgement(updated[i].get("assessment"))]
     impacted = {key, *entry["links"], *revised["links"], *changed}
-    counts = {i: xeno_reports.counts(conn, record, i) for i in sorted(impacted)}
+    targets = impacted.union(card["id"] for card in _classes(record, register, key))
+    counts = {i: xeno_reports.counts(conn, record, i) for i in sorted(targets)}
     reports = sum(value[0] for value in counts.values())
     artwork = sum(value[1] for value in counts.values())
     reviews = sum(l["review"] for i in impacted for l in updated[i]["lore"].values())
@@ -498,9 +614,10 @@ def update(conn, record, request, *, provider="manual"):
     if action == "check":
         # Regenerate direct and inverse links from evidence. Retain intentional
         # unlink decisions so that a subsequent Sync cannot silently undo them.
+        known = entries.keys() | _own_species(record["campaign"])
         for pair in list(register["links"]):
             a, b = pair.split("|")
-            if a == b or a not in entries or b not in entries:
+            if a == b or a not in known or b not in known:
                 del register["links"][pair]
         links = sum(len(e["links"]) for e in entries.values()) // 2
         message = f"Checked {len(entries)} entries and rebuilt {links} two-way relationships."
@@ -565,4 +682,4 @@ def update(conn, record, request, *, provider="manual"):
             raise ArchiveError("input_invalid", "Choose a valid Xenology action.")
     projected = _entries(conn, record, register)
     _save(conn, record, register)
-    return catalogue(conn, record, entries=projected, entryId=key, message=message)
+    return catalogue(conn, record, entries=projected, register=register, entryId=key, message=message)

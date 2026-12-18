@@ -6,14 +6,20 @@ Aurora Electrons inspired the Archive’s layout and does an outstanding job of 
 
 ## Download for Windows
 
-**Current release · v2.31.0**
+**Current release · v2.32.0**
 
 | Download | How to use it |
 | --- | --- |
-| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.31.0/GalacticExplorationArchive-v2.31.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
-| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.31.0/GalacticExplorationArchive-v2.31.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
+| [Full Windows x64 package](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.32.0/GalacticExplorationArchive-v2.32.0-Windows-x64.zip) | Extract the ZIP and run **Galactic Exploration Archive.exe**. Choose your Aurora save and civilisation during setup. |
+| [Update an existing installation](https://github.com/feygan/galactic-exploration-archive/releases/download/v2.32.0/GalacticExplorationArchive-v2.32.0-Update.zip) | Close the Archive. Extract the ZIP into the folder containing **Galactic Exploration Archive** and choose **Replace**. Keep your **ArchiveData** folder. |
 
 [All releases](https://github.com/feygan/galactic-exploration-archive/releases) · [Changelog](CHANGELOG.md) · [User guide](USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Publish a release](docs/BUILDING.md#publish-a-release)
+
+## New in v2.32.0
+
+Save in Aurora and run **Sync**. Xenology now leaves your own species and their resident genetic variants out of the register. Open a contact’s **Intelligence** and select a name under **Observed classes** or **Ground observations**. Each class has its own evidence, history, reports and artwork.
+
+[Open a class card](USER-GUIDE.md#open-a-class-card) · [Create a report or recognition plate](USER-GUIDE.md#create-xenology-reports-and-artwork)
 
 ## New in v2.31.0
 

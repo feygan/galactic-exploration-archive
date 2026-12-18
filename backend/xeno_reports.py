@@ -170,6 +170,23 @@ def _read(conn, record, scope, entry, request):
 
 def _snapshot(entry):
     # Keep the player-facing evidence and lore, never image data or file paths.
+    if entry.get("kind") in xeno_creative.CLASS_DOSSIERS:
+        # A class has its own history. Only the link back to the contact
+        # belongs in this edition, never the parent's other observations.
+        evidence = {key: entry[key] for key in (
+            "id", "parentId", "kind", "name", "classification", "classificationLabel", "stale", "version",
+        ) if key in entry}
+        evidence["related"] = xeno_creative.class_parent(entry)
+        evidence["sections"] = []
+        for section in entry.get("sections", []):
+            rows = [{key: row[key] for key in ("label", "value", "status") if key in row}
+                    for row in xeno_creative.class_rows(section)]
+            evidence["sections"].append({"title": section["title"], "rows": rows})
+        evidence["timeline"] = [
+            {key: event[key] for key in ("kind", "date", "text") if key in event}
+            for event in entry.get("timeline", [])
+        ]
+        return evidence
     evidence = {key: entry[key] for key in (
         "id", "kind", "name", "classification", "classificationLabel", "automatic", "assigned", "manual", "customLabel",
         "sections", "timeline", "lore", "stale", "version", "related",
@@ -289,7 +306,8 @@ def _prepare_art(conn, record, scope, entry, operation, request):
         references = [_picture(conn, scope, reference)] if reference else []
         if reference:
             settings["referenceId"] = reference
-            prompt += "\nKeep visual continuity with the supplied reference, adapting the setting to the new subject."
+            guidance = "\nKeep visual continuity with the supplied reference, adapting the setting to the new subject."
+            prompt = prompt[:4000 - len(guidance)] + guidance
         conn.rollback()
         try:
             generated = ai_provider.generate_artwork(prompt, model=model, size=size, quality=quality, references=references)

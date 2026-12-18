@@ -5,7 +5,8 @@ reused in other campaigns and across contact types. Never follow them to the
 live ships, designs, fleets, facilities or hidden systems of another player.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from hashlib import sha256
 import re
 
 from source import clean_text, finite_number, game_day
@@ -62,6 +63,7 @@ def _entry(key, name, classification):
     item = {"id": key, "kind": key.partition(":")[0], "name": name, "classification": classification,
             "sections": [], "links": [], "timeline": []}
     if item["kind"] == "race":
+        item["classCards"] = []
         # Internal observation keys allow cross-Sync comparisons. Only the
         # derived encounter summary belongs in the dossier or report.
         item["observations"] = {k: [] for k in ("ships", "classes", "colonies", "events", "tracks", "technologies")}
@@ -82,6 +84,13 @@ def _fact(entry, title, label, value, status="Observed", **place):
 def _event(entry, date, text):
     if date and text:
         entry["timeline"].append({"date": date, "text": text})
+
+
+def _readings(row, fields):
+    """A zero in a class capability field usually means it has not been observed."""
+    for field, label in fields:
+        if (_measurement(row[field]) or 0) > 0:
+            yield label, _number(row[field])
 
 
 def _classified(name, contact, race):
@@ -124,6 +133,7 @@ class _Observer:
         self.last = {}
         self.positions = None
         self.current_sites = {}
+        self.native = set()
 
     def _at_body(self, sid, x, y):
         """Match a current observation to exactly one surveyed body at the same location."""
@@ -296,7 +306,13 @@ class _Observer:
         # Match a lost colony only to a visible, unambiguous rediscovery log.
         residents = defaultdict(list)
         local = self.campaign.get("colonyRecords", {})
-        for row in self._rows("FCT_Population", "RaceID", "PopulationID SpeciesID Population", "Capital"):
+        for row in self._rows("FCT_Population", "RaceID", "PopulationID SpeciesID Population",
+                              "Capital GenModSpeciesID"):
+            if (finite_number(row["Population"]) or 0) > 0:
+                if row["Capital"] == 1 and _id(row["SpeciesID"]):
+                    self.native.add(row["SpeciesID"])
+                if _id(row["GenModSpeciesID"]):
+                    self.native.add(row["GenModSpeciesID"])
             colony = local.get(str(row["PopulationID"]))
             sid = row["SpeciesID"]
             if colony and _id(sid) and (finite_number(row["Population"]) or 0) > 0:
@@ -323,6 +339,11 @@ class _Observer:
 
     def _species(self):
         own = self._settlements()
+        for race in self._rows("FCT_Race", "RaceID", "RaceID", "PrimarySpeciesID SpeciesID"):
+            primary = race["PrimarySpeciesID"] or race["SpeciesID"]
+            if _id(primary):
+                self.native.add(primary)
+        self.campaign["xenoOwnSpecies"] = sorted(f"species:{sid}" for sid in self.native)
         states = {r["SpeciesID"]: r["Status"] for r in self._rows(
             "FCT_KnownSpecies", "ViewRaceID", "SpeciesID Status") if r["Status"] in (0, 1, 2)}
         links = defaultdict(set)
@@ -351,7 +372,22 @@ class _Observer:
             # Do not promote an arbitrary associated species to primary.
             if len(options) == 1:
                 self.known[rid]["portraitFile"] = next(iter(options))
-        # Include the home species only if needed for lineage, lost colonies or a shared species.
+        # Resident is not a synonym for native. Walk only visible, inhabited
+        # lineages. An independent foreign association needs stronger evidence
+        # (a capital or our genetic modification programme) to be hidden.
+        families = defaultdict(set)
+        for sid in own.keys() & data.keys():
+            parent = data[sid]["DerivedSpeciesID"]
+            if _id(parent) and parent in own and sid not in links:
+                families[parent].add(sid)
+        pending = list(self.native)
+        while pending:
+            children = families[pending.pop()] - self.native
+            self.native.update(children)
+            pending.extend(children)
+        self.campaign["xenoOwnSpecies"] = sorted(f"species:{sid}" for sid in self.native)
+        # Keep source evidence for shared species, lost colonies and lineage.
+        # The register filters our own species, including previously retired rows.
         required = {r["DerivedSpeciesID"] for r in data.values() if r["SpeciesID"] in own or states.get(r["SpeciesID"])}
         for sid, row in sorted(data.items()):
             key = f"species:{sid}"
@@ -403,46 +439,108 @@ class _Observer:
         for entry in self.entries.values():
             entry["links"] = [key for key in entry["links"] if key in self.entries]
 
-    def _fleet(self):
+    def _class_cards(self, kind, table, id_field, name_field, fields):
+        """Only the observer's class ID can link a hull or equipment to its card."""
+        records = [row for row in self._rows(table, "ViewRaceID", "AlienRaceID",
+                                             f"{id_field} {name_field} {fields}")
+                   if row["AlienRaceID"] in self.known]
+        ids = Counter((r["AlienRaceID"], r[id_field]) for r in records)
+        occurrences = Counter()
+        for row in records:
+            rid, cid = row["AlienRaceID"], row[id_field]
+            parent = self.known[rid]
+            name = clean_text(row[name_field]) or ("Ground class" if kind == "ground-class" else "Unidentified class")
+            if _id(cid) and ids[rid, cid] == 1:
+                token = str(cid)
+            else:
+                # Old schemas may lack an observed class ID. Keep the designation stable
+                # across changes to combat counters and separate repeated names.
+                cid = None
+                token = "name-" + sha256(name.casefold().encode("utf8")).hexdigest()[:16]
+                occurrences[rid, token] += 1
+                if occurrences[rid, token] > 1:
+                    token += f"-{occurrences[rid, token]}"
+            card = {"id": f"{kind}:{rid}:{token}", "kind": kind, "name": name,
+                    "parentId": parent["id"], "sections": [], "timeline": []}
+            parent["classCards"].append(card)
+            yield row, rid, cid, card
+
+    def _ship_classes(self):
         classes = {}
-        groups = defaultdict(lambda: defaultdict(int))
-        signatures = defaultdict(lambda: defaultdict(int))
-        fields = "ClassName FirstDetected MaxSpeed ShipCount TCS EngineType DiplomaticShip Notes Summary"
-        for row in self._rows("FCT_AlienClass", "ViewRaceID", "AlienRaceID AlienClassID", fields):
-            rid, cid = row["AlienRaceID"], row["AlienClassID"]
-            if rid not in self.known or not _id(cid):
-                continue
+        readings = (("ArmourStrength", "Maximum armour penetration"), ("ShieldStrength", "Shield strength"),
+                    ("ShieldRecharge", "Shield recharge"), ("AverageDamage", "Average recorded damage"),
+                    ("ActiveJammerStrength", "Active sensor jammer"), ("FireControlJammerStrength", "Fire control jammer"),
+                    ("MissileJammerStrength", "Missile jammer"), ("MaxEnergyPDShots", "Peak energy point defence shots"),
+                    ("TotalEnergyPDShots", "Total energy point defence shots"),
+                    ("TotalEnergyPDHits", "Total energy point defence hits"))
+        fields = ("FirstDetected MaxSpeed ShipCount TCS EngineType DiplomaticShip Notes Summary "
+                  "ThermalSignature JumpDistance ObservedMissileDefence " + " ".join(k for k, _ in readings))
+        for row, rid, cid, card in self._class_cards("ship-class", "FCT_AlienClass", "AlienClassID", "ClassName", fields):
             entry = self.known[rid]
-            name = clean_text(row["ClassName"]) or "Unidentified class"
+            name = card["name"]
             signature = finite_number(row["TCS"]) or 0
             group = ("Light naval" if 0 < signature <= 20 else
                      {1: "Military", 2: "Commercial"}.get(row["EngineType"], "Unclassified"))
-            classes[cid] = (rid, name, group, signature)
+            if cid:
+                classes[rid, cid] = (card, group, signature)
             details = [group]
+            _fact(card, "Class profile", "Group", group)
             if row["DiplomaticShip"] == 1:
                 details.append("Diplomatic")
+                _fact(card, "Class profile", "Diplomatic", "Yes")
             if (finite_number(row["ShipCount"]) or 0) > 0:
                 details.append(f"{_number(row['ShipCount'])} discovered")
+                _fact(card, "Class profile", "Discovered hulls", _number(row["ShipCount"]))
             if signature > 0 and (tons := _number(signature * 50)):
                 details.append(f"Observed signature {tons} t")
+                _fact(card, "Class profile", "Observed signature", f"{tons} t")
             if (finite_number(row["MaxSpeed"]) or 0) > 0:
                 details.append(f"Fastest observed {_number(row['MaxSpeed'])} km/s")
+                _fact(card, "Class profile", "Fastest observed", f"{_number(row['MaxSpeed'])} km/s")
+            for label, value in _readings(row, (("ThermalSignature", "Thermal signature"),
+                                                ("JumpDistance", "Jump distance"))):
+                _fact(card, "Class profile", label, value)
             if first := self._day(row["FirstDetected"]):
                 details.append(f"First recorded {first}")
-            if first or row["FirstDetected"] is None:
+                _fact(card, "Class profile", "First recorded", first)
+                _event(card, first, "Class first recorded")
+            if cid and (first or row["FirstDetected"] is None):
                 entry["observations"]["classes"].append({
                     "id": cid, "name": name, "group": group,
                     "tons": _measurement(signature * 50) or None,
                     "speed": _measurement(row["MaxSpeed"]) or None,
                     "diplomatic": row["DiplomaticShip"] == 1,
                 })
-            _fact(entry, "Observed classes", name, " · ".join(details))
+            _fact(entry, "Observed classes", name, " · ".join(details), cardId=card["id"])
             for key in ("Notes", "Summary"):
                 text = clean_text(row[key])
                 if text and text.casefold() != "no class summary available":
-                    _fact(entry, "Observed classes", f"{name} · {key}", text)
-        self._technologies(classes)
-        fields = "AlienClassID Name LastSysID Speed FirstDetected LastContactTime Destroyed Salvaged LastX LastY"
+                    _fact(entry, "Observed classes", f"{name} · {key}", text, cardId=card["id"])
+                    _fact(card, "Class profile", key, text)
+            for label, value in _readings(row, readings):
+                _fact(card, "Combat observations", label, value)
+            if row["ObservedMissileDefence"] == 1:
+                _fact(card, "Combat observations", "Missile defence", "Observed in formation")
+        return classes
+
+    def _fleet(self):
+        classes = self._ship_classes()
+        # Tech, weapons and sensors store no observer or race on the link.
+        # Reject shared keys even when the second observer is outside this archive.
+        links = {}
+        if classes:
+            unique = {row[0] for row in self.reader.db.execute(
+                """SELECT AlienClassID FROM FCT_AlienClass WHERE GameID=?
+                   GROUP BY AlienClassID HAVING COUNT(*)=1 AND MAX(ViewRaceID)=?""", (self.game, self.view))}
+            links = {cid: (rid, card) for (rid, cid), (card, _, _) in classes.items() if cid in unique}
+        self._technologies(links)
+        self._equipment(links)
+        groups = defaultdict(lambda: defaultdict(int))
+        signatures = defaultdict(lambda: defaultdict(int))
+        damage = (("DamageTaken", "Total"), ("ShieldDamage", "Shield"), ("ArmourDamage", "Armour"),
+                  ("PenetratingDamage", "Penetrating"))
+        fields = ("AlienClassID Name LastSysID Speed FirstDetected LastContactTime Destroyed Salvaged LastX LastY "
+                  + " ".join(k for k, _ in damage))
         seen = set()
         for row in self._rows("FCT_AlienShip", "ViewRaceID", "AlienRaceID ShipID", fields):
             rid, ship = row["AlienRaceID"], row["ShipID"]
@@ -450,11 +548,8 @@ class _Observer:
                 continue
             seen.add((rid, ship))
             entry = self.known[rid]
-            details, group = [], "Unclassified"
-            known = classes.get(row["AlienClassID"])
-            if known and known[0] == rid:
-                group = known[2]
-                details.append(known[1])
+            card, group, signature = classes.get((rid, row["AlienClassID"]), (None, "Unclassified", 0))
+            details = []
             if first := self._day(row["FirstDetected"]):
                 details.append(f"First seen {first}")
             last = row["LastContactTime"]
@@ -468,8 +563,8 @@ class _Observer:
             else:
                 status = "Observed" if current else "Outdated"
                 groups[rid][group] += 1
-                if known and known[0] == rid and known[3] > 0:
-                    signatures[rid][group] += known[3] * 50
+                if signature > 0:
+                    signatures[rid][group] += signature * 50
                 if current:
                     details.append("Current contact")
             if date and not current:
@@ -480,10 +575,12 @@ class _Observer:
                 details.append(self.systems[row["LastSysID"]])
             if (finite_number(row["Speed"]) or 0) > 0:
                 details.append(f"{_number(row['Speed'])} km/s")
-            if date and place and (row["FirstDetected"] is None or (first and row["FirstDetected"] <= last)):
+            name = clean_text(row["Name"]) or "Unidentified vessel"
+            valid_date = date and (row["FirstDetected"] is None or (first and row["FirstDetected"] <= last))
+            if valid_date and place:
                 observed = {
-                    "id": ship, "name": clean_text(row["Name"]) or "Unidentified vessel",
-                    "classId": row["AlienClassID"] if known and known[0] == rid else None,
+                    "id": ship, "name": name,
+                    "classId": row["AlienClassID"] if card else None,
                     "systemId": place["systemId"], "first": row["FirstDetected"], "last": last,
                     "speed": _measurement(row["Speed"]) or None, "destroyed": row["Destroyed"] == 1,
                     "current": current and row["Destroyed"] != 1,
@@ -496,8 +593,20 @@ class _Observer:
                     if bid is not None:
                         observed["bodyId"] = bid
                 entry["observations"]["ships"].append(observed)
-            _fact(entry, "Known ships", clean_text(row["Name"]) or "Unidentified vessel",
-                  " · ".join(details) or "Last sighting unknown", status, **place)
+            if card:
+                _fact(card, "Known ships", name, " · ".join(details) or "Last sighting unknown", status, **place)
+                _fact(card, "Recorded damage", name, " · ".join(f"{k}: {v}" for k, v in _readings(row, damage)))
+                location = f" in {self.systems[place['systemId']]}" if place else ""
+                if first and valid_date and row["FirstDetected"] == last:
+                    _event(card, date, f"{name} seen{location}")
+                else:
+                    _event(card, first, f"{name} first seen")
+                    if valid_date:
+                        _event(card, date, f"{name} last seen{location}")
+                details.insert(0, card["name"])
+            _fact(entry, "Known ships", name, " · ".join(details) or "Last sighting unknown", status, **place)
+        for card, _, _ in classes.values():
+            card["timeline"].sort(key=lambda event: event["date"])
         for rid, counts in groups.items():
             _fact(self.known[rid], "Identity and contact", "Recorded hulls",
                   " · ".join(f"{k}: {v}" for k, v in sorted(counts.items())))
@@ -521,25 +630,62 @@ class _Observer:
         ):
             cls = classes.get(row["AlienClassID"])
             if cls and (name := clean_text(row["Name"])):
-                acquired[cls[0]][name].add(cls[1])
+                rid, card = cls
+                acquired[rid][name].add(card["name"])
+                _fact(card, "Known technology", name, "Observed in this class")
         for rid, names in acquired.items():
             for tech, sources in sorted(names.items()):
                 self.known[rid]["observations"]["technologies"].append(tech)
                 _fact(self.known[rid], "Known technology", tech, "Observed in " + ", ".join(sorted(sources)))
 
+    def _equipment(self, classes):
+        sensor_classes = defaultdict(dict)
+        if classes:
+            scope = ("x.AlienClassID IN (SELECT AlienClassID FROM FCT_AlienClass "
+                     "WHERE GameID=? AND ViewRaceID=?)")
+            # Use observations only. A weapon's component key can reveal a
+            # foreign design and LastFired may be set without a firing event.
+            weapons = (("Amount", "Count"), ("Range", "Range (km)"), ("ROF", "Observed interval (s)"))
+            for row in self._rows("FCT_AlienClassWeapon", "", "AlienClassID", "Amount Range ROF",
+                                  condition=scope, args=(self.game, self.view)):
+                if cls := classes.get(row["AlienClassID"]):
+                    details = " · ".join(f"{k}: {v}" for k, v in _readings(row, weapons))
+                    _fact(cls[1], "Weapon observations", "Weapon", details)
+            for row in self._rows("FCT_AlienClassSensor", "", "AlienClassID AlienSensorID",
+                                  condition=scope, args=(self.game, self.view)):
+                cls = classes.get(row["AlienClassID"])
+                if cls and _id(row["AlienSensorID"]):
+                    rid, card = cls
+                    sensor_classes[rid, row["AlienSensorID"]][card["id"]] = card
+        for row in self._rows("FCT_AlienRaceSensor", "ViewingRaceID", "AlienRaceID IntelligencePoints",
+                              "Name AlienSensorID Range Resolution"):
+            rid = row["AlienRaceID"]
+            if rid not in self.known or (finite_number(row["IntelligencePoints"]) or 0) <= 100:
+                continue
+            name = clean_text(row["Name"]) or "Classified sensor"
+            points = f"{_number(row['IntelligencePoints'])} intelligence points"
+            _fact(self.known[rid], "Sensor observations", name, points)
+            readings = _readings(row, (("Range", "Range (km)"), ("Resolution", "Resolution")))
+            details = " · ".join([points] + [f"{k}: {v}" for k, v in readings])
+            for card in sensor_classes.get((rid, row["AlienSensorID"]), {}).values():
+                _fact(card, "Sensor observations", name, details)
+
     def _observations(self):
-        for row in self._rows("FCT_AlienGroundUnitClass", "ViewRaceID", "AlienRaceID Name",
-                              "Hits Penetrated Destroyed"):
-            if row["AlienRaceID"] in self.known:
-                fields = [f"{label}: {_number(row[key])}" for key, label in
-                          (("Hits", "Hits"), ("Penetrated", "Penetrations"), ("Destroyed", "Units lost"))
-                          if finite_number(row[key]) is not None]
-                _fact(self.known[row["AlienRaceID"]], "Ground observations", clean_text(row["Name"]) or "Ground class",
-                      " · ".join(fields) or "Class observed")
-        for row in self._rows("FCT_AlienRaceSensor", "ViewingRaceID", "AlienRaceID Name IntelligencePoints"):
-            if row["AlienRaceID"] in self.known and (finite_number(row["IntelligencePoints"]) or 0) > 100:
-                _fact(self.known[row["AlienRaceID"]], "Sensor observations", clean_text(row["Name"]) or "Classified sensor",
-                      f"{_number(row['IntelligencePoints'])} intelligence points")
+        ground = self._class_cards("ground-class", "FCT_AlienGroundUnitClass", "AlienGroundUnitClassID",
+                                   "Name", "Hits Penetrated Destroyed WeaponsKnown")
+        for row, rid, _, card in ground:
+            fields = []
+            for key, label in (("Hits", "Hits"), ("Penetrated", "Penetrations"), ("Destroyed", "Units lost")):
+                if _measurement(row[key]) is not None:
+                    value = _number(row[key])
+                    _fact(card, "Ground observations", label, value)
+                    fields.append(f"{label}: {value}")
+            if row["WeaponsKnown"] == 1:
+                _fact(card, "Ground observations", "Weapons known", "Yes")
+            if not card["sections"]:
+                _fact(card, "Ground observations", "Contact", "Class observed")
+            _fact(self.known[rid], "Ground observations", card["name"], " · ".join(fields) or "Class observed",
+                  cardId=card["id"])
         for row in self._rows("FCT_Prisoners", "", "PopulationID PrisonerRaceID NumPrisoners", "NumProcessed"):
             colony = self.campaign.get("colonyRecords", {}).get(str(row["PopulationID"]))
             if colony and row["PrisonerRaceID"] in self.known and (finite_number(row["NumPrisoners"]) or 0) > 0:

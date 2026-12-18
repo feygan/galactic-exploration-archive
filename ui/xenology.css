@@ -158,6 +158,8 @@ button.xe-photo:hover { border-color: var(--xe-ink); }
 .xe-reader [tabindex="-1"] { scroll-margin-block: 80px; }
 .xe-reader [tabindex="-1"]:focus-visible { outline: 2px solid var(--xe-ink); outline-offset: 3px; }
 .xe-id { display: grid; gap: 7px; min-width: 0; }
+.xe .xe-parent { color: var(--xe-ink); text-align: left; overflow-wrap: anywhere; }
+.xe-parent svg { flex: none; }
 .xe-tag, .xe-certainty {
   display: inline-block;
   padding: 2px 7px;
@@ -208,6 +210,27 @@ button.xe-photo:hover { border-color: var(--xe-ink); }
 .xe-facts .xe-amber { color: var(--amber); }
 .xe-facts .xe-actions { gap: 4px; }
 .xe-facts .button { font-size: 12px; min-height: 27px; color: var(--xe-ink); padding: 2px 5px; }
+.xe-observation { position: relative; }
+.xe-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  color: var(--xe-ink);
+  background: transparent;
+  border: none;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.xe-observation:not(:has(.xe-actions)) .xe-card::after { content: ''; position: absolute; inset: 0; }
+.xe-observation.xe-match { background: #102933; box-shadow: inset 3px 0 var(--xe-glow); }
+.xe-observation:is(:hover, :focus-within) { background: #193146; }
+.xe-card:is(:hover, :focus-visible) { color: var(--xe-glow); }
+.xe-card:focus-visible { outline: 2px solid var(--xe-glow); outline-offset: 4px; }
 .xe-assessment { border-color: var(--xe-rim); }
 .xe-assessment .xe-tag { margin-left: 6px; font-size: 13px; font-weight: 560; }
 .xe-facts ul { margin: 0; padding-inline-start: 16px; }

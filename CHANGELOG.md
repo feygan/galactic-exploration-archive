@@ -1,5 +1,14 @@
 # Changelog
 
+## [v2.32.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.32.0)
+
+- Keep your own species and resident genetic variants out of Xenology. Unrelated alien residents, other civilisations and your manual entries remain available.
+- Select a name under **Observed classes** or **Ground observations** for its own card. Review the observations for that class and follow changes across Syncs.
+- Create ship class and ground unit dossiers, technical assessments, encounter histories and recognition plates. Find the card, reports and artwork in Search.
+- Return to earlier observations even after a class disappears from the latest update. Saved editions stay with the class when its Aurora identifier survives a rename.
+
+[Class cards](https://github.com/feygan/galactic-exploration-archive/blob/v2.32.0/USER-GUIDE.md#open-a-class-card) · [Reports and artwork](https://github.com/feygan/galactic-exploration-archive/blob/v2.32.0/USER-GUIDE.md#create-xenology-reports-and-artwork)
+
 ## [v2.31.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.31.0)
 
 - Compare six special races and a conventional civilisation using weighted evidence for and against each explanation. See what further observations would help.
