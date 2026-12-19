@@ -150,11 +150,30 @@ def record(source, old, campaign):
                 note(f"Visible ship groups in {system} · {composition}.")
             if len(mix) > 1:
                 state["mixed"] = True
+        # Establish growth and the size contrast in the same observed group
+        # at the same body. Ships elsewhere in the system cannot complete it.
+        at_body = defaultdict(list)
+        for key, ship in ships.items():
+            if ship.get("bodyId"):
+                at_body[str(ship["bodyId"])].append(key)
+        if prior and not reacquired and advanced:
+            for body, keys in at_body.items():
+                previous_keys = prior.get("at", {}).get(body)
+                if not previous_keys or not set(previous_keys) < set(keys):
+                    continue
+                sizes = sorted(c["tons"] for key in keys
+                               if (c := classes.get(str(ships[key].get("classId")), {})).get("tons"))
+                if len(sizes) >= 3 and sizes[-1] >= 5 * sizes[-2]:
+                    group = episodes[index].setdefault("groupBodies", [])
+                    if int(body) not in group:
+                        group.append(int(body))
         sizes = sorted(c["tons"] for c in measured if c.get("tons"))
         if len(sizes) >= 3 and sizes[-1] >= sizes[-2] * 5:
             # A size pattern is contextual only. It cannot establish a hive.
             episodes[index]["sizeContrast"] = True
         live[sid] = {"index": index, "ids": sorted(ships), "mix": dict(mix)}
+        if at_body:
+            live[sid]["at"] = dict(at_body)
     if obs.get("tracksAvailable", True):
         for sid in previous.keys() - live.keys():
             if sid in systems:

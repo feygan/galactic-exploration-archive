@@ -196,10 +196,17 @@ def _snapshot(entry):
             "status", "candidate", "label", "reasons", "limits", "alternatives", "references", "requirements",
         ) if key in assessment}
         if "profiles" in assessment:
-            evidence["assessment"]["profiles"] = [
-                {key: row[key] for key in ("code", "label", "verdict", "score", "support", "against") if key in row}
-                for row in assessment["profiles"]
-            ]
+            profiles = []
+            for row in assessment["profiles"]:
+                profile = {key: row[key] for key in ("code", "label", "verdict", "score", "support", "against")
+                           if key in row}
+                if "categories" in row:
+                    profile["categories"] = [
+                        {key: group[key] for key in ("label", "score", "support", "against") if key in group}
+                        for group in row["categories"]
+                    ]
+                profiles.append(profile)
+            evidence["assessment"]["profiles"] = profiles
     if encounters := entry.get("encounters"):
         evidence["encounters"] = {key: encounters[key] for key in ("first", "last", "count", "systems", "summary")
                                   if key in encounters}

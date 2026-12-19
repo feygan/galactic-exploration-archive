@@ -249,6 +249,53 @@ test('Profiles compare signed support points and distinguish balanced evidence f
   assert.doesNotMatch(detail.innerHTML, /Behavioural profiles|Intelligence requirements|Encounter record/);
 });
 
+test('Profiles show signed category subtotals, separate balanced evidence and group unscored categories', async () => {
+  const categories = [
+    { label: 'Biology and identity', score: 0, support: [], against: [] },
+    { label: 'Ships and technology', score: 8, support: ['+8 · Matched <array>'], against: [] },
+    { label: 'Ground forces', score: -1, against: ['-1 · Infantry & vehicles'] },
+    { label: 'Military behaviour', score: 0, support: ['+3 · First return'], against: ['-3 · Civilian transport'] },
+    { label: 'Territory and economy', score: 0, support: [], against: [] },
+    { label: 'History and encounters', score: 0, support: [], against: [] },
+  ];
+  const profile = {
+    label: 'Aether Raiders', score: 7, verdict: 'Suspected', categories,
+    support: categories.flatMap(c => c.support || []), against: categories.flatMap(c => c.against),
+  };
+  const entry = { ...contact, assessment: { ...contact.assessment, profiles: [profile] } };
+  const ui = fixture({ ...data, entries: [entry, subject] });
+  await ui.mount({ entryId: entry.id });
+  const html = ui.slot('detail').innerHTML;
+  assert.match(html, /Aether Raiders[\s\S]*\+7 pts[\s\S]*xe-breakdown/);
+  assert.match(html, /Ships and technology.*?\+8 pts.*?\+8 · Matched &lt;array&gt;/s);
+  assert.equal(html.match(/Matched/g).length, 1);
+  assert.match(html, /Ground forces.*?-1 pt<.*?-1 · Infantry &amp; vehicles/s);
+  assert.match(html, /Military behaviour.*?0 pts.*?\+3 · First return.*?-3 · Civilian transport/s);
+  assert.match(html, /xe-unscored.*?0 pts.*?Biology and identity · Territory and economy · History and encounters/s);
+  assert.doesNotMatch(html, /<array>|\+0 pts|\+-|7%/);
+  ui.change('query', 'Biology and identity');
+  assert.equal(ui.slot('count').textContent, 'No results');
+  for (const term of ['Military behaviour', 'Infantry & vehicles']) {
+    ui.change('query', term);
+    assert.match(ui.slot('detail').innerHTML, /xe-profiles" open[\s\S]*xe-comparison" open/);
+  }
+});
+
+test('Profiles with six empty categories display one neutral row and contribute no search terms', async () => {
+  const profile = { label: 'Rakhas', score: 0, verdict: 'Insufficient evidence', support: [], against: [],
+    categories: ['Biology', 'Ships', 'Ground forces', 'Military', 'Territory', 'History <script>']
+      .map(label => ({ label, score: 0, support: [], against: [] })) };
+  const entry = { ...contact, assessment: { ...contact.assessment, profiles: [profile] } };
+  const ui = fixture({ ...data, entries: [entry] });
+  await ui.mount();
+  const html = ui.slot('detail').innerHTML;
+  assert.equal(html.match(/xe-subtotal/g).length, 1);
+  assert.match(html, /No scored evidence[\s\S]*History &lt;script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  ui.change('query', 'Rakhas');
+  assert.equal(ui.slot('count').textContent, 'No results');
+});
+
 test('Search opens relevant profile evidence and encounters, ignoring empty alternatives and internal identifiers', async () => {
   const ui = fixture({ ...data, entries: [observed, subject] });
   await ui.mount();

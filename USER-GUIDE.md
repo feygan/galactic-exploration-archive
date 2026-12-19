@@ -1,6 +1,6 @@
 # Galactic Exploration Archive user guide
 
-The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.32.0 interface.
+The Archive is a Windows companion for Aurora 4X. It turns your civilisation's save data into a map, colony records, a naval command browser, a personnel directory, campaign history, and in-universe reports and artwork. This guide follows the v2.33.0 interface.
 
 ## Contents
 
@@ -491,15 +491,21 @@ Assessment works locally without an API key. Generated lore, your notes and earl
 
 In a contact's **Intelligence** tab, open **Behavioural profiles**. Expand a row to see the points awarded and deducted. The Archive compares all seven profiles even when a name is uninformative. An established identification or your manual choice still takes precedence. Read **Intelligence requirements** for the next observations that would help distinguish the leading explanations.
 
-| Profile | Examples of evidence GEA can use |
+After updating, save in Aurora and run **Sync** to collect any new observations. GEA also reassesses the evidence already on file when you open the register. A different assessment leaves your classification and links alone. Earlier reports keep their original findings.
+
+Each profile shows subtotals for **Biology and identity**, **Ships and technology**, **Ground forces**, **Military behaviour**, **Territory and economy** and **History and encounters**. Open the profile and read the observations alongside each subtotal. **No scored evidence** means that GEA found nothing it could use in those categories. A zero subtotal with reasons means the evidence balances out.
+
+| Profile | Examples of evidence and weights |
 | --- | --- |
-| Precursors | A recorded tomb emergence, repeated ship observations at surveyed ruins, ground units and an empty settlement at a ruin site. |
-| Star Swarm | Observed biological features, attributed bio-energy extraction, or the combination of contrasting ship sizes, rising visible numbers and repeat observations at a mineral-bearing body. A convoy can also fit that last pattern. |
-| Invaders | A recorded Aether Rift transit, further distinct arrivals and movement of the same ship between systems. |
-| Rakhas | Warbands and battlewagons, or a ground presence and a measured civilian population of zero. Ship sightings count against this explanation. |
-| Aether Raiders | Reported raids or gate transits. A short visit requires an explicit arrival and departure at the same system within 30 days. |
-| Ancients | Repeated sightings at a surveyed construct or unpopulated installations at the site. An attributed attack counts against this explanation. |
-| Conventional civilisation | Established communications, known diplomatic or commercial ships, populated settlements and growth at the same settlement. The evidence may fit another player or an NPR. Choose a specific classification yourself if you know it. |
+| Precursors | A recorded tomb emergence adds 24. Repeated sightings at a surveyed ruin add 14. Separate Praetorian and Decurion mech classes add 6, rising to 10 with a Centurion class. This ground pattern needs other evidence. |
+| Star Swarm | Recorded bio-energy extraction adds 24. Rising ship numbers and a pronounced size difference in one group at the same repeatedly observed mineral site contribute 11 together. A convoy can look similar. Shield readings across multiple classes deduct 8. |
+| Invaders | An attributed Aether Rift transit adds 24. Repeated rift transits add 8, rising to 12 for separate arrivals in the same system. Using a Raider gate counts 12 against. |
+| Rakhas | Distinct warband and battlewagon designations contribute 18 together. Ground presence with measured zero civilians and installations and no known ships adds 14. Known vessels, even earlier losses, count 10 against. Tracking the same ship between systems strengthens the deduction to 12. |
+| Aether Raiders | An attributed gate transit adds 24. A raid adds 12, rising to 16 when it follows a gate arrival in the same system within 30 days. A rift transit deducts 12 and shields on several classes deduct 8. |
+| Ancients | Repeated ship observations at a surveyed construct add 12. A measured zero population and installations on the construct body raise that site contribution to 19. Recorded ground combat deducts 18. Point defence fire or an attributed attack also count against this profile. |
+| Conventional civilisation | Populated settlements add 14. A commercial class contributes 5, rising to 9 with a spaceport at a populated settlement. Reciprocal treaty rights contribute 18 in place of the 14 for communication or a diplomatic class. The evidence cannot establish player control or a particular NPR level. |
+
+**Worked example.** Ships repeatedly observed at a surveyed ruin give the Precursor profile 14 points. Two distinct mech designations in the pattern above add 6. That makes 20 points from two sources, enough for **Probable** if no other viable explanation or conflicting evidence remains. With only the unit names, GEA leaves the identity open. The force’s presence does not establish who built the ruins.
 
 **Reading the scores.** Points express the strength of the evidence under GEA's rules. A score of 35 does not mean a 35% probability. For example, a distinctive designation adds 10 points and communication marked impossible adds 5. Those two observations together can support a **Probable** judgement. More ships with the same naming pattern add no extra points.
 
@@ -507,7 +513,11 @@ A leading explanation needs a distinctive clue and a positive total. General cir
 
 **Reference contacts.** Compare class group, signature and fastest observed speed. A single exact match or two distinct, similarly measured classes can provide a lead. For the latter, both measurements must be within 10% of the larger reading in each pair. Known technologies and patterns such as repeat visits can help interpret the comparison. Shared technology alone cannot select an identity.
 
-References come from your current campaign and civilisation. A physical match to an Aurora-confirmed contact can add 16 points. A player-confirmed match can add 8. The best reference contribution counts once per profile. Conflicting matches cannot establish a unique comparison. Changing or restoring the source contact's classification recalculates the other dossiers. Check the preview for revised identifications.
+References come from your current campaign and civilisation. A physical match to an Aurora-confirmed contact can add 16 points. Comparable size and equipment on the same class can add 12, rising to 20 with identical signature and speed. GEA checks combinations of observed weapon or sensor readings, thermal signatures, shields, jammers and jump distances. Equipment from different classes cannot be combined to make a match. Player-confirmed comparisons receive half weight, rounded up. Only the best comparison contributes to each profile. If several identities match the same measurement, that comparison earns no points. Changing or restoring a reference classification recalculates other dossiers.
+
+A complete, confirmed match to the known environmental tolerances of a single linked species can add 12 points. GEA skips this comparison when the association is ambiguous. A species may be a subject population. Missing information stays unknown, and combat totals do not earn points per hit or casualty. A weak naming pattern cannot confirm a species.
+
+**Basis for these rules.** The weights are GEA judgements. For the game mechanics see Aurora’s notes on [Rakhas](https://aurora4x.com/t/aurora-v1-0-0-launch-documentation/40/33), [Aether Raiders](https://aurora4x.com/t/aurora-v2-0-0-patch-notes-august-6th-2022/28/6), [Enhanced Precursors](https://aurora4x.com/t/aurora-v2-6-0-patch-notes-september-6th-2025/23/18) and [Ancients](https://aurora4x.com/t/aurora-v2-7-0-patch-notes-october-30th-2025/48/5). The [3.3.1 reference](https://aurora4x-reference.vercel.app/special-race-lifecycles/) describes design and environmental traits. The Precursor unit pattern comes from a [player’s combat account](https://www.reddit.com/r/aurora/comments/lsbu9i/) and may occur elsewhere.
 
 These weights, time windows and thresholds are GEA's own interpretation rules. Background reading includes the developer's notes on [special races and ordinary expansion](https://aurora4x.com/t/aurora-v2-6-0-patch-notes-september-6th-2025/23/15), [Rakhas](https://aurora4x.com/t/aurora-v1-0-0-launch-documentation/40/33), [Raiders](https://aurora4x.com/t/aurora-v2-0-0-patch-notes-august-6th-2022/28/6) and [Ancients](https://aurora4x.com/t/aurora-v2-7-0-patch-notes-october-30th-2025/48/5).
 

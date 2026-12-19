@@ -1,5 +1,14 @@
 # Changelog
 
+## [v2.33.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.33.0)
+
+- See six evidence categories and their point totals for all seven Xenology profiles. Open any profile to check the reasons behind its score.
+- Compare equipment on the same observed ship class with known contacts. Discount player-confirmed comparisons and count the strongest match once.
+- Distinguish ground combat from abandoned installations. Check the actual surveyed body, earlier vessel sightings, reciprocal treaties, arrivals and attributed raids.
+- Keep duplicated ground names, unobserved measurements and changes to sensor coverage from inflating confidence. Existing classifications and earlier report editions are preserved.
+
+[Behavioural profiles](https://github.com/feygan/galactic-exploration-archive/blob/v2.33.0/USER-GUIDE.md#compare-behavioural-profiles) · [Intelligence reports](https://github.com/feygan/galactic-exploration-archive/blob/v2.33.0/USER-GUIDE.md#choose-an-intelligence-report)
+
 ## [v2.32.0](https://github.com/feygan/galactic-exploration-archive/releases/tag/v2.32.0)
 
 - Keep your own species and resident genetic variants out of Xenology. Unrelated alien residents, other civilisations and your manual entries remain available.

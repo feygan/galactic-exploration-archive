@@ -264,6 +264,10 @@ button.xe-photo:hover { border-color: var(--xe-ink); }
 .xe-comparison .xe-method { padding-top: 9px; }
 .xe-verdict { font-weight: 450; color: var(--muted); font-size: 13px; }
 .xe-points { color: var(--xe-ink); text-align: right; font-variant-numeric: tabular-nums; font-weight: 620; }
+.xe-breakdown dt { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
+.xe-subtotal { font-size: 13px; color: var(--xe-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xe-breakdown ul { list-style: none; padding: 0; }
+.xe-unscored, .xe-unscored .xe-subtotal { font-size: 13px; color: var(--muted); font-weight: 400; }
 .xe-encounters .button { margin: 4px 8px 6px; font-size: 13px; }
 .xe-pair { justify-content: flex-start; padding-block: 3px; border-bottom: 1px solid var(--line); }
 .xe-pair .button:first-child { text-align: left; color: var(--xe-ink); }

@@ -9,6 +9,7 @@ from collections import defaultdict
 import re
 
 import xeno_profiles
+import xeno_signals
 
 
 # A designation is weak evidence even if several ships share it. Prefer specific
@@ -91,14 +92,14 @@ def context(campaign, decisions=None, retired=None):
     sites = defaultdict(set)
     for body in campaign.get("bodies", {}).values():
         for key in ("constructs", "ruins"):
-            if body.get(key):
+            if body.get(key) and body.get("surveyed") is not False:
                 sites[key].add(body["systemId"])
     library = xeno_profiles.references(campaign, decisions or {}, retired or {}, _profiles)
-    return sites, campaign.get("systems", {}), library, campaign.get("bodies", {})
+    return sites, campaign.get("systems", {}), library, campaign.get("bodies", {}), xeno_signals.physiology(campaign)
 
 
 def _profiles(source):
-    for row in _rows(source, "Observed classes"):
+    for row in xeno_signals.rows(source, "Observed classes"):
         # Use the already-released readings, including v2.29 records.
         if row["label"].endswith((" · Notes", " · Summary")):
             continue
@@ -152,7 +153,7 @@ def assess(source, labels, surroundings, *, assigned="", custom="", manual=False
         leads[key].setdefault(channel, reason)
 
     def match(text, patterns, channel, origin):
-        if re.search(r"\b(?:anti|counter|prevention|against|unconfirmed|possible|suspected|no|not)\b|\?", text, re.I):
+        if not xeno_signals.designation(text):
             return
         for key, rule in patterns.items():
             if found := rule.search(text):
@@ -160,7 +161,7 @@ def assess(source, labels, surroundings, *, assigned="", custom="", manual=False
                 add(key, channel, f"{origin} “{quote}” is consistent with {labels[key]}.")
 
     match(source["name"], _NAMES, "names", "Aurora's contact designation")
-    for row in _rows(source, "Observed classes"):
+    for row in xeno_signals.rows(source, "Observed classes"):
         name = row["label"]
         if name.endswith(" · Notes"):
             continue
@@ -176,13 +177,12 @@ def assess(source, labels, surroundings, *, assigned="", custom="", manual=False
         for row in _rows(source, title):
             if row["status"] == "Observed" and (title != "Current contacts" or row["value"].startswith("Ship · ")):
                 match(row["label"], _NAMES, "names", "The observed designation")
-    for row in _rows(source, "Known technology"):
+    for row in xeno_signals.rows(source, "Known technology"):
         match(row["label"], _PROFILE, "design", "The observed technology")
-    ground = " ".join(r["label"] for r in _rows(source, "Ground observations")).casefold()
-    if re.search(r"\bwarbands?\b", ground) and re.search(r"\bbattlewagons?\b", ground):
-        add("rakhas", "ground", "Both warbands and battlewagons appear in ground observations.")
-    events = {r["label"]: r["value"] for r in _rows(source, "Encounter evidence")}
-    if not source.get("observations", {}).get("ambiguous"):
+    events = {r["label"]: r["value"] for r in xeno_signals.rows(source, "Encounter evidence")}
+    if source.get("observations", {}).get("ambiguous"):
+        events.clear()
+    else:
         for event in source.get("_observed", {}).get("events", []):
             if event.get("day"):
                 events[event["type"]] = max(events.get(event["type"], ""), event["day"])
@@ -191,22 +191,15 @@ def assess(source, labels, surroundings, *, assigned="", custom="", manual=False
         if event in events:
             add(key, "activity", f"The contact log records {event.lower()} on {events[event]}.")
 
-    sites, systems, _, _ = surroundings
+    systems = surroundings[1]
     visited = _seen(source) | set(source.get("sightedIn", ()))
     visited = sorted(i for i in visited if str(i) in systems)
-    com = next((r["value"] for r in _rows(source, "Identity and contact") if r["label"] == "Communication"), "")
-    stance = next((r["value"] for r in _rows(source, "Diplomacy") if r["label"] == "Our stance"), "")
+    com = next((r["value"] for r in xeno_signals.rows(source, "Identity and contact") if r["label"] == "Communication"), "")
+    stance = next((r["value"] for r in xeno_signals.rows(source, "Diplomacy") if r["label"] == "Our stance"), "")
     colonies = [r for r in _rows(source, "Observed colonies") if r["status"] == "Observed"]
     populations = [r for r in colonies if r["value"].startswith("Population (millions): ")]
     inhabited = any(not re.match(r"Population \(millions\): 0(?: ·|$)", r["value"]) for r in populations)
-    empty = [r for r in populations if re.match(r"Population \(millions\): 0 · Installations: [1-9]", r["value"])]
-    for row in empty:
-        sid = row.get("systemId")
-        if sid in sites["constructs"]:
-            add("ancient", "settlement", f"No population is reported at the installations at {row['label']}. "
-                "A surveyed Ancient construct is recorded in the same system.")
-    if ground and populations and not inhabited and not visited and not empty:
-        add("rakhas", "settlement", "The contact has ground units and no reported civilians at its observed settlements.")
+    inhabited |= any((c.get("population") or 0) > 0 for c in source.get("observations", {}).get("colonies", []))
     if "Raid" in events:
         add("raider", "raid", f"The contact log records a raid on {events['Raid']}.")
     return xeno_profiles.evaluate(source, labels, surroundings, _profiles, leads,

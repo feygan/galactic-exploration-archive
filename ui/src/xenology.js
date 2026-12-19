@@ -43,11 +43,16 @@ function assessmentText({ assessment }) {
     assessment.limits, assessment.alternatives, assessment.requirements].flat().join(' '));
 }
 
+const hasEvidence = row => row.support?.length || row.against?.length;
+
 function profileText(profile) {
   // A blank comparison row appears for every race. Indexing its label would
   // make every dossier match a search for any potential identity.
-  if (!profile.support?.length && !profile.against?.length) return '';
-  return normalise([profile.label, profile.verdict, profile.support, profile.against].flat().join(' '));
+  const active = profile.categories?.filter(hasEvidence);
+  if (!hasEvidence(profile) && !active?.length) return '';
+  const facts = active?.length ? active.flatMap(row => [row.label, ...(row.support || []), ...(row.against || [])]) :
+    [profile.support, profile.against].flat();
+  return normalise([profile.label, profile.verdict, ...facts].join(' '));
 }
 
 function encounterText(encounters) {
@@ -205,6 +210,34 @@ function assessmentPanel(entry, data, needle) {
   </details>`;
 }
 
+function signedPoints(score) {
+  if (!Number.isSafeInteger(score)) return '—';
+  return `${score > 0 ? '+' : ''}${score} ${Math.abs(score) === 1 ? 'pt' : 'pts'}`;
+}
+
+function profileEvidence({ categories, support, against }) {
+  if (!categories?.length) {
+    const facts = factsRow('Evidence for', support) + factsRow('Evidence against', against);
+    return facts ? `<dl>${facts}</dl>` : '<p class="xe-method">No evidence for or against this profile yet.</p>';
+  }
+  // A zero subtotal may contain competing observations. Keep those rows
+  // expanded and group only categories with no scored observations.
+  const empty = categories.filter(row => !hasEvidence(row)).map(row => row.label);
+  return `<dl class="xe-breakdown">
+    ${categories.filter(hasEvidence).map(row => `<div>
+      <dt>${e(row.label)} <strong class="xe-subtotal">${signedPoints(row.score)}</strong></dt>
+      <dd><ul>
+        ${(row.support || []).map(item => `<li>${e(item)}</li>`).join('')}
+        ${(row.against || []).map(item => `<li class="xe-amber">${e(item)}</li>`).join('')}
+      </ul></dd>
+    </div>`).join('')}
+    ${empty.length ? `<div class="xe-unscored">
+      <dt>No scored evidence <strong class="xe-subtotal">0 pts</strong></dt>
+      <dd>${e(empty.join(' · '))}</dd>
+    </div>` : ''}
+  </dl>`;
+}
+
 function profilesPanel({ assessment }, needle) {
   const { profiles = [], references = [] } = assessment || {};
   if (!profiles.length && !references.length) return '';
@@ -212,15 +245,13 @@ function profilesPanel({ assessment }, needle) {
   const open = profiles.some(matches) || (needle && references.some(item => normalise(item).includes(needle)));
   return `<details class="xe-facts xe-profiles" ${open ? 'open' : ''}>
     <summary>Behavioural profiles <small>${profiles.length ? profiles.length + ' compared' : ''}</small></summary>
-    ${profiles.length ? '<p class="xe-method">Support points reflect how well each profile fits the evidence. Open a profile to see how it scored.</p>' : ''}
+    ${profiles.length ? '<p class="xe-method">Positive points support a profile. Negative points count against it. Open a profile to see how the evidence adds up.</p>' : ''}
     ${profiles.map(profile => {
-      const { label, score, verdict, support, against } = profile;
-      const points = Number.isSafeInteger(score) ? `${score > 0 ? '+' : ''}${score} ${Math.abs(score) === 1 ? 'pt' : 'pts'}` : '—';
-      const evidence = factsRow('Evidence for', support) + factsRow('Evidence against', against);
+      const { label, score, verdict } = profile;
       return `<details class="xe-comparison" ${matches(profile) ? 'open' : ''}>
         <summary><span>${e(label)}</span><span class="xe-verdict">${e(verdict)}</span>
-          <strong class="xe-points">${points}</strong></summary>
-        ${evidence ? `<dl>${evidence}</dl>` : '<p class="xe-method">No evidence for or against this profile yet.</p>'}
+          <strong class="xe-points">${signedPoints(score)}</strong></summary>
+        ${profileEvidence(profile)}
       </details>`;
     }).join('')}
     ${references.length ? `<dl>${factsRow('Reference contacts', references)}</dl>` : ''}

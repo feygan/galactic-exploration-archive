@@ -634,6 +634,9 @@ def _assessment(assessment, extended):
         result["profiles"] = [
             {"label": _line(row.get("label"), 160), "verdict": _line(row.get("verdict"), 80),
              "score": row["score"] if type(row.get("score")) is int else None,
+             "subtotals": [f"{_line(group.get('label'), 80)} {group['score']:+d}"
+                           for group in row.get("categories", [])[:6]
+                           if type(group.get("score")) is int and (group.get("support") or group.get("against"))],
              **{field: [_line(item, 300) for item in row.get(field, [])[:16]] for field in ("support", "against")}}
             for row in assessment.get("profiles", [])[:7]
         ]
@@ -976,6 +979,8 @@ def _intelligence_sections(facts, add):
                 points = f"{score} points" if score is not None else ""
                 parts.append(" · ".join(filter(None, (profile["label"], profile["verdict"], points))))
                 if kind in (HYPOTHESES, COMPARISON, INQUIRY):
+                    if profile.get("subtotals"):
+                        parts.append(" · ".join(profile["subtotals"]))
                     for field, title in (("support", "In favour"), ("against", "Against")):
                         for reason in profile[field][:3 if kind == HYPOTHESES else 1]:
                             parts.append(f"{title} · {reason}")

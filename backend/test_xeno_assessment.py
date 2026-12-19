@@ -96,7 +96,9 @@ class AssessmentRules(unittest.TestCase):
         self.assertEqual(grade(clues, campaign=campaign)["status"], "Probable")
         del clues["Observed classes"]
         clues["Observed colonies"] = [row("Rin", "Population (millions): 0 · Installations: 12", systemId=1)]
-        self.assertEqual(grade(clues, campaign=campaign)["candidate"], "ancient")
+        # Even an empty installation in the same system cannot locate the
+        # colony on the construct body without an observed body match.
+        self.assertEqual(grade(clues, campaign=campaign)["status"], "Unidentified")
         clues["Observed colonies"][0]["status"] = "Outdated"
         self.assertEqual(grade(clues, campaign=campaign)["status"], "Unidentified")
 

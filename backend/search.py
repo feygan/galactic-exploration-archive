@@ -241,6 +241,8 @@ def xenology_candidates(conn, record):
             for row in assessment.get("profiles", []):
                 if row["support"] or row["against"]:
                     lines.extend([row["label"], *row["support"], *row["against"]])
+                    lines.extend(group["label"] for group in row.get("categories", [])
+                                 if group["support"] or group["against"])
         if encounters := item.get("encounters"):
             lines.extend(encounters["summary"] + encounters["systems"])
             lines.extend(event["text"] for event in encounters["history"])
